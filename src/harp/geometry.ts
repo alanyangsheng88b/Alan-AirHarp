@@ -1,5 +1,5 @@
 export type Vec2 = { x: number; y: number };
-export type LightString = { id: number; a: Vec2; b: Vec2; midi: number; color: number; energy: number; born: number; lastPluck: number; phase: number };
+export type LightString = { id: number; a: Vec2; b: Vec2; midi: number; color: number; energy: number; born: number; lastPluck: number; phase: number; volume: number; sustain: number; locked: boolean; lastPosition: number };
 export type Strike = { id: number; point: Vec2; speed: number; velocity: number; t: number; position: number };
 const clamp = (x: number, a: number, b: number) => Math.max(a, Math.min(b, x));
 const dot = (a: Vec2, b: Vec2) => a.x * b.x + a.y * b.y;
@@ -70,10 +70,14 @@ export class HarpModel {
     if (this.strings.length >= this.maximum || distance(a, b) < 0.06) return null;
     const string: LightString = {
       id: this.nextId++, a: { ...a }, b: { ...b }, midi, color: (midi * 0.091) % 1,
-      energy: 0, born: now, lastPluck: -Infinity, phase: Math.random() * Math.PI * 2,
+      energy: 0, born: now, lastPluck: -Infinity, phase: Math.random() * Math.PI * 2, volume: .75, sustain: 1, locked: false, lastPosition: .5,
     };
     this.strings.push(string);
     return string;
+  }
+  restore(snapshot: readonly LightString[]): void {
+    this.strings.splice(0, this.strings.length, ...snapshot.map(s => ({...s, a:{...s.a}, b:{...s.b}})));
+    this.nextId = Math.max(1, ...this.strings.map(s => s.id + 1));
   }
   remove(id: number): void {
     const idx = this.strings.findIndex((s) => s.id === id);
@@ -88,12 +92,12 @@ export class HarpModel {
     }
     return candidate;
   }
-  strike(id: number, at: number, amount: number): void {
+  strike(id: number, at: number, amount: number, position = .5): void {
     const s = this.strings.find((v) => v.id === id);
-    if (s) { s.energy = Math.max(s.energy, Math.min(amount, 1)); s.lastPluck = at; }
+    if (s) { s.energy = Math.max(s.energy, Math.min(amount, 1)); s.lastPluck = at; s.lastPosition = position; }
   }
   update(dtSeconds: number): void {
-    for (const s of this.strings) s.energy *= Math.exp(-3.2 * Math.max(0, dtSeconds));
+    for (const s of this.strings) s.energy *= Math.exp(-3.2 * Math.max(0, dtSeconds) / Math.max(.1, s.sustain));
   }
   defaultStrings(rootMidi: number, intervals: readonly number[], now = performance.now()): void {
     this.strings.length = 0;
