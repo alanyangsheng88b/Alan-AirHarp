@@ -3,9 +3,14 @@ on:
   push:
     branches: [feature/airharp-v1]
   pull_request:
+    types: [ready_for_review]
+concurrency:
+  group: airharp-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   test-and-build:
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
