@@ -85,7 +85,7 @@ export class LightStage {
       const tangent={x:s.b.x-s.a.x,y:s.b.y-s.a.y};
       const length=Math.max(1e-3,Math.hypot(tangent.x,tangent.y));
       const nx=-tangent.y/length,ny=tangent.x/length;
-      const seconds=(now-s.lastPluck)/1000;
+      const seconds=Number.isFinite(s.lastPluck) ? (now-s.lastPluck)/1000 : 0;
       for(let i=0;i<VERTS;i++){
         const t=i/(VERTS-1);
         const p=interpolate(s.a,s.b,t);
