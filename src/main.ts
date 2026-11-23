@@ -387,10 +387,6 @@ class AirHarpApp {
             if(s)this.status('手势创建光弦 '+s.id);
           }
           this.pinches.delete(id);this.collider.lost('hand-'+id);
-        }else if(this.tool==='play'){
-          for(const hit of this.collider.sample('hand-'+id,index,now,this.model.strings)){
-            const s=this.model.strings.find(v=>v.id===hit.id);if(s)this.strike(s,hit.velocity,hit.point);
-          }
         }
       }
     }
