@@ -21,7 +21,11 @@ export class LightStage {
   private sparkCursor = 0;
   private backdrop: THREE.Mesh;
   private mobile = matchMedia('(max-width: 700px)').matches;
-  constructor(readonly canvas: HTMLCanvasElement, private readonly model: HarpModel) {
+  readonly canvas: HTMLCanvasElement;
+  private readonly model: HarpModel;
+  constructor(canvas: HTMLCanvasElement, model: HarpModel) {
+    this.canvas = canvas;
+    this.model = model;
     this.renderer = new THREE.WebGLRenderer({canvas,alpha:true,antialias:!this.mobile,preserveDrawingBuffer:true,powerPreference:'high-performance'});
     this.renderer.setPixelRatio(Math.min(devicePixelRatio,this.mobile?1.5:2));
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
