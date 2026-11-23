@@ -3,7 +3,7 @@ import * as Tone from 'tone';
 export type EngineType = 'superwave' | 'karplus' | 'wavetable' | 'pad' | 'analog';
 export type FilterType = 'lowpass' | 'bandpass' | 'highpass';
 
-const VOICE_COUNT = 8; // at least 8 overlapping light-string plucks
+const VOICE_COUNT = 16; // at least 8 overlapping light-string plucks
 const PITCH_RAMP_SECONDS = 0.04; // per spec: rampTo, not setValueAtTime, ~30-50ms
 const PARAM_RAMP_SECONDS = 0.04;
 const MUTE_RAMP_SECONDS = 0.08;
@@ -32,7 +32,7 @@ function midiToFreq(midi: number): number {
 
 interface Voice {
   readonly output: Tone.ToneAudioNode;
-  trigger(freq: number, velocity: number): void;
+  trigger(freq: number, velocity: number, at?: number): void;
   glideTo(freq: number): void;
   release(): void;
   setSustain(value: number): void;
@@ -52,9 +52,9 @@ class SuperwaveVoice implements Voice {
     return this.envelope;
   }
 
-  trigger(freq: number, velocity: number): void {
-    this.osc.frequency.setValueAtTime(freq, Tone.now());
-    this.envelope.triggerAttack(Tone.now(), velocity);
+  trigger(freq: number, velocity: number, at = Tone.now()): void {
+    this.osc.frequency.setValueAtTime(freq, at);
+    this.envelope.triggerAttack(at, velocity);
   }
 
   glideTo(freq: number): void {
@@ -102,14 +102,14 @@ class WorkletVoice implements Voice {
     return this.envelope;
   }
 
-  trigger(freq: number, velocity: number): void {
+  trigger(freq: number, velocity: number, at = Tone.now()): void {
     if (this.mode === 'message') {
       this.node.port.postMessage({ type: 'pluck', frequency: freq });
     } else {
       const param = this.node.parameters.get('frequency')!;
-      param.setValueAtTime(freq, Tone.now());
+      param.setValueAtTime(freq, at);
     }
-    this.envelope.triggerAttack(Tone.now(), velocity);
+    this.envelope.triggerAttack(at, velocity);
   }
 
   glideTo(freq: number): void {
@@ -152,9 +152,9 @@ class PadVoice implements Voice {
     return this.envelope;
   }
 
-  trigger(freq: number, velocity: number): void {
-    this.osc.frequency.setValueAtTime(freq, Tone.now());
-    this.envelope.triggerAttack(Tone.now(), velocity);
+  trigger(freq: number, velocity: number, at = Tone.now()): void {
+    this.osc.frequency.setValueAtTime(freq, at);
+    this.envelope.triggerAttack(at, velocity);
   }
 
   glideTo(freq: number): void {
@@ -197,10 +197,10 @@ class AnalogVoice implements Voice {
     return this.envelope;
   }
 
-  trigger(freq: number, velocity: number): void {
-    this.osc.frequency.setValueAtTime(freq, Tone.now());
-    this.sub.frequency.setValueAtTime(freq / 2, Tone.now());
-    this.envelope.triggerAttack(Tone.now(), velocity);
+  trigger(freq: number, velocity: number, at = Tone.now()): void {
+    this.osc.frequency.setValueAtTime(freq, at);
+    this.sub.frequency.setValueAtTime(freq / 2, at);
+    this.envelope.triggerAttack(at, velocity);
   }
 
   glideTo(freq: number): void {
@@ -235,6 +235,10 @@ const workletModules: Record<'karplus' | 'wavetable', string> = {
 
 export class AudioEngine {
   private started = false;
+  private startPromise: Promise<void> | null = null;
+  private recordingDestination: MediaStreamAudioDestinationNode | null = null;
+  private generation = new WeakMap<Voice, number>();
+  private requestedEngine: EngineType = 'superwave';
   private workletsLoaded = new Set<string>();
 
   private voiceBus!: Tone.Gain;
@@ -263,7 +267,11 @@ export class AudioEngine {
   private waveform!: Tone.Waveform;
 
   async start(): Promise<void> {
-    if (this.started) return;
+    if (this.started) { if (Tone.getContext().state !== 'running') await Tone.start(); return; }
+    if (!this.startPromise) this.startPromise = this.initialize().catch(error => { this.startPromise = null; throw error; });
+    await this.startPromise;
+  }
+  private async initialize(): Promise<void> {
     await Tone.start();
 
     this.voiceBus = new Tone.Gain(1);
@@ -337,13 +345,16 @@ export class AudioEngine {
 
   async setEngine(type: EngineType): Promise<void> {
     if (!this.started) return;
+    this.requestedEngine = type;
     // Serialize all asynchronous engine loads to avoid overlapping worklet
     // registration, prematurely disposed voices, and stale switch completion.
     const task = this.engineQueue.catch(() => undefined).then(async () => {
+      if (type !== this.requestedEngine) return;
       this.switching = true;
       let next: Voice[] = [];
       try {
         if (type === 'karplus' || type === 'wavetable') await this.ensureWorkletLoaded(type);
+        if (type !== this.requestedEngine) return;
         next = Array.from({length: VOICE_COUNT}, () => this.createVoice(type));
         for (const v of next) v.output.connect(this.voiceBus);
         this.heldVoice?.release();
@@ -417,6 +428,7 @@ export class AudioEngine {
     if (!this.started || this.switching || this.voices.length === 0) return;
     const voice = this.voices[this.nextVoiceIndex];
     this.nextVoiceIndex = (this.nextVoiceIndex + 1) % this.voices.length;
+    this.generation.set(voice, (this.generation.get(voice) ?? 0) + 1);
     voice.trigger(midiToFreq(midi), velocity);
     this.heldVoice = voice;
   }
@@ -424,11 +436,24 @@ export class AudioEngine {
   /** Polyphonic one-shot pluck. Unlike noteOn/noteOff, does not mutate
    * the continuous Air-Synth held voice, so independent strings can ring. */
   pluck(midi: number, velocity = 0.75, durationMs = 180): void {
+    this.pluckAt(midi, velocity, durationMs, Tone.now());
+  }
+  /** Tone.Transport passes a timestamp on the audio clock for tight arpeggio timing. */
+  pluckAt(midi: number, velocity = 0.75, durationMs = 180, at = Tone.now()): void {
     if (!this.started || this.switching || this.voices.length === 0) return;
     const voice = this.voices[this.nextVoiceIndex];
     this.nextVoiceIndex = (this.nextVoiceIndex + 1) % this.voices.length;
-    voice.trigger(midiToFreq(midi), Math.max(0.05, Math.min(1, velocity)));
-    setTimeout(() => voice.release(), durationMs);
+    const token = (this.generation.get(voice) ?? 0) + 1;
+    this.generation.set(voice, token);
+    voice.trigger(midiToFreq(midi), Math.max(0.05, Math.min(1, velocity)), at);
+    const delayMs = Math.max(0, (at - Tone.now()) * 1000) + durationMs;
+    setTimeout(() => { if (this.generation.get(voice) === token) voice.release(); }, delayMs);
+  }
+  get audioState(): string { return Tone.getContext().state; }
+  async resume(): Promise<boolean> {
+    if (!this.started) { await this.start(); return this.started; }
+    await Tone.start();
+    return Tone.getContext().state === 'running';
   }
 
   setMasterVolume(value: number): void {
@@ -502,9 +527,11 @@ export class AudioEngine {
   }
 
   getRecordingDestinationStream(): MediaStream {
-    const dest = Tone.getContext().createMediaStreamDestination();
-    this.outputBus.connect(dest);
-    return dest.stream;
+    if (!this.recordingDestination) {
+      this.recordingDestination = Tone.getContext().createMediaStreamDestination();
+      this.outputBus.connect(this.recordingDestination);
+    }
+    return this.recordingDestination.stream;
   }
 
   /** Loads a user-supplied audio file as a looping backing track, mixed
