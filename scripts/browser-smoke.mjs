@@ -66,7 +66,11 @@ try {
     await page.mouse.move(b.x+b.width*.8,b.y+b.height*.6,{steps:2});
     await page.mouse.up();
   }
-  report.stringsAfterCreate=await page.locator('#strings').textContent();
+  report.stageBox=b;
+  report.activeTool=await page.locator('#stage-wrap').getAttribute('data-tool');
+  report.pointerTrace=await page.evaluate(()=>window.__airHarpPointerEvents);
+  report.statusAfterCreate=await page.locator('#status-detail').textContent();
+    report.stringsAfterCreate=await page.locator('#strings').textContent();
   await page.locator('#undo-strings').evaluate(el=>el.click());
   report.stringsAfterUndo=await page.locator('#strings').textContent();
   await page.locator('#redo-strings').evaluate(el=>el.click());
