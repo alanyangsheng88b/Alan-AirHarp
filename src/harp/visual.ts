@@ -43,6 +43,24 @@ const backFrag=[
 'else{c=vec3(.013,.017,.026)+exp(-r*5.)*vec3(.008,.013,.022);}',
 'gl_FragColor=vec4(c*uExposure,.92);}'
 ].join('\n');
+const finalStageFrag=[
+'uniform sampler2D tDiffuse;uniform float uTheme;uniform float uTime;uniform float uBass;uniform float uMid;uniform float uExposure;',
+'varying vec2 vUv;',
+'float dots(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}',
+'void main(){vec2 p=vUv-.5;float r=length(p);vec3 ambient=vec3(.006,.010,.030);',
+'if(uTheme<.5){ambient=mix(vec3(.007,.015,.043),vec3(.018,.008,.051),vUv.x);',
+'ambient+=vec3(.009,.013,.037)*(1.+uBass)*exp(-r*4.);}',
+'else if(uTheme<1.5){vec2 q=abs(fract(vUv*vec2(25.,16.))-.5);',
+'float grid=step(.475,q.x)+step(.475,q.y);',
+'ambient=vec3(.004,.016,.032)+grid*vec3(.009,.026,.052)*(1.+uBass);',
+'ambient+=exp(-abs(vUv.y-.35)*26.)*vec3(.007,.025,.054);}',
+'else if(uTheme<2.5){float arm=sin(8.*atan(p.y,p.x)+r*20.-uTime*.10)*.5+.5;',
+'ambient=vec3(.010,.007,.028)+exp(-r*4.)*arm*vec3(.054,.025,.087)*(1.+uBass);',
+'ambient+=step(.995,dots(floor(vUv*vec2(170.,95.))))*(.09+.14*uMid);}',
+'else{ambient=vec3(.020,.022,.026)+exp(-r*5.)*vec3(.008,.011,.015);}',
+'vec3 bloom=texture2D(tDiffuse,vUv).rgb;',
+'gl_FragColor=vec4(bloom+ambient*uExposure,1.);}'
+].join('\n');
 const particleVert=[
 'attribute float aAlpha;attribute float aSize;attribute vec3 aColor;',
 'varying float vAlpha;varying vec3 vColor;',
