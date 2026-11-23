@@ -1,4 +1,5 @@
 import './style.css';
+import * as THREE from 'three';
 import * as Tone from 'tone';
 import { HandTracker, type TrackedHand } from './hand-tracking';
 import { GestureMapper, SCALES, noteNameToMidi, type ScaleName } from './gesture-mapping';
@@ -7,6 +8,11 @@ import { HarpModel, ContinuousStringCollider, distance, type Vec2, type LightStr
 import { LightStage } from './harp/visual';
 import { drawHands, drawLightStringOverlay, mapCameraPoint } from './harp/skeleton';
 import { PinchStringCreator, type GestureInput } from './harp/create-gesture';
+import { StringEditor, type Endpoint } from './harp/string-editor';
+import { snapToScale, midiName, chordNotes, type ChordKind, type ArpDirection } from './harp/music';
+import { Arpeggiator } from './harp/sequencer';
+import { DiagnosticsPanel } from './harp/diagnostics';
+import { OneEuro2D } from './harp/hand-smoothing';
 
 type Mode = 'harp' | 'synth';
 type Tool = 'play' | 'create' | 'move' | 'erase';
@@ -25,6 +31,17 @@ class AirHarpApp {
   private tracker = new HandTracker();
   private mapper = new GestureMapper();
   private model = new HarpModel();
+  private editor = new StringEditor(this.model);
+  private arp = new Arpeggiator((midi, time) => this.audio.pluckAt(midi, .7, 185, time));
+  private smoothing = new OneEuro2D();
+  private diagnostics!: DiagnosticsPanel;
+  private selectedString: number | null = null;
+  private lastError = '';
+  private cameraPermission = '未请求';
+  private inferenceMs = 0;
+  private creationPhase = 'IDLE';
+  private pinchDown = new Map<string, boolean>();
+  private lastDiagnosticsAt = 0;
   private collider = new ContinuousStringCollider();
   private stage!: LightStage;
   private mode: Mode = 'harp';
@@ -36,7 +53,7 @@ class AirHarpApp {
   private pinches = new Map<string,PinchState>();
   private creator = new PinchStringCreator();
   private draft: {a:Vec2;b:Vec2} | null = null;
-  private pointerDraft: {a:Vec2;b:Vec2;target:number|null;last:Vec2} | null = null;
+  private pointerDraft: {a:Vec2;b:Vec2;target:number|null;last:Vec2;endpoint?: Endpoint} | null = null;
   private stream: MediaStream | null = null;
   private cameraEnabled = false;
   private audioReady = false;
@@ -57,6 +74,7 @@ class AirHarpApp {
   private readonly handsCanvas: HTMLCanvasElement;
   constructor(){
     this.renderUI();
+    this.diagnostics = new DiagnosticsPanel($('control-body'));
     this.video=$<HTMLVideoElement>('camera');
     this.canvas=$<HTMLCanvasElement>('light-canvas');
     this.handsCanvas=$<HTMLCanvasElement>('hands-canvas');
@@ -101,14 +119,14 @@ class AirHarpApp {
     const scaleOpts=Object.entries(SCALES).map(([k,v])=>option(k,v.label,k==='minorPentatonic')).join('');
     const engineOpts=(Object.entries(ENGINES) as [EngineType,string][]).map(([k,v])=>option(k,v,k==='karplus')).join('');
     $('app').innerHTML=
-      '<div class="shell"><header class="topbar"><div class="brand"><div class="mark">A<span>✦</span></div><div><div class="eyebrow">ALAN INTERACTIVE LAB / V1.0</div><h1>AIR<span>HARP</span></h1></div></div>'+
+      '<div class="shell"><header class="topbar"><div class="brand"><div class="mark">A<span>✦</span></div><div><div class="eyebrow">ALAN INTERACTIVE LAB / V1.2 DEV</div><h1>AIR<span>HARP</span></h1></div></div>'+
       '<div class="top-actions"><div class="status-pill"><i id="live-dot"></i><span id="status-short">等待启动</span></div><button class="button ghost" id="help-button">使用帮助</button><button class="button primary" id="start-button">▶ 开始演奏</button></div></header>'+
       '<main class="layout"><section class="stage-panel"><div class="mode-tabs"><button id="mode-harp" class="active">◈ AIRHARP <small>光弦模式</small></button><button id="mode-synth">〰 AIR-SYNTH <small>手势合成器</small></button></div>'+
       '<div class="stage-wrap" id="stage-wrap"><video id="camera" muted autoplay playsinline></video><canvas id="light-canvas"></canvas><canvas id="hands-canvas"></canvas>'+
       '<div class="stage-heading"><div class="stage-kicker">INTERACTIVE LIGHT STRINGS</div><strong id="stage-title">用指尖触碰光的频率</strong><p id="stage-subtitle">划过琴弦即可演奏 · 捏合并拉开手指创建光弦</p></div>'+
       '<div class="metrics"><span><b id="fps">--</b> FPS</span><span><b id="hands">0</b> HANDS</span><span><b id="strings">8</b> STRINGS</span><span><b id="peak">--</b> PEAK</span></div>'+
       '<div class="touch-hint" id="touch-hint">无需摄像头也可以用鼠标或手指拨奏</div><div class="draft-caption" id="draft-caption" hidden>正在拉伸光弦…张开手指后自动固定</div></div>'+
-      '<div class="stage-footer"><div class="toolset"><button id="tool-play" class="active" title="划过琴弦">⌁ 演奏</button><button id="tool-create" title="拖动创建新琴弦">＋ 拉弦</button><button id="tool-move" title="拖动现有琴弦">↗ 移动</button><button id="tool-erase" title="点选删除琴弦">⌫ 删除</button></div><div class="stage-utils"><button id="reset-strings">重置八弦</button><button id="clear-strings">清空</button></div></div>'+
+      '<div class="stage-footer"><div class="toolset"><button id="tool-play" class="active" title="划过琴弦">⌁ 演奏</button><button id="tool-create" title="拖动创建新琴弦">＋ 拉弦</button><button id="tool-move" title="拖动现有琴弦">↗ 移动</button><button id="tool-erase" title="点选删除琴弦">⌫ 删除</button></div><div class="stage-utils"><button id="undo-strings" title="撤销">↶ 撤销</button><button id="redo-strings" title="重做">↷ 重做</button><button id="cancel-gesture" title="取消拉弦">取消</button><button id="reset-strings">重置八弦</button><button id="clear-strings">清空</button></div></div>'+
       '<div class="footnote" id="status-detail" role="status"></div></section>'+
       '<aside class="control-panel"><div class="panel-heading"><div><span class="eyebrow">SOUND ENGINE</span><h2>声音控制台</h2></div><button class="collapse-button" id="collapse-panel" aria-expanded="true">▾</button></div><div id="control-body">'+
       '<section class="control-section"><div class="section-tag">01 / 音色引擎</div><label class="input-label">合成器类型<select id="engine">'+engineOpts+'</select></label>'+
@@ -123,12 +141,26 @@ class AirHarpApp {
       '<section class="control-section"><div class="section-tag">04 / 摄像头与录制</div><div class="stack-buttons"><button id="camera-button" class="button outline">◉ 开启摄像头</button><button id="flip-camera" class="button outline">⇄ 切换前后摄像头</button><button id="mirror-toggle" class="button outline active">镜像：开</button><button id="camera-toggle" class="button outline">摄像头画面：隐藏</button></div>'+
       '<label class="input-label file">背景伴奏<input id="backing" type="file" accept="audio/*"></label>'+
       '<div class="stack-buttons"><button id="backing-play" class="button outline" disabled>播放 / 暂停伴奏</button><button id="record-button" class="button outline">● 开始录制</button><button id="mute-button" class="button outline">静音</button></div></section>'+
+      '<section class="control-section" id="string-editor" hidden><div class="section-tag">05 / 单弦编辑 · <b id="selected-id">#-</b> <span id="selected-note"></span></div>'+
+      '<label class="input-label">MIDI 音高<input id="string-midi" type="number" min="24" max="108" step="1"></label>'+
+      '<div class="stack-buttons"><button id="string-semitone-down">− 半音</button><button id="string-semitone-up">+ 半音</button><button id="string-octave-down">− 八度</button><button id="string-octave-up">+ 八度</button><button id="string-snap">吸附音阶</button></div>'+
+      '<label class="input-label">单弦音量<input id="string-volume" type="range" min="0" max="100"></label>'+
+      '<label class="input-label">琴弦颜色<input id="string-color" type="color"></label>'+
+      '<label class="input-label">振动延音<input id="string-sustain" type="range" min="10" max="300"></label>'+
+      '<div class="stack-buttons"><button id="string-lock">锁定琴弦</button><button id="string-copy">复制琴弦</button><button id="string-delete">删除琴弦</button></div></section>'+
+      '<section class="control-section"><div class="section-tag">06 / 和弦与琶音</div>'+
+      '<label class="input-label">演奏模式<select id="play-mode"><option value="single">单音</option><option value="chord">和弦</option></select></label>'+
+      '<label class="input-label">和弦类型<select id="chord-type"><option value="major">大三和弦</option><option value="minor">小三和弦</option><option value="dom7">属七和弦</option><option value="maj7">大七和弦</option><option value="min7">小七和弦</option></select></label>'+
+      '<label class="input-label">琶音方向<select id="arp-direction"><option value="up">上行</option><option value="down">下行</option><option value="updown">上下循环</option><option value="random">随机</option></select></label>'+
+      '<label class="input-label">BPM<input id="arp-bpm" type="number" min="40" max="240" value="100"></label>'+
+      '<label class="input-label">节奏细分<select id="arp-division"><option value="4n">1/4</option><option value="8n" selected>1/8</option><option value="16n">1/16</option></select></label>'+
+      '<button class="button outline" id="arp-toggle">▶ 开始琶音</button></section>'+
       '</div></aside></main><footer class="page-footer"><span>ALAN AIRHARP · PRIVATE-BY-DESIGN HAND TRACKING</span><span>BASED ON AIR-SYNTH BY FLAVIA GAGLIO · MIT</span></footer>'+
       '<div id="help-modal" class="modal" hidden><div class="help-card"><div class="help-top"><h2>如何演奏 AirHarp</h2><button id="close-help" aria-label="关闭">×</button></div><p>点击「开始演奏」以解锁声音。即使拒绝摄像头，也可以用鼠标或触屏拨弦。</p><p><b>光弦模式：</b>指尖快速穿过一根光弦会触发音符；拇指与食指捏合、拉开至少画面宽度约 10%、再张开手指固定光弦。使用「移动」「删除」按钮编辑琴弦。开启摄像头后，可看到双手共 42 个关键点。</p><p><b>Air-Synth 模式：</b>右手拇指和食指捏合触发连续音，右手上下控制音高、左右调声像；左手上下调滤波器，握拳静音。</p><p>为了准确拨弦，请确保摄像头中的手指和光弦在屏幕上相交。该版本使用屏幕空间碰撞检测，不提供真实三维深度测量。</p><button class="button primary" id="help-ok">开始创作</button></div></div></div>';
   }
   private status(message:string,error=false):void{
     if(message===this.lastStatus)return;
-    this.lastStatus=message;$('status-detail').textContent=message;
+    this.lastStatus=message;if(error)this.lastError=message;$('status-detail').textContent=message;
     $('status-short').textContent=error?'需要注意':this.audioReady?'声音已就绪':'等待启动';
     $('live-dot').classList.toggle('ok',this.audioReady&&!error);
   }
