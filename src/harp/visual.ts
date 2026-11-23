@@ -71,7 +71,7 @@ export class LightStage {
     for(let i=0;i<n;i++){
       const idx=this.sparkCursor++%192;
       this.sparkLife[idx]=.35+Math.random()*.35;
-      this.sparkPositions[idx*3]=p.x;this.sparkPositions[idx*3+1]=1-p.y;this.sparkPositions[idx*3+2]=.15;
+      this.sparkPositions[idx*3]=p.x;this.sparkPositions[idx*3+1]=p.y;this.sparkPositions[idx*3+2]=.15;
       const a=Math.random()*Math.PI*2,s=(.13+Math.random()*.3)*velocity;
       this.sparkVelocity[idx*2]=Math.cos(a)*s;this.sparkVelocity[idx*2+1]=Math.sin(a)*s;
     }
@@ -92,7 +92,7 @@ export class LightStage {
         const fundamental=Math.sin(t*Math.PI)*Math.sin(seconds*2*Math.PI*(3+Math.max(0,s.midi-45)*.08)+s.phase);
         const overtone=.3*Math.sin(3*t*Math.PI)*Math.sin(seconds*24+s.phase);
         const offset=(fundamental+overtone)*s.energy*.019;
-        g.data[i*3]=p.x+nx*offset;g.data[i*3+1]=1-p.y-ny*offset;g.data[i*3+2]=0;
+        g.data[i*3]=p.x+nx*offset;g.data[i*3+1]=p.y+ny*offset;g.data[i*3+2]=0;
       }
       g.geometry.attributes.position.needsUpdate=true;
       g.mat.uniforms.uEnergy.value=s.energy;
