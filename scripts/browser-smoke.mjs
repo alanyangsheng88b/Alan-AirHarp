@@ -11,6 +11,7 @@ const browser = await chromium.launch({
 const report = { browser:'Chromium (GitHub Actions, synthetic camera)', screenshots:[], errors:[], levels:[], audioDiagnostics:[], camera:'not tested', audio:'not tested' };
 const context = await browser.newContext({viewport:{width:1440,height:900},permissions:['camera']});
 const page=await context.newPage();
+page.setDefaultTimeout(7000);
 page.on('pageerror',err=>report.errors.push(err.message));
 page.on('console',msg=>{if(msg.type()==='error')report.errors.push('console: '+msg.text());});
 try {
@@ -19,7 +20,7 @@ try {
   await page.locator('#stage-wrap').waitFor({state:'visible',timeout:15000});
   await page.waitForTimeout(1500);
   console.log('[smoke] desktop screenshot');
-  try { await page.screenshot({path:'screenshots/desktop.png',fullPage:false,timeout:20000});
+  try { await page.screenshot({path:'screenshots/desktop.png',fullPage:false,timeout:10000});
     report.screenshots.push('desktop.png'); }
   catch(err) { report.errors.push('desktop screenshot: '+String(err)); }
   console.log('[smoke] activate audio');
@@ -51,26 +52,31 @@ try {
   await page.setViewportSize({width:390,height:844});
   await page.waitForTimeout(600);
   console.log('[smoke] mobile screenshot');
-  try { await page.screenshot({path:'screenshots/mobile-responsive.png',fullPage:false,timeout:20000});
+  try { await page.screenshot({path:'screenshots/mobile-responsive.png',fullPage:false,timeout:10000});
     report.screenshots.push('mobile-responsive.png'); }
   catch(err) { report.errors.push('mobile screenshot: '+String(err)); }
-  await page.getByRole('button',{name:/AIR-SYNTH/}).click();
-  await page.getByRole('button',{name:/AIRHARP/}).click();
-  await page.getByRole('button',{name:/拉弦/}).click();
+  await page.locator('#mode-synth').evaluate(el=>el.click());
+  await page.locator('#mode-harp').evaluate(el=>el.click());
+  await page.locator('#tool-create').evaluate(el=>el.click());
   const stage=page.locator('#stage-wrap');
   const b=await stage.boundingBox();
   if(b){
     await page.mouse.move(b.x+b.width*.2,b.y+b.height*.25);
     await page.mouse.down();
-    await page.mouse.move(b.x+b.width*.8,b.y+b.height*.6,{steps:10});
+    await page.mouse.move(b.x+b.width*.8,b.y+b.height*.6,{steps:2});
     await page.mouse.up();
   }
   report.stringsAfterCreate=await page.locator('#strings').textContent();
+  await page.locator('#undo-strings').evaluate(el=>el.click());
+  report.stringsAfterUndo=await page.locator('#strings').textContent();
+  await page.locator('#redo-strings').evaluate(el=>el.click());
+  report.stringsAfterRedo=await page.locator('#strings').textContent();
+  await page.locator('#tool-play').evaluate(el=>el.click());
 }finally{
   console.log('[smoke] write report');
   await writeFile('screenshots/browser-report.json',JSON.stringify(report,null,2));
   await browser.close();
 }
 if(report.errors.length) console.log('Browser errors:',JSON.stringify(report.errors));
-if(report.levels.length!==5 || report.levels.some(x=>x.peak<=0.00001||x.rms<=0.00001)) process.exitCode=1;
+if(report.levels.length!==5 || report.levels.some(x=>x.peak<=0.00001||x.rms<=0.00001) || Number(report.stringsAfterCreate)<9 || Number(report.stringsAfterUndo)!==8 || Number(report.stringsAfterRedo)<9) process.exitCode=1;
 console.log('Browser report:',JSON.stringify(report));
