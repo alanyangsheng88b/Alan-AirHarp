@@ -5,7 +5,10 @@ const alpha = (cutoff: number, dt: number): number => 1 / (1 + 1 / (2 * Math.PI 
 /** 2-D One Euro adaptive smoothing with short-gap reset. Coordinates are screen-normalized. */
 export class OneEuro2D {
   private tracks = new Map<string, Track>();
-  constructor(private minCutoff = 2.5, private beta = .8, private derivativeCutoff = 1) {}
+  constructor(privateMinCutoff = 2.5, privateBeta = .8, privateDerivativeCutoff = 1) { this.minCutoff = privateMinCutoff; this.beta = privateBeta; this.derivativeCutoff = privateDerivativeCutoff; }
+  private minCutoff: number;
+  private beta: number;
+  private derivativeCutoff: number;
   sample(id: string, p: Vec2, nowMs: number): Vec2 {
     const previous = this.tracks.get(id);
     const dt = previous ? (nowMs - previous.at) / 1000 : 0;
