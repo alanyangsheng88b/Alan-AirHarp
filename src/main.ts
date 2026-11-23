@@ -5,7 +5,7 @@ import { GestureMapper, SCALES, noteNameToMidi, type ScaleName } from './gesture
 import { AudioEngine, type EngineType, type FilterType } from './audio-engine';
 import { HarpModel, ContinuousStringCollider, distance, type Vec2, type LightString } from './harp/geometry';
 import { LightStage } from './harp/visual';
-import { drawHands, mapCameraPoint } from './harp/skeleton';
+import { drawHands, drawLightStringOverlay, mapCameraPoint } from './harp/skeleton';
 
 type Mode = 'harp' | 'synth';
 type Tool = 'play' | 'create' | 'move' | 'erase';
@@ -429,6 +429,7 @@ class AirHarpApp {
     this.model.update(dt);
     this.stage.update(dt,now);
     drawHands(this.handsCanvas,this.video,this.hands,this.mirror);
+    drawLightStringOverlay(this.handsCanvas,this.model.strings,now);
     $('fps').textContent=String(Math.round(this.fps));
     $('hands').textContent=String(this.hands.length);
     $('strings').textContent=String(this.model.strings.length);
