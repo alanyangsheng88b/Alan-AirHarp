@@ -1,7 +1,7 @@
-name: Verify AirHarp V1.2
+name: Verify AirHarp V1.3
 on:
   push:
-    branches: [feature/airharp-v1, feature/airharp-v1.2]
+    branches: [feature/airharp-v1, feature/airharp-v1.2, feature/airharp-v1.3-cinematic-stage]
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
 permissions:
