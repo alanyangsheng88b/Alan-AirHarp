@@ -5,7 +5,7 @@ on:
   pull_request:
     types: [ready_for_review]
 permissions:
-  contents: write
+  contents: read
 concurrency:
   group: airharp-${{ github.ref }}
   cancel-in-progress: true
@@ -19,19 +19,7 @@ jobs:
         with:
           node-version: 22
           cache: npm
-      - name: Install
-        run: npm install --no-audit --no-fund
-      - name: Synchronize dependency lockfile for Cloudflare npm ci
-        if: github.event_name == 'push' && github.ref == 'refs/heads/feature/airharp-v1'
-        run: |
-          if ! git diff --quiet -- package-lock.json; then
-            git config user.name 'github-actions[bot]'
-            git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-            git add package-lock.json
-            git commit -m 'chore: synchronize lockfile for Cloudflare npm ci'
-            git push origin HEAD:feature/airharp-v1
-          fi
-      - name: Verify clean installation exactly as Cloudflare does
+      - name: Install (frozen lockfile)
         run: npm ci --no-audit --no-fund
       - name: Collision regression tests
         run: npm test
