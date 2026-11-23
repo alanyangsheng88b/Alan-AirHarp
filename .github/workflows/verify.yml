@@ -23,10 +23,8 @@ jobs:
         run: npm test
       - name: TypeScript + production build
         run: npm run build
-      - name: Install Playwright Chromium
-        run: |
-          npm install --no-save --no-audit --no-fund playwright
-          npx playwright install chromium --with-deps
+      - name: Install Playwright
+        run: npm install --no-save --no-audit --no-fund playwright
       - name: Real Chromium smoke and audio meter
         run: |
           npm run preview -- --host 127.0.0.1 --port 4173 > /tmp/airharp-vite.log 2>&1 &

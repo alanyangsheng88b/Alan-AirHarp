@@ -1,9 +1,11 @@
 import { chromium } from 'playwright';
+import { existsSync } from 'node:fs';
 import { mkdir, writeFile } from 'node:fs/promises';
 
 await mkdir('screenshots',{recursive:true});
 const browser = await chromium.launch({
   headless: true,
+  executablePath: existsSync('/usr/bin/google-chrome') ? '/usr/bin/google-chrome' : undefined,
   args: ['--no-sandbox','--autoplay-policy=no-user-gesture-required','--use-fake-ui-for-media-stream','--use-fake-device-for-media-stream','--enable-webgl','--use-gl=angle','--use-angle=swiftshader']
 });
 const report = { browser:'Chromium (GitHub Actions, synthetic camera)', screenshots:[], errors:[], levels:[], camera:'not tested', audio:'not tested' };
