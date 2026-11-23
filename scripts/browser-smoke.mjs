@@ -8,7 +8,7 @@ const browser = await chromium.launch({
   executablePath: existsSync('/usr/bin/google-chrome') ? '/usr/bin/google-chrome' : undefined,
   args: ['--no-sandbox','--autoplay-policy=no-user-gesture-required','--use-fake-ui-for-media-stream','--use-fake-device-for-media-stream','--enable-webgl','--use-gl=angle','--use-angle=swiftshader']
 });
-const report = { browser:'Chromium (GitHub Actions, synthetic camera)', screenshots:[], errors:[], levels:[], camera:'not tested', audio:'not tested' };
+const report = { browser:'Chromium (GitHub Actions, synthetic camera)', screenshots:[], errors:[], levels:[], audioDiagnostics:[], camera:'not tested', audio:'not tested' };
 const context = await browser.newContext({viewport:{width:1440,height:900},permissions:['camera']});
 const page=await context.newPage();
 page.on('pageerror',err=>report.errors.push(err.message));
@@ -28,15 +28,19 @@ try {
   report.startupButton=await page.locator('#start-button').textContent();
   const ready = await page.evaluate(()=>Boolean(window.__airHarpTest) && document.getElementById('status-short')?.textContent?.includes('声音已就绪'));
   if(ready){
-    for(const engine of ['karplus','superwave','wavetable','pad','analog']){
+    for(const engine of ['superwave','pad','analog','karplus','wavetable']){
       try {
         console.log('[smoke] measure '+engine);
         const level=await page.evaluate(async(name)=>Promise.race([
           window.__airHarpTest.measure(name),
-          new Promise((_,reject)=>setTimeout(()=>reject(new Error('meter timed out')),7000))
+          new Promise((_,reject)=>setTimeout(()=>reject(new Error('meter timed out')),3500))
         ]),engine);
         report.levels.push(level);
-      }catch(err){report.errors.push('Audio '+engine+': '+String(err));}
+      }catch(err){
+        const debug=await page.evaluate(()=>window.__airHarpAudioDebug || 'no diagnostic').catch(()=> 'page unavailable');
+        report.audioDiagnostics.push({engine,debug});
+        report.errors.push('Audio '+engine+': '+String(err));
+      }
     }
     report.audio=report.levels.length===5?'five engine meter samples obtained':'incomplete audio samples';
   } else {
@@ -66,4 +70,5 @@ try {
   await browser.close();
 }
 if(report.errors.length) console.log('Browser errors:',JSON.stringify(report.errors));
+if(report.levels.length!==5 || report.levels.some(x=>x.peak<=0.00001||x.rms<=0.00001)) process.exitCode=1;
 console.log('Browser report:',JSON.stringify(report));
