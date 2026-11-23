@@ -12,7 +12,8 @@ export class StringEditor {
   private past: StringSnapshot[] = [];
   private future: StringSnapshot[] = [];
   private gestureStart: StringSnapshot | null = null;
-  constructor(readonly model: HarpModel) {}
+  readonly model: HarpModel;
+  constructor(model: HarpModel) { this.model = model; }
   get canUndo(): boolean { return this.past.length > 0; }
   get canRedo(): boolean { return this.future.length > 0; }
   begin(): void { if (!this.gestureStart) this.gestureStart = clone(this.model.strings); }
