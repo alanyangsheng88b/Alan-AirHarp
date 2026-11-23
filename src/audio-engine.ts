@@ -319,7 +319,9 @@ export class AudioEngine {
     // background; without waiting for it, the reverb send is briefly just
     // silent (the convolver has no buffer yet) if a note gets played right
     // after start — read as "some of the sound didn't load".
-    await this.reverb.ready;
+    // Dry and other sends must remain playable even if iOS/headless
+    // OfflineAudioContext takes too long generating the reverb IR.
+    await Promise.race([this.reverb.ready, new Promise<void>(resolve => setTimeout(resolve, 3000))]);
 
     this.started = true;
     await this.setEngine('superwave');
