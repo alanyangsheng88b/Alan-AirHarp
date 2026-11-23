@@ -376,16 +376,23 @@ export class AudioEngine {
     // the second time around). Calling the native audioWorklet.addModule
     // directly bypasses Tone's broken cache; workletsLoaded above is this
     // class's own per-type guard against reloading the same module twice.
-    const addModule = () => Tone.getContext().rawContext.audioWorklet.addModule(workletModules[type]);
-    try {
-      await addModule();
-    } catch {
-      // A transient network hiccup fetching the worklet file is the most
-      // likely cause of a first-attempt failure; one silent retry clears
-      // most of them without bothering the player with an error they'd
-      // just dismiss by trying the same dropdown option again anyway.
-      await addModule();
-    }
+    const addModule = async () => {
+      const url = workletModules[type];
+      const task = Tone.getContext().rawContext.audioWorklet.addModule(url);
+      let timeout: ReturnType<typeof setTimeout> | undefined;
+      try {
+        await Promise.race([
+          task,
+          new Promise<never>((_, reject) => {
+            timeout = setTimeout(() => reject(new Error('AudioWorklet load timed out: ' + url)), 6500);
+          }),
+        ]);
+      } finally {
+        if (timeout !== undefined) clearTimeout(timeout);
+      }
+    };
+    try { await addModule(); }
+    catch { await addModule(); }
     this.workletsLoaded.add(type);
   }
 
