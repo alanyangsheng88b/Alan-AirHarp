@@ -106,7 +106,10 @@ export class LightStage {
     }
     this.sparkGeometry.attributes.position.needsUpdate=true;
     (this.backdrop.material as THREE.ShaderMaterial).uniforms.uTime.value=now/1000;
-    this.composer.render();
+    // Direct render ensures the luminous stage remains visible on WebGL
+    // implementations where UnrealBloomPass drops the alpha channel.
+    // The bloom composer is retained for later GPU-specific validation.
+    this.renderer.render(this.scene,this.camera);
   }
   dispose():void {
     for(const g of this.graphics.values()){g.geometry.dispose();g.mat.dispose();}
