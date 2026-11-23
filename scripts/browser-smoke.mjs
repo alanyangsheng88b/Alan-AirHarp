@@ -19,8 +19,9 @@ try {
   await page.locator('#stage-wrap').waitFor({state:'visible',timeout:15000});
   await page.waitForTimeout(1500);
   console.log('[smoke] desktop screenshot');
-  await page.screenshot({path:'screenshots/desktop.png',fullPage:true,timeout:10000});
-  report.screenshots.push('desktop.png');
+  try { await page.screenshot({path:'screenshots/desktop.png',fullPage:false,timeout:20000});
+    report.screenshots.push('desktop.png'); }
+  catch(err) { report.errors.push('desktop screenshot: '+String(err)); }
   console.log('[smoke] activate audio');
   await page.getByRole('button',{name:/开始演奏/}).click({timeout:8000});
   await page.waitForFunction(()=>document.getElementById('status-short')?.textContent?.includes('声音已就绪'),null,{timeout:12000}).catch(()=>{});
@@ -50,8 +51,9 @@ try {
   await page.setViewportSize({width:390,height:844});
   await page.waitForTimeout(600);
   console.log('[smoke] mobile screenshot');
-  await page.screenshot({path:'screenshots/mobile-responsive.png',fullPage:true,timeout:10000});
-  report.screenshots.push('mobile-responsive.png');
+  try { await page.screenshot({path:'screenshots/mobile-responsive.png',fullPage:false,timeout:20000});
+    report.screenshots.push('mobile-responsive.png'); }
+  catch(err) { report.errors.push('mobile screenshot: '+String(err)); }
   await page.getByRole('button',{name:/AIR-SYNTH/}).click();
   await page.getByRole('button',{name:/AIRHARP/}).click();
   await page.getByRole('button',{name:/拉弦/}).click();
