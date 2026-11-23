@@ -64,16 +64,21 @@ class AirHarpApp {
     if (new URLSearchParams(location.search).has('smoke')) {
       (window as unknown as Record<string, unknown>).__airHarpTest = {
         measure: async (type: EngineType) => {
+          const debug = (s: string) => (window as unknown as Record<string, unknown>).__airHarpAudioDebug = s;
           if (!this.audioReady) throw new Error('Audio has not been unlocked');
+          debug('starting switch '+type+' from '+this.audio.currentEngine);
           await this.audio.setEngine(type);
-          this.audio.pluck(this.rootMidi+7,.85,1100);
+          debug('switch complete '+type);
+          this.audio.pluck(this.rootMidi+7,.85,900);
+          debug('pluck triggered '+type);
           let peak = 0, rms = 0;
-          for (let i=0;i<16;i++) {
-            await new Promise<void>(resolve => setTimeout(resolve, 90));
+          for (let i=0;i<6;i++) {
+            await new Promise<void>(resolve => setTimeout(resolve, 100));
             const level = this.audio.getOutputLevels();
             peak = Math.max(peak, level.peak);
             rms = Math.max(rms, level.rms);
           }
+          debug('measured '+type);
           return { engine: type, peak, rms };
         }
       };
