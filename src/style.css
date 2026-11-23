@@ -32,3 +32,18 @@ input[type=range]{display:block;width:100%;height:4px;accent-color:#798eff;curso
 @media(max-width:1100px){.shell{padding:0 20px}.layout{grid-template-columns:minmax(0,1fr) 270px;gap:17px}.control-section{padding:15px}.stage-wrap{min-height:340px}.mode-tabs button{padding:14px 12px}.mode-tabs button small{display:none}}
 @media(max-width:820px){.layout{grid-template-columns:1fr}.stage-wrap{aspect-ratio:1.35;max-height:none;min-height:300px}.control-panel{order:2}.control-panel #control-body{display:none}.control-panel #control-body:not(.collapsed){display:block}.panel-heading{padding:15px 17px}.panel-heading h2{font-size:15px}.control-section{padding:16px 18px}.topbar{height:77px}.brand h1{font-size:23px}.mark{width:42px;height:42px;font-size:25px}.top-actions .ghost{display:none}.page-footer{font-size:8px;line-height:1.5}.stage-footer{margin-top:12px}}
 @media(max-width:540px){.shell{padding:0 12px}.topbar{gap:8px}.eyebrow{font-size:8px;letter-spacing:1.1px}.brand{gap:9px}.brand h1{font-size:20px}.top-actions{gap:7px}.top-actions .button{font-size:10px;padding:10px}.status-pill{display:none}.layout{padding-top:12px;gap:14px}.stage-wrap{min-height:290px;aspect-ratio:.93}.stage-heading{top:25px;left:18px}.stage-heading strong{font-size:19px}.stage-heading p{font-size:10px;max-width:270px;line-height:1.5}.metrics{left:10px;right:10px;bottom:12px;gap:4px;flex-wrap:wrap}.metrics span{font-size:8px;padding:5px 6px}.metrics b{font-size:10px}.touch-hint{bottom:61px;font-size:9px}.mode-tabs button{font-size:10px;letter-spacing:0;padding:11px 13px}.toolset button,.stage-utils button{padding:8px 10px;font-size:10px}.page-footer{flex-direction:column;align-items:start}.stage-footer{gap:8px}}
+
+/* V1.2: accessible instrument inspector and copyable diagnostics */
+[hidden]{display:none!important}
+#resume-audio{display:block;width:100%;margin:12px 0 4px;padding:13px;background:#294a81;border:1px solid #7de2ff;color:#fff}
+#string-editor{background:linear-gradient(140deg,#141d39,#18132d)}
+#string-editor .input-label input[type=number],#arp-bpm{display:block;width:100%;margin:8px 0;padding:10px;border:1px solid #35476a;background:#091429;color:#deefff;border-radius:7px}
+#string-editor input[type=color]{display:block;width:100%;height:38px;margin-top:8px;border:0;border-radius:7px;background:#111b32}
+#string-editor .stack-buttons{grid-template-columns:repeat(2,minmax(0,1fr));margin:10px 0;gap:7px}
+#string-editor .stack-buttons button{font-size:11px;padding:9px 5px;min-width:0}
+#selected-note{margin-left:7px;font-size:12px;color:#8bddff}
+.diagnostics{margin:14px 15px 19px;border:1px solid #35476a;border-radius:10px;background:#091322;padding:12px}
+.diagnostics summary{cursor:pointer;color:#9eceff;font-size:12px;font-weight:600}
+.diagnostics pre{white-space:pre-wrap;overflow-wrap:anywhere;font:11px/1.65 monospace;color:#a5b9d9}
+.diagnostics button{font-size:11px;padding:9px 13px}
+@media(orientation:landscape) and (max-height:520px){.topbar{height:64px}.stage-wrap{min-height:225px;aspect-ratio:1.9}.stage-heading{top:12px}.stage-heading strong{font-size:17px}}
