@@ -22,6 +22,8 @@ export class LightStage {
   private backdrop: THREE.Mesh;
   private mobile = matchMedia('(max-width: 700px)').matches;
   readonly canvas: HTMLCanvasElement;
+  private selectedId: number | null = null;
+  private readonly onResize = () => this.resize();
   private readonly model: HarpModel;
   constructor(canvas: HTMLCanvasElement, model: HarpModel) {
     this.canvas = canvas;
@@ -47,8 +49,9 @@ export class LightStage {
     this.composer.addPass(new RenderPass(this.scene,this.camera));
     this.composer.addPass(new UnrealBloomPass(new THREE.Vector2(800,600),this.mobile?.65:1.25,.6,.12));
     this.resize();
-    window.addEventListener('resize',()=>this.resize());
+    window.addEventListener('resize',this.onResize);
   }
+  setSelected(id: number | null): void { this.selectedId = id; }
   resize():void {
     const rect=this.canvas.getBoundingClientRect();
     const w=Math.max(1,Math.round(rect.width)),h=Math.max(1,Math.round(rect.height));
@@ -60,7 +63,7 @@ export class LightStage {
     const geometry=new THREE.BufferGeometry();
     geometry.setAttribute('position',new THREE.BufferAttribute(data,3).setUsage(THREE.DynamicDrawUsage));
     geometry.setAttribute('aAlong',new THREE.BufferAttribute(along,1));
-    const color=new THREE.Color().setHSL(.54+s.color*.2,.98,.68);
+    const color=new THREE.Color().setHSL(s.color,.98,.68);
     const mat=new THREE.ShaderMaterial({vertexShader:VERTEX,fragmentShader:FRAGMENT,uniforms:{uColor:{value:color},uEnergy:{value:0}},transparent:true,depthWrite:false,blending:THREE.AdditiveBlending});
     const line=new THREE.Line(geometry,mat);
     line.frustumCulled=false;this.scene.add(line);
@@ -89,13 +92,14 @@ export class LightStage {
       for(let i=0;i<VERTS;i++){
         const t=i/(VERTS-1);
         const p=interpolate(s.a,s.b,t);
-        const fundamental=Math.sin(t*Math.PI)*Math.sin(seconds*2*Math.PI*(3+Math.max(0,s.midi-45)*.08)+s.phase);
+        const fundamental=Math.sin(t*Math.PI)*Math.sin(seconds*2*Math.PI*(3+Math.max(0,s.midi-45)*.08)-Math.abs(t-s.lastPosition)*11+s.phase);
         const overtone=.3*Math.sin(3*t*Math.PI)*Math.sin(seconds*24+s.phase);
         const offset=(fundamental+overtone)*s.energy*.019;
         g.data[i*3]=p.x+nx*offset;g.data[i*3+1]=p.y+ny*offset;g.data[i*3+2]=0;
       }
       g.geometry.attributes.position.needsUpdate=true;
-      g.mat.uniforms.uEnergy.value=s.energy;
+      g.mat.uniforms.uColor.value.setHSL(s.color,s.locked?.50:.98,s.id===this.selectedId?.85:s.locked?.47:.68);
+      g.mat.uniforms.uEnergy.value=s.energy+(s.id===this.selectedId?.38:0);
     }
     for(let i=0;i<192;i++) {
       if(this.sparkLife[i]<=0)continue;
@@ -112,6 +116,7 @@ export class LightStage {
     this.renderer.render(this.scene,this.camera);
   }
   dispose():void {
+    window.removeEventListener('resize',this.onResize);
     for(const g of this.graphics.values()){g.geometry.dispose();g.mat.dispose();}
     this.sparkGeometry.dispose();(this.sparks.material as THREE.Material).dispose();
     this.backdrop.geometry.dispose();(this.backdrop.material as THREE.Material).dispose();
