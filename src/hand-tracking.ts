@@ -39,18 +39,17 @@ export class HandTracker {
     if (this.initPromise) return this.initPromise;
     this.initPromise = (async () => {
       const vision = await FilesetResolver.forVisionTasks(WASM_BASE);
-      this.landmarker = await HandLandmarker.createFromOptions(vision, {
-        baseOptions: {
-          modelAssetPath: MODEL_URL,
-          delegate: 'GPU',
-        },
+      const opts = (delegate: 'GPU' | 'CPU') => ({
+        baseOptions: { modelAssetPath: MODEL_URL, delegate },
         numHands: 2,
-        runningMode: 'VIDEO',
+        runningMode: 'VIDEO' as const,
         minHandDetectionConfidence: 0.5,
         minHandPresenceConfidence: 0.5,
         minTrackingConfidence: 0.5,
       });
-    })();
+      try { this.landmarker = await HandLandmarker.createFromOptions(vision, opts('GPU')); }
+      catch { this.landmarker = await HandLandmarker.createFromOptions(vision, opts('CPU')); }
+    })().catch((error) => { this.initPromise = null; throw error; });
     return this.initPromise;
   }
 

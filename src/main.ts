@@ -3,7 +3,7 @@ import * as Tone from 'tone';
 import { HandTracker, type TrackedHand } from './hand-tracking';
 import { GestureMapper, SCALES, noteNameToMidi, type ScaleName } from './gesture-mapping';
 import { AudioEngine, type EngineType, type FilterType } from './audio-engine';
-import { HarpModel, ContinuousStringCollider, closestPointOnString, distance, type Vec2, type LightString } from './harp/geometry';
+import { HarpModel, ContinuousStringCollider, distance, type Vec2, type LightString } from './harp/geometry';
 import { LightStage } from './harp/visual';
 import { drawHands, mapCameraPoint } from './harp/skeleton';
 
@@ -50,7 +50,6 @@ class AirHarpApp {
   private recordCanvas = document.createElement('canvas');
   private recordContext = this.recordCanvas.getContext('2d')!;
   private lastStatus = '';
-  private selection: number | null = null;
   private readonly video: HTMLVideoElement;
   private readonly canvas: HTMLCanvasElement;
   private readonly handsCanvas: HTMLCanvasElement;
@@ -62,6 +61,11 @@ class AirHarpApp {
     this.stage=new LightStage(this.canvas,this.model);
     this.model.defaultStrings(this.rootMidi,SCALES[this.scale].intervals);
     this.bindUI();
+    if (matchMedia('(max-width: 820px)').matches) {
+      $('control-body').classList.add('collapsed');
+      $('collapse-panel').textContent = '▸';
+      $('collapse-panel').setAttribute('aria-expanded', 'false');
+    }
     this.bindPointer();
     this.setTool('play');
     this.setMode('harp');
@@ -390,7 +394,9 @@ class AirHarpApp {
     }
     if(this.recording?.state==='recording'){
       const w=this.recordCanvas.width,h=this.recordCanvas.height;
-      this.recordContext.drawImage(this.video,0,0,w,h);
+      this.recordContext.fillStyle = '#070c1c';
+      this.recordContext.fillRect(0,0,w,h);
+      if (this.video.readyState >= 2 && this.cameraVisible) this.recordContext.drawImage(this.video,0,0,w,h);
       this.recordContext.drawImage(this.canvas,0,0,w,h);
       this.recordContext.drawImage(this.handsCanvas,0,0,w,h);
     }

@@ -22,10 +22,10 @@ export class LightStage {
   private backdrop: THREE.Mesh;
   private mobile = matchMedia('(max-width: 700px)').matches;
   constructor(readonly canvas: HTMLCanvasElement, private readonly model: HarpModel) {
-    this.renderer = new THREE.WebGLRenderer({canvas,alpha:true,antialias:!this.mobile,powerPreference:'high-performance'});
+    this.renderer = new THREE.WebGLRenderer({canvas,alpha:true,antialias:!this.mobile,preserveDrawingBuffer:true,powerPreference:'high-performance'});
     this.renderer.setPixelRatio(Math.min(devicePixelRatio,this.mobile?1.5:2));
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
-    this.camera.position.z = 5;
+    this.camera.position.set(.5,.5,5);
     this.camera.lookAt(.5,.5,0);
     const backdropMaterial = new THREE.ShaderMaterial({
       transparent:true,depthWrite:false,uniforms:{uTime:{value:0}},
