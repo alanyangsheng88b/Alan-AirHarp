@@ -38,8 +38,10 @@ export class StageControls {
     '<button id="stage-fullscreen" type="button">⛶ 全屏舞台</button>'+
     '<span id="stage-theme-caption" aria-live="polite">Neon Void</span>';
    this.wrap.append(this.toolbar);
+   this.toolbar.addEventListener('pointerdown',e=>e.stopPropagation());
    const exit=document.createElement('button');exit.id='stage-exit';exit.textContent='退出沉浸 / 全屏';
    exit.type='button';exit.hidden=true;this.wrap.append(exit);
+   exit.addEventListener('pointerdown',e=>e.stopPropagation());
    exit.addEventListener('click',()=>{this.setDisplay('standard');this.exitFullscreen();});
    (section.querySelector('#visual-theme') as HTMLSelectElement).addEventListener('change',e=>this.patch({theme:(e.target as HTMLSelectElement).value as StageTheme}));
    (section.querySelector('#visual-quality') as HTMLSelectElement).addEventListener('change',e=>this.patch({quality:(e.target as HTMLSelectElement).value as StageQuality}));
