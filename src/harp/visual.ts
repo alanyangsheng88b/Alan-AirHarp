@@ -62,6 +62,7 @@ export class LightStage {
  private fallback:HTMLCanvasElement;private fallbackCtx:CanvasRenderingContext2D|null;
  private stage=new Map<number,Strand>();private waves=new StringWaveField();
  private backdrop:THREE.Mesh;
+ private model:HarpModel;
  private particleGeometry=new THREE.BufferGeometry();
  private position=new Float32Array(PARTICLES*3);private velocity=new Float32Array(PARTICLES*2);
  private life=new Float32Array(PARTICLES);private age=new Float32Array(PARTICLES);
@@ -77,7 +78,8 @@ export class LightStage {
  private readonly onResize=()=>this.resize();
  private readonly lost=(e:Event)=>{e.preventDefault();this.contextLost=true;this.fallback.hidden=false;};
  private readonly restored=()=>{this.contextLost=false;this.composerFailed=false;this.createComposer();this.fallback.hidden=true;this.resize();};
- constructor(canvas:HTMLCanvasElement,private model:HarpModel){
+ constructor(canvas:HTMLCanvasElement,model:HarpModel){
+  this.model=model;
   this.canvas=canvas;
   this.fallback=document.createElement('canvas');
   this.fallback.className='stage-fallback';
