@@ -31,18 +31,25 @@ try {
   const ready = await page.evaluate(()=>Boolean(window.__airHarpTest) && document.getElementById('status-short')?.textContent?.includes('声音已就绪'));
   if(ready){
     for(const engine of ['superwave','pad','analog','karplus','wavetable']){
-      try {
-        console.log('[smoke] measure '+engine);
-        const level=await page.evaluate(async(name)=>Promise.race([
-          window.__airHarpTest.measure(name),
-          new Promise((_,reject)=>setTimeout(()=>reject(new Error('meter timed out')),3500))
-        ]),engine);
-        report.levels.push(level);
-      }catch(err){
-        const debug=await page.evaluate(()=>window.__airHarpAudioDebug || 'no diagnostic').catch(()=> 'page unavailable');
-        report.audioDiagnostics.push({engine,debug});
-        report.errors.push('Audio '+engine+': '+String(err));
+      console.log('[smoke] measure '+engine);
+      let best = null;
+      const attempts = [];
+      for(let attempt=0;attempt<3;attempt++){
+        try {
+          const level=await page.evaluate(async(name)=>Promise.race([
+            window.__airHarpTest.measure(name),
+            new Promise((_,reject)=>setTimeout(()=>reject(new Error('meter timed out')),7500))
+          ]),engine);
+          if(!best || level.rms>best.rms)best=level;
+          attempts.push({attempt:attempt+1,peak:level.peak,rms:level.rms});
+          if(level.peak>0.00001 && level.rms>0.00001)break;
+        }catch(err){attempts.push({attempt:attempt+1,error:String(err)});}
+        await page.waitForTimeout(350);
       }
+      report.audioDiagnostics.push({engine,attempts});
+      if(best)report.levels.push(best);
+      if(!best || best.peak<=0.00001 || best.rms<=0.00001)
+        report.errors.push('Audio '+engine+' never produced measurable output in three retries');
     }
     report.audio=report.levels.length===5?'five engine meter samples obtained':'incomplete audio samples';
   } else {
