@@ -109,7 +109,6 @@ class AirHarpApp {
         stageStats: () => this.stage.getStats(),
         setStageConfig: (config: Parameters<LightStage['setConfig']>[0]) => this.stage.setConfig(config),
         triggerVisual: () => {const string=this.model.strings[0];if(string){const at=performance.now();this.model.strike(string.id,at,.9,.5);this.stage.emitPluck(string,{x:(string.a.x+string.b.x)/2,y:(string.a.y+string.b.y)/2},.9,.5,at);}}
-        }
       };
     }
     this.bindUI();
