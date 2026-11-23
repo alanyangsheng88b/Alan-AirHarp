@@ -28,7 +28,7 @@ jobs:
       - name: Real Chromium smoke and audio meter
         run: |
           npm run preview -- --host 127.0.0.1 --port 4173 > /tmp/airharp-vite.log 2>&1 &
-          node scripts/browser-smoke.mjs
+          timeout 90s node scripts/browser-smoke.mjs
       - name: Upload browser evidence
         if: always()
         uses: actions/upload-artifact@v4

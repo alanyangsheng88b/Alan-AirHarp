@@ -13,17 +13,21 @@ const context = await browser.newContext({viewport:{width:1440,height:900},permi
 const page=await context.newPage();
 page.on('pageerror',err=>report.errors.push(err.message));
 try {
+  console.log('[smoke] open preview');
   await page.goto('http://127.0.0.1:4173/?smoke=1',{waitUntil:'domcontentloaded',timeout:30000});
   await page.locator('#stage-wrap').waitFor({state:'visible',timeout:15000});
   await page.waitForTimeout(1500);
-  await page.screenshot({path:'screenshots/desktop.png',fullPage:true});
+  console.log('[smoke] desktop screenshot');
+  await page.screenshot({path:'screenshots/desktop.png',fullPage:true,timeout:10000});
   report.screenshots.push('desktop.png');
-  await page.getByRole('button',{name:/开始演奏/}).click();
+  console.log('[smoke] activate audio');
+  await page.getByRole('button',{name:/开始演奏/}).click({timeout:8000});
   await page.waitForFunction(()=>document.getElementById('status-short')?.textContent?.includes('声音已就绪'),null,{timeout:12000}).catch(()=>{});
   const ready = await page.evaluate(()=>Boolean(window.__airHarpTest));
   if(ready){
     for(const engine of ['karplus','superwave','wavetable','pad','analog']){
       try {
+        console.log('[smoke] measure '+engine);
         const level=await page.evaluate(async(name)=>Promise.race([
           window.__airHarpTest.measure(name),
           new Promise((_,reject)=>setTimeout(()=>reject(new Error('meter timed out')),7000))
@@ -36,7 +40,8 @@ try {
   report.camera = await page.evaluate(()=>document.querySelector('#camera')?.srcObject ? 'stream connected (synthetic camera)' : 'no stream');
   await page.setViewportSize({width:390,height:844});
   await page.waitForTimeout(600);
-  await page.screenshot({path:'screenshots/mobile-responsive.png',fullPage:true});
+  console.log('[smoke] mobile screenshot');
+  await page.screenshot({path:'screenshots/mobile-responsive.png',fullPage:true,timeout:10000});
   report.screenshots.push('mobile-responsive.png');
   await page.getByRole('button',{name:/AIR-SYNTH/}).click();
   await page.getByRole('button',{name:/AIRHARP/}).click();
@@ -51,6 +56,7 @@ try {
   }
   report.stringsAfterCreate=await page.locator('#strings').textContent();
 }finally{
+  console.log('[smoke] write report');
   await writeFile('screenshots/browser-report.json',JSON.stringify(report,null,2));
   await browser.close();
 }
