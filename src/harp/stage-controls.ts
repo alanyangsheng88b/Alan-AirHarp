@@ -15,7 +15,11 @@ export class StageControls {
  private state:StageConfig={...DEFAULT_STAGE};
  private display:StageDisplay='standard';
  private toolbar:HTMLDivElement;
- constructor(private panel:HTMLElement,private wrap:HTMLElement,private stage:LightStage){
+ private panel:HTMLElement;
+ private wrap:HTMLElement;
+ private stage:LightStage;
+ constructor(panel:HTMLElement,wrap:HTMLElement,stage:LightStage){
+   this.panel=panel;this.wrap=wrap;this.stage=stage;
    this.state=this.restore();
    const section=document.createElement('section');section.className='control-section visual-panel';section.id='visual-panel';
    section.innerHTML=
