@@ -3,7 +3,7 @@ import * as Tone from 'tone';
 export type EngineType = 'superwave' | 'karplus' | 'wavetable' | 'pad' | 'analog';
 export type FilterType = 'lowpass' | 'bandpass' | 'highpass';
 
-const VOICE_COUNT = 4;
+const VOICE_COUNT = 8; // at least 8 overlapping light-string plucks
 const PITCH_RAMP_SECONDS = 0.04; // per spec: rampTo, not setValueAtTime, ~30-50ms
 const PARAM_RAMP_SECONDS = 0.04;
 const MUTE_RAMP_SECONDS = 0.08;
@@ -259,6 +259,8 @@ export class AudioEngine {
   private heldVoice: Voice | null = null;
   private sustain = DEFAULT_SUSTAIN;
   private switching = false;
+  private engineQueue: Promise<void> = Promise.resolve();
+  private waveform!: Tone.Waveform;
 
   async start(): Promise<void> {
     if (this.started) return;
@@ -310,6 +312,8 @@ export class AudioEngine {
     this.masterGain.connect(this.outputBus);
     this.backingGain.connect(this.outputBus);
     this.outputBus.toDestination();
+    this.waveform = new Tone.Waveform(512);
+    this.outputBus.connect(this.waveform);
 
     // Tone.Reverb generates its impulse response asynchronously in the
     // background; without waiting for it, the reverb send is briefly just
@@ -331,30 +335,30 @@ export class AudioEngine {
 
   async setEngine(type: EngineType): Promise<void> {
     if (!this.started) return;
-    // Guards noteOn() below while true: switching to karplus/wavetable the
-    // first time fetches + compiles a worklet module and constructs 4 fresh
-    // AudioWorkletNodes, which can take well over a second — a pinch that
-    // lands in that window used to silently hit an unready pool and produce
-    // a near-silent note with no error, which is exactly what looked like
-    // "the engine doesn't work" from the outside.
-    this.switching = true;
-    try {
-      if (type === 'karplus' || type === 'wavetable') await this.ensureWorkletLoaded(type);
-
-      this.heldVoice = null;
-      for (const voice of this.voices) voice.dispose();
-      this.voices = [];
-
-      for (let i = 0; i < VOICE_COUNT; i++) {
-        const voice = this.createVoice(type);
-        voice.output.connect(this.voiceBus);
-        this.voices.push(voice);
+    // Serialize all asynchronous engine loads to avoid overlapping worklet
+    // registration, prematurely disposed voices, and stale switch completion.
+    const task = this.engineQueue.catch(() => undefined).then(async () => {
+      this.switching = true;
+      let next: Voice[] = [];
+      try {
+        if (type === 'karplus' || type === 'wavetable') await this.ensureWorkletLoaded(type);
+        next = Array.from({length: VOICE_COUNT}, () => this.createVoice(type));
+        for (const v of next) v.output.connect(this.voiceBus);
+        this.heldVoice?.release();
+        this.heldVoice = null;
+        for (const old of this.voices) old.dispose();
+        this.voices = next;
+        this.engineType = type;
+        this.nextVoiceIndex = 0;
+      } catch (error) {
+        for (const v of next) v.dispose();
+        throw error;
+      } finally {
+        this.switching = false;
       }
-      this.engineType = type;
-      this.nextVoiceIndex = 0;
-    } finally {
-      this.switching = false;
-    }
+    });
+    this.engineQueue = task;
+    return task;
   }
 
   get currentEngine(): EngineType {
@@ -406,6 +410,33 @@ export class AudioEngine {
     this.nextVoiceIndex = (this.nextVoiceIndex + 1) % this.voices.length;
     voice.trigger(midiToFreq(midi), velocity);
     this.heldVoice = voice;
+  }
+
+  /** Polyphonic one-shot pluck. Unlike noteOn/noteOff, does not mutate
+   * the continuous Air-Synth held voice, so independent strings can ring. */
+  pluck(midi: number, velocity = 0.75, durationMs = 180): void {
+    if (!this.started || this.switching || this.voices.length === 0) return;
+    const voice = this.voices[this.nextVoiceIndex];
+    this.nextVoiceIndex = (this.nextVoiceIndex + 1) % this.voices.length;
+    voice.trigger(midiToFreq(midi), Math.max(0.05, Math.min(1, velocity)));
+    setTimeout(() => voice.release(), durationMs);
+  }
+
+  setMasterVolume(value: number): void {
+    if (!this.started) return;
+    this.outputBus.gain.rampTo(Math.max(0, Math.min(1, value)), PARAM_RAMP_SECONDS);
+  }
+
+  getOutputLevels(): { rms: number; peak: number } {
+    if (!this.started) return { rms: 0, peak: 0 };
+    const samples = this.waveform.getValue();
+    let peak = 0, sum = 0;
+    for (let i = 0; i < samples.length; i++) {
+      const n = Number(samples[i]);
+      peak = Math.max(peak, Math.abs(n));
+      sum += n * n;
+    }
+    return { peak, rms: Math.sqrt(sum / Math.max(1, samples.length)) };
   }
 
   glideTo(midi: number): void {
