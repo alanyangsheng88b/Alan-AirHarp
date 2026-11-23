@@ -1,0 +1,47 @@
+name: Verify AirHarp
+on:
+  push:
+    branches: [feature/airharp-v1]
+  pull_request:
+    types: [ready_for_review]
+permissions:
+  contents: read
+concurrency:
+  group: airharp-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  test-and-build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install (frozen lockfile)
+        run: npm ci --no-audit --no-fund
+      - name: Collision regression tests
+        run: npm test
+      - name: TypeScript + production build
+        run: npm run build
+      - name: Upload built site for local inspection
+        uses: actions/upload-artifact@v4
+        with:
+          name: airharp-site-dist
+          path: dist/
+      - name: Install Playwright
+        run: npm install --no-save --no-audit --no-fund playwright
+      - name: Real Chromium smoke and audio meter
+        run: |
+          npm run preview -- --host 127.0.0.1 --port 4173 > /tmp/airharp-vite.log 2>&1 &
+          timeout 90s node scripts/browser-smoke.mjs
+      - name: Upload browser evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: airharp-browser-evidence
+          path: |
+            screenshots/*.png
+            screenshots/browser-report.json
+          if-no-files-found: warn

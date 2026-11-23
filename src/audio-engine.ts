@@ -1,0 +1,558 @@
+import * as Tone from 'tone';
+
+export type EngineType = 'superwave' | 'karplus' | 'wavetable' | 'pad' | 'analog';
+export type FilterType = 'lowpass' | 'bandpass' | 'highpass';
+
+const VOICE_COUNT = 8; // at least 8 overlapping light-string plucks
+const PITCH_RAMP_SECONDS = 0.04; // per spec: rampTo, not setValueAtTime, ~30-50ms
+const PARAM_RAMP_SECONDS = 0.04;
+const MUTE_RAMP_SECONDS = 0.08;
+export const DEFAULT_REVERB_MIX = 0.28;
+export const DEFAULT_DELAY_MIX = 0.22;
+export const DEFAULT_CHORUS_MIX = 0.18;
+export const DEFAULT_SUSTAIN = 0.75;
+export const DEFAULT_BACKING_VOLUME = 0.7;
+
+// Attack/decay/release are tuned per engine for character (a pad needs a
+// slow swell, a pluck needs almost none); sustain *level* is the one piece
+// shared across all of them and left as a live-adjustable control (see
+// AudioEngine.setSustain), since "how much the note holds" is a much more
+// generically useful knob than the timing shape underneath it.
+const ENVELOPE_SHAPES: Record<EngineType, { attack: number; decay: number; release: number }> = {
+  superwave: { attack: 0.02, decay: 0.15, release: 0.32 },
+  karplus: { attack: 0.015, decay: 0.1, release: 0.35 },
+  wavetable: { attack: 0.02, decay: 0.15, release: 0.32 },
+  pad: { attack: 0.9, decay: 0.6, release: 1.8 },
+  analog: { attack: 0.06, decay: 0.25, release: 0.6 },
+};
+
+function midiToFreq(midi: number): number {
+  return Tone.Frequency(midi, 'midi').toFrequency();
+}
+
+interface Voice {
+  readonly output: Tone.ToneAudioNode;
+  trigger(freq: number, velocity: number): void;
+  glideTo(freq: number): void;
+  release(): void;
+  setSustain(value: number): void;
+  dispose(): void;
+}
+
+class SuperwaveVoice implements Voice {
+  private osc = new Tone.FatOscillator({ type: 'sawtooth', count: 6, spread: 28 }).start();
+  private envelope: Tone.AmplitudeEnvelope;
+
+  constructor(sustain: number) {
+    this.envelope = new Tone.AmplitudeEnvelope({ ...ENVELOPE_SHAPES.superwave, sustain });
+    this.osc.connect(this.envelope);
+  }
+
+  get output(): Tone.ToneAudioNode {
+    return this.envelope;
+  }
+
+  trigger(freq: number, velocity: number): void {
+    this.osc.frequency.setValueAtTime(freq, Tone.now());
+    this.envelope.triggerAttack(Tone.now(), velocity);
+  }
+
+  glideTo(freq: number): void {
+    this.osc.frequency.rampTo(freq, PITCH_RAMP_SECONDS);
+  }
+
+  release(): void {
+    this.envelope.triggerRelease();
+  }
+
+  setSustain(value: number): void {
+    this.envelope.sustain = value;
+  }
+
+  dispose(): void {
+    this.osc.dispose();
+    this.envelope.dispose();
+  }
+}
+
+class WorkletVoice implements Voice {
+  private node: AudioWorkletNode;
+  private envelope: Tone.AmplitudeEnvelope;
+  private mode: 'message' | 'param';
+
+  constructor(processorName: 'ks-processor' | 'wavetable-processor', mode: 'message' | 'param', shape: EngineType, sustain: number) {
+    this.mode = mode;
+    this.envelope = new Tone.AmplitudeEnvelope({ ...ENVELOPE_SHAPES[shape], sustain });
+    // Tone.getContext().rawContext is NOT a native BaseAudioContext — Tone
+    // builds it via the `standardized-audio-context` ponyfill, which fails
+    // the browser's internal instanceof check inside `new AudioWorkletNode()`
+    // ("parameter 1 is not of type 'BaseAudioContext'"). Tone.Context's own
+    // createAudioWorkletNode() exists specifically to paper over this
+    // (it picks the native or ponyfilled AudioWorkletNode to match), so it
+    // has to be used instead of constructing the node directly.
+    this.node = Tone.getContext().createAudioWorkletNode(processorName, {
+      numberOfInputs: 0,
+      numberOfOutputs: 1,
+      outputChannelCount: [1],
+    });
+    Tone.connect(this.node, this.envelope);
+  }
+
+  get output(): Tone.ToneAudioNode {
+    return this.envelope;
+  }
+
+  trigger(freq: number, velocity: number): void {
+    if (this.mode === 'message') {
+      this.node.port.postMessage({ type: 'pluck', frequency: freq });
+    } else {
+      const param = this.node.parameters.get('frequency')!;
+      param.setValueAtTime(freq, Tone.now());
+    }
+    this.envelope.triggerAttack(Tone.now(), velocity);
+  }
+
+  glideTo(freq: number): void {
+    if (this.mode === 'message') {
+      this.node.port.postMessage({ type: 'setFrequency', frequency: freq });
+    } else {
+      const param = this.node.parameters.get('frequency')!;
+      param.linearRampToValueAtTime(freq, Tone.now() + PITCH_RAMP_SECONDS);
+    }
+  }
+
+  release(): void {
+    this.envelope.triggerRelease();
+  }
+
+  setSustain(value: number): void {
+    this.envelope.sustain = value;
+  }
+
+  dispose(): void {
+    this.node.disconnect();
+    this.envelope.dispose();
+  }
+}
+
+/** Slow-swelling detuned triangle stack with a light built-in vibrato — a
+ * lush, evolving pad rather than a plucked or percussive voice. */
+class PadVoice implements Voice {
+  private osc = new Tone.FatOscillator({ type: 'triangle', count: 5, spread: 40 }).start();
+  private vibrato = new Tone.LFO({ frequency: 3.2, min: -3, max: 3 }).start();
+  private envelope: Tone.AmplitudeEnvelope;
+
+  constructor(sustain: number) {
+    this.envelope = new Tone.AmplitudeEnvelope({ ...ENVELOPE_SHAPES.pad, sustain });
+    this.osc.connect(this.envelope);
+    this.vibrato.connect(this.osc.detune);
+  }
+
+  get output(): Tone.ToneAudioNode {
+    return this.envelope;
+  }
+
+  trigger(freq: number, velocity: number): void {
+    this.osc.frequency.setValueAtTime(freq, Tone.now());
+    this.envelope.triggerAttack(Tone.now(), velocity);
+  }
+
+  glideTo(freq: number): void {
+    this.osc.frequency.rampTo(freq, PITCH_RAMP_SECONDS * 3); // slower glide fits the pad's swell
+  }
+
+  release(): void {
+    this.envelope.triggerRelease();
+  }
+
+  setSustain(value: number): void {
+    this.envelope.sustain = value;
+  }
+
+  dispose(): void {
+    this.osc.dispose();
+    this.vibrato.dispose();
+    this.envelope.dispose();
+  }
+}
+
+/** A tight sawtooth unison over a square sub-oscillator an octave down —
+ * the thin-but-wide, slightly dirty unison plus a fat low end is the
+ * vintage-analog-synth character (think 80s horror-score leads/basses),
+ * not a clone of any specific patch. */
+class AnalogVoice implements Voice {
+  private osc = new Tone.FatOscillator({ type: 'sawtooth', count: 3, spread: 12 }).start();
+  private sub = new Tone.Oscillator({ type: 'square' }).start();
+  private subGain = new Tone.Gain(0.4);
+  private envelope: Tone.AmplitudeEnvelope;
+
+  constructor(sustain: number) {
+    this.envelope = new Tone.AmplitudeEnvelope({ ...ENVELOPE_SHAPES.analog, sustain });
+    this.osc.connect(this.envelope);
+    this.sub.connect(this.subGain);
+    this.subGain.connect(this.envelope);
+  }
+
+  get output(): Tone.ToneAudioNode {
+    return this.envelope;
+  }
+
+  trigger(freq: number, velocity: number): void {
+    this.osc.frequency.setValueAtTime(freq, Tone.now());
+    this.sub.frequency.setValueAtTime(freq / 2, Tone.now());
+    this.envelope.triggerAttack(Tone.now(), velocity);
+  }
+
+  glideTo(freq: number): void {
+    this.osc.frequency.rampTo(freq, PITCH_RAMP_SECONDS);
+    this.sub.frequency.rampTo(freq / 2, PITCH_RAMP_SECONDS);
+  }
+
+  release(): void {
+    this.envelope.triggerRelease();
+  }
+
+  setSustain(value: number): void {
+    this.envelope.sustain = value;
+  }
+
+  dispose(): void {
+    this.osc.dispose();
+    this.sub.dispose();
+    this.subGain.dispose();
+    this.envelope.dispose();
+  }
+}
+
+// Plain-JS worklet files served statically from /public (see the files
+// themselves for why they aren't TypeScript run through the bundler).
+// import.meta.env.BASE_URL carries the /air-synth/ GitHub Pages subpath in
+// production and '/' in dev, so this resolves correctly in both.
+const workletModules: Record<'karplus' | 'wavetable', string> = {
+  karplus: `${import.meta.env.BASE_URL}worklets/karplus-strong-processor.js`,
+  wavetable: `${import.meta.env.BASE_URL}worklets/wavetable-processor.js`,
+};
+
+export class AudioEngine {
+  private started = false;
+  private workletsLoaded = new Set<string>();
+
+  private voiceBus!: Tone.Gain;
+  private saturator!: Tone.Distortion;
+  private filter!: Tone.Filter;
+  private reverb!: Tone.Reverb;
+  private delay!: Tone.PingPongDelay;
+  private chorus!: Tone.Chorus;
+  private reverbSend!: Tone.Gain;
+  private delaySend!: Tone.Gain;
+  private chorusSend!: Tone.Gain;
+  private panner!: Tone.Panner;
+  private masterGain!: Tone.Gain;
+  private outputBus!: Tone.Gain;
+  private backingGain!: Tone.Gain;
+  private backingPlayer: Tone.Player | null = null;
+  private backingObjectUrl: string | null = null;
+
+  private engineType: EngineType = 'superwave';
+  private voices: Voice[] = [];
+  private nextVoiceIndex = 0;
+  private heldVoice: Voice | null = null;
+  private sustain = DEFAULT_SUSTAIN;
+  private switching = false;
+  private engineQueue: Promise<void> = Promise.resolve();
+  private waveform!: Tone.Waveform;
+
+  async start(): Promise<void> {
+    if (this.started) return;
+    await Tone.start();
+
+    this.voiceBus = new Tone.Gain(1);
+    this.saturator = new Tone.Distortion({ distortion: 0.12, oversample: '2x' });
+    this.filter = new Tone.Filter({ type: 'lowpass', frequency: 2000, Q: 0.5 });
+    this.reverb = new Tone.Reverb({ decay: 3.2, wet: 1, preDelay: 0.02 });
+    this.delay = new Tone.PingPongDelay({ delayTime: 0.28, feedback: 0.32, wet: 1 });
+    this.chorus = new Tone.Chorus({ frequency: 1.4, delayTime: 3.5, depth: 0.7, wet: 1 }).start();
+
+    // Reverb, delay and chorus are independent parallel sends (each its own
+    // UI slider — see ui-controls.ts) rather than one combined wet/dry
+    // crossfade: a single "space" knob couldn't give separate control over
+    // three effects with very different characters. The dry filter output
+    // and all three effect returns connect straight into the panner, which
+    // sums multiple inputs automatically in the Web Audio graph.
+    this.reverbSend = new Tone.Gain(DEFAULT_REVERB_MIX);
+    this.delaySend = new Tone.Gain(DEFAULT_DELAY_MIX);
+    this.chorusSend = new Tone.Gain(DEFAULT_CHORUS_MIX);
+    this.panner = new Tone.Panner(0);
+    this.masterGain = new Tone.Gain(1);
+
+    this.voiceBus.connect(this.saturator);
+    this.saturator.connect(this.filter);
+    this.filter.connect(this.panner); // dry, always present
+    this.filter.connect(this.reverbSend);
+    this.reverbSend.connect(this.reverb);
+    this.reverb.connect(this.panner);
+    this.filter.connect(this.delaySend);
+    this.delaySend.connect(this.delay);
+    this.delay.connect(this.panner);
+    this.filter.connect(this.chorusSend);
+    this.chorusSend.connect(this.chorus);
+    this.chorus.connect(this.panner);
+    this.panner.connect(this.masterGain);
+
+    // outputBus sits after masterGain (the fist-mute control) specifically
+    // so a backing track keeps playing through a mute pause instead of
+    // cutting with the synth, and is what the recording stream taps — a
+    // backing track loaded here is mixed into the same graph the synth
+    // uses, so Record captures both together. Capturing external
+    // audio (another tab, another app) isn't possible without an
+    // intrusive screen-share-with-audio permission prompt, so an
+    // in-app track is the reliable way to record a performance over one.
+    this.outputBus = new Tone.Gain(1);
+    this.backingGain = new Tone.Gain(DEFAULT_BACKING_VOLUME);
+    this.masterGain.connect(this.outputBus);
+    this.backingGain.connect(this.outputBus);
+    this.outputBus.toDestination();
+    this.waveform = new Tone.Waveform(512);
+    this.outputBus.connect(this.waveform);
+
+    // Tone.Reverb generates its impulse response asynchronously in the
+    // background; without waiting for it, the reverb send is briefly just
+    // silent (the convolver has no buffer yet) if a note gets played right
+    // after start — read as "some of the sound didn't load".
+    // Dry and other sends must remain playable even if iOS/headless
+    // OfflineAudioContext takes too long generating the reverb IR.
+    await Promise.race([this.reverb.ready, new Promise<void>(resolve => setTimeout(resolve, 3000))]);
+
+    this.started = true;
+    await this.setEngine('superwave');
+  }
+
+  get isStarted(): boolean {
+    return this.started;
+  }
+
+  get isSwitchingEngine(): boolean {
+    return this.switching;
+  }
+
+  async setEngine(type: EngineType): Promise<void> {
+    if (!this.started) return;
+    // Serialize all asynchronous engine loads to avoid overlapping worklet
+    // registration, prematurely disposed voices, and stale switch completion.
+    const task = this.engineQueue.catch(() => undefined).then(async () => {
+      this.switching = true;
+      let next: Voice[] = [];
+      try {
+        if (type === 'karplus' || type === 'wavetable') await this.ensureWorkletLoaded(type);
+        next = Array.from({length: VOICE_COUNT}, () => this.createVoice(type));
+        for (const v of next) v.output.connect(this.voiceBus);
+        this.heldVoice?.release();
+        this.heldVoice = null;
+        for (const old of this.voices) old.dispose();
+        this.voices = next;
+        this.engineType = type;
+        this.nextVoiceIndex = 0;
+      } catch (error) {
+        for (const v of next) v.dispose();
+        throw error;
+      } finally {
+        this.switching = false;
+      }
+    });
+    this.engineQueue = task;
+    return task;
+  }
+
+  get currentEngine(): EngineType {
+    return this.engineType;
+  }
+
+  private async ensureWorkletLoaded(type: 'karplus' | 'wavetable'): Promise<void> {
+    if (this.workletsLoaded.has(type)) return;
+    // Tone.Context.addAudioWorkletModule() caches a single shared promise
+    // per context regardless of which URL was requested — loading a second,
+    // different worklet module after the first silently no-ops instead of
+    // actually fetching it, leaving that processor name unregistered with
+    // no thrown error (confirmed by testing each worklet's raw DSP output
+    // in isolation, where both measure fine; the module just never loads
+    // the second time around). Calling the native audioWorklet.addModule
+    // directly bypasses Tone's broken cache; workletsLoaded above is this
+    // class's own per-type guard against reloading the same module twice.
+    const addModule = async () => {
+      const url = workletModules[type];
+      const task = Tone.getContext().rawContext.audioWorklet.addModule(url);
+      let timeout: ReturnType<typeof setTimeout> | undefined;
+      try {
+        await Promise.race([
+          task,
+          new Promise<never>((_, reject) => {
+            timeout = setTimeout(() => reject(new Error('AudioWorklet load timed out: ' + url)), 6500);
+          }),
+        ]);
+      } finally {
+        if (timeout !== undefined) clearTimeout(timeout);
+      }
+    };
+    try { await addModule(); }
+    catch { await addModule(); }
+    this.workletsLoaded.add(type);
+  }
+
+  private createVoice(type: EngineType): Voice {
+    switch (type) {
+      case 'superwave':
+        return new SuperwaveVoice(this.sustain);
+      case 'karplus':
+        return new WorkletVoice('ks-processor', 'message', 'karplus', this.sustain);
+      case 'wavetable':
+        return new WorkletVoice('wavetable-processor', 'param', 'wavetable', this.sustain);
+      case 'pad':
+        return new PadVoice(this.sustain);
+      case 'analog':
+        return new AnalogVoice(this.sustain);
+    }
+  }
+
+  noteOn(midi: number, velocity: number): void {
+    if (!this.started || this.switching || this.voices.length === 0) return;
+    const voice = this.voices[this.nextVoiceIndex];
+    this.nextVoiceIndex = (this.nextVoiceIndex + 1) % this.voices.length;
+    voice.trigger(midiToFreq(midi), velocity);
+    this.heldVoice = voice;
+  }
+
+  /** Polyphonic one-shot pluck. Unlike noteOn/noteOff, does not mutate
+   * the continuous Air-Synth held voice, so independent strings can ring. */
+  pluck(midi: number, velocity = 0.75, durationMs = 180): void {
+    if (!this.started || this.switching || this.voices.length === 0) return;
+    const voice = this.voices[this.nextVoiceIndex];
+    this.nextVoiceIndex = (this.nextVoiceIndex + 1) % this.voices.length;
+    voice.trigger(midiToFreq(midi), Math.max(0.05, Math.min(1, velocity)));
+    setTimeout(() => voice.release(), durationMs);
+  }
+
+  setMasterVolume(value: number): void {
+    if (!this.started) return;
+    this.outputBus.gain.rampTo(Math.max(0, Math.min(1, value)), PARAM_RAMP_SECONDS);
+  }
+
+  getOutputLevels(): { rms: number; peak: number } {
+    if (!this.started) return { rms: 0, peak: 0 };
+    const samples = this.waveform.getValue();
+    let peak = 0, sum = 0;
+    for (let i = 0; i < samples.length; i++) {
+      const n = Number(samples[i]);
+      peak = Math.max(peak, Math.abs(n));
+      sum += n * n;
+    }
+    return { peak, rms: Math.sqrt(sum / Math.max(1, samples.length)) };
+  }
+
+  glideTo(midi: number): void {
+    this.heldVoice?.glideTo(midiToFreq(midi));
+  }
+
+  noteOff(): void {
+    this.heldVoice?.release();
+    this.heldVoice = null;
+  }
+
+  setFilter(cutoffHz: number, resonanceQ: number): void {
+    if (!this.started) return;
+    this.filter.frequency.rampTo(cutoffHz, PARAM_RAMP_SECONDS);
+    this.filter.Q.rampTo(resonanceQ, PARAM_RAMP_SECONDS);
+  }
+
+  setFilterType(type: FilterType): void {
+    if (!this.started) return;
+    this.filter.type = type;
+  }
+
+  setReverbMix(mix: number): void {
+    if (!this.started) return;
+    this.reverbSend.gain.rampTo(mix, PARAM_RAMP_SECONDS);
+  }
+
+  setDelayMix(mix: number): void {
+    if (!this.started) return;
+    this.delaySend.gain.rampTo(mix, PARAM_RAMP_SECONDS);
+  }
+
+  setChorusMix(mix: number): void {
+    if (!this.started) return;
+    this.chorusSend.gain.rampTo(mix, PARAM_RAMP_SECONDS);
+  }
+
+  /** Applies immediately to every pooled voice (not just the held one) and
+   * is remembered for voices created after future engine switches — sustain
+   * reads as a global instrument property, not a per-note one-off. */
+  setSustain(value: number): void {
+    this.sustain = value;
+    for (const voice of this.voices) voice.setSustain(value);
+  }
+
+  setPan(pan: number): void {
+    if (!this.started) return;
+    this.panner.pan.rampTo(pan, PARAM_RAMP_SECONDS);
+  }
+
+  setMuted(muted: boolean): void {
+    if (!this.started) return;
+    this.masterGain.gain.rampTo(muted ? 0 : 1, MUTE_RAMP_SECONDS);
+  }
+
+  getRecordingDestinationStream(): MediaStream {
+    const dest = Tone.getContext().createMediaStreamDestination();
+    this.outputBus.connect(dest);
+    return dest.stream;
+  }
+
+  /** Loads a user-supplied audio file as a looping backing track, mixed
+   * into the same graph the synth uses (see outputBus in start() for why),
+   * so pressing Record captures both together with no extra permissions. */
+  async loadBackingTrack(file: File): Promise<void> {
+    if (!this.started) return;
+    const url = URL.createObjectURL(file);
+    const player = new Tone.Player();
+    try {
+      await player.load(url);
+    } catch (err) {
+      player.dispose();
+      URL.revokeObjectURL(url);
+      throw err;
+    }
+    // Only tear down the previous track once the new one has loaded
+    // successfully, so a failed file doesn't silently stop whatever was
+    // already playing.
+    this.backingPlayer?.dispose();
+    if (this.backingObjectUrl) URL.revokeObjectURL(this.backingObjectUrl);
+    this.backingObjectUrl = url;
+    player.loop = true;
+    player.connect(this.backingGain);
+    player.start();
+    this.backingPlayer = player;
+  }
+
+  get hasBackingTrack(): boolean {
+    return this.backingPlayer !== null;
+  }
+
+  get backingTrackPlaying(): boolean {
+    return this.backingPlayer?.state === 'started';
+  }
+
+  toggleBackingTrackPlayback(): boolean {
+    if (!this.backingPlayer) return false;
+    if (this.backingPlayer.state === 'started') {
+      this.backingPlayer.stop();
+    } else {
+      this.backingPlayer.start();
+    }
+    return this.backingTrackPlaying;
+  }
+
+  setBackingVolume(volume: number): void {
+    if (!this.started) return;
+    this.backingGain.gain.rampTo(volume, PARAM_RAMP_SECONDS);
+  }
+}
