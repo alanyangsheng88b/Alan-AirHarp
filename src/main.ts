@@ -45,7 +45,6 @@ class AirHarpApp {
   private lastDiagnosticsAt = 0;
   private collider = new ContinuousStringCollider();
   private stage!: LightStage;
-  private stageControls!: StageControls;
   private mode: Mode = 'harp';
   private tool: Tool = 'play';
   private mirror = true;
@@ -84,7 +83,7 @@ class AirHarpApp {
     this.canvas=$<HTMLCanvasElement>('light-canvas');
     this.handsCanvas=$<HTMLCanvasElement>('hands-canvas');
     this.stage=new LightStage(this.canvas,this.model);
-    this.stageControls=new StageControls($('control-body'),$('stage-wrap'),this.stage);
+    new StageControls($('control-body'),$('stage-wrap'),this.stage);
     this.model.defaultStrings(this.rootMidi,SCALES[this.scale].intervals);
     if (new URLSearchParams(location.search).has('smoke')) {
       (window as unknown as Record<string, unknown>).__airHarpTest = {
