@@ -72,8 +72,8 @@ class AirHarpApp {
           this.audio.pluck(this.rootMidi+7,.85,900);
           debug('pluck triggered '+type);
           let peak = 0, rms = 0;
-          for (let i=0;i<6;i++) {
-            await new Promise<void>(resolve => setTimeout(resolve, 100));
+          for (let i=0;i<3;i++) {
+            await new Promise<void>(resolve => setTimeout(resolve, 75));
             const level = this.audio.getOutputLevels();
             peak = Math.max(peak, level.peak);
             rms = Math.max(rms, level.rms);
