@@ -49,3 +49,30 @@ Use Cloudflare Pages' official GitHub integration (grant access to the private r
 The project includes nine collision algorithm tests; these must actually be executed in CI. Real media playback, peak/RMS measurements for all five engines, audio latency and iOS Safari validation require an instrumented real browser/device and have NOT been asserted just by source compilation. Recording support depends on MediaRecorder MIME availability.
 
 The current package-lock.json comes from upstream. Run npm install after adding Three.js to refresh the lockfile, commit the updated lockfile before enabling strict npm ci.
+
+
+## V1.2 development preview — NOT production-certified
+
+Branch: `feature/airharp-v1.2` (original `feature/airharp-v1` and `main` remain unchanged).
+
+### Playing and editing
+
+- Click **开始演奏** once to unlock Web Audio. Camera access is optional; pointer and touch still work without permission.
+- In **AIRHARP**, press **拉弦**, drag across the stage, then *release* to create a persistent string. With a camera, pinch one or both hands, place the endpoints, then open your fingers to commit. A sustained camera tracking dropout cancels a draft rather than creating an accidental string.
+- In **演奏**, sweep a fingertip *across* strings; stationary or proximity-only movement does not pluck. Tap a string to select it and reveal independent MIDI pitch, volume, hue, decay and lock controls in the sound panel.
+- **移动** drags the string body or an endpoint when near A/B; locked strings cannot move. **删除**, **复制琴弦**, **撤销**, **重做**, **清空**, **重置八弦** are undoable actions. The maximum is 16 strings.
+- Scale changes and the **吸附音阶** button modify pitch data, never the visible geometry. **和弦** creates multi-note voicings on manual strikes; automatic arpeggiation uses Tone.Transport's audio-clock schedule independently from Three.js animation frames. The manual string playing remains available with automatic arpeggiation active.
+- Expand **系统诊断** to see camera authorization, MediaPipe, two-hand status, gesture state, FPS, inference time, AudioContext state, engine, Peak/RMS and last error.
+- For iPhone Safari, returning from the background may require pressing **点击恢复声音**. Real iPhone device acceptance is distinct from Chromium CI.
+
+### Verification, evidence and limitations
+
+- `npm ci && npm test && npm run build` checks model regression, types and production bundle.
+- GitHub Actions has distinct `unit-and-build` and `chromium-browser` jobs. The browser script requires *positive* Peak and RMS from **all five** engines and checks pointer creation, undo and redo. Screenshots and `screenshots/browser-report.json` are uploaded as GitHub Actions artifacts.
+- Chromium CI uses a **synthetic camera** and is **not proof** of two actual hands, Safari permissions, interruption recovery, device performance, or 20-minute stability. These require physical tests on Mac Chrome, Mac Safari and iPhone Safari.
+- No promise of <30 FPS or <60 FPS rendering on particular devices without measurement. Camera interaction is a screen-space virtual plane; it does not infer physical depth.
+- This project retains the upstream Air-Synth author and MIT attribution in `LICENSE`, `UPSTREAM.md` and `THIRD-PARTY-NOTICES.md`.
+
+### Deploy
+
+The existing Cloudflare Pages production route must stay pinned to the V1.0 production branch. Use a Cloudflare Git-integration **branch preview** for `feature/airharp-v1.2` with Node.js 22, build command `npm ci && npm run build`, and output directory `dist`. Do not treat a guessed branch URL as deployed until the Cloudflare deployment has been confirmed.
