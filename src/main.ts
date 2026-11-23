@@ -6,6 +6,7 @@ import { AudioEngine, type EngineType, type FilterType } from './audio-engine';
 import { HarpModel, ContinuousStringCollider, distance, type Vec2, type LightString } from './harp/geometry';
 import { LightStage } from './harp/visual';
 import { drawHands, drawLightStringOverlay, mapCameraPoint } from './harp/skeleton';
+import { PinchStringCreator, type GestureInput } from './harp/create-gesture';
 
 type Mode = 'harp' | 'synth';
 type Tool = 'play' | 'create' | 'move' | 'erase';
@@ -33,7 +34,7 @@ class AirHarpApp {
   private frontCamera = true;
   private hands: TrackedHand[] = [];
   private pinches = new Map<string,PinchState>();
-  private pairCreation: {a:Vec2;b:Vec2} | null = null;
+  private creator = new PinchStringCreator();
   private draft: {a:Vec2;b:Vec2} | null = null;
   private pointerDraft: {a:Vec2;b:Vec2;target:number|null;last:Vec2} | null = null;
   private stream: MediaStream | null = null;
@@ -106,7 +107,7 @@ class AirHarpApp {
       '<div class="stage-wrap" id="stage-wrap"><video id="camera" muted autoplay playsinline></video><canvas id="light-canvas"></canvas><canvas id="hands-canvas"></canvas>'+
       '<div class="stage-heading"><div class="stage-kicker">INTERACTIVE LIGHT STRINGS</div><strong id="stage-title">用指尖触碰光的频率</strong><p id="stage-subtitle">划过琴弦即可演奏 · 捏合并拉开手指创建光弦</p></div>'+
       '<div class="metrics"><span><b id="fps">--</b> FPS</span><span><b id="hands">0</b> HANDS</span><span><b id="strings">8</b> STRINGS</span><span><b id="peak">--</b> PEAK</span></div>'+
-      '<div class="touch-hint" id="touch-hint">无需摄像头也可以用鼠标或手指拨奏</div><div class="draft-caption" id="draft-caption" hidden>正在拉伸光弦…松开固定</div></div>'+
+      '<div class="touch-hint" id="touch-hint">无需摄像头也可以用鼠标或手指拨奏</div><div class="draft-caption" id="draft-caption" hidden>正在拉伸光弦…张开手指后自动固定</div></div>'+
       '<div class="stage-footer"><div class="toolset"><button id="tool-play" class="active" title="划过琴弦">⌁ 演奏</button><button id="tool-create" title="拖动创建新琴弦">＋ 拉弦</button><button id="tool-move" title="拖动现有琴弦">↗ 移动</button><button id="tool-erase" title="点选删除琴弦">⌫ 删除</button></div><div class="stage-utils"><button id="reset-strings">重置八弦</button><button id="clear-strings">清空</button></div></div>'+
       '<div class="footnote" id="status-detail" role="status"></div></section>'+
       '<aside class="control-panel"><div class="panel-heading"><div><span class="eyebrow">SOUND ENGINE</span><h2>声音控制台</h2></div><button class="collapse-button" id="collapse-panel" aria-expanded="true">▾</button></div><div id="control-body">'+
@@ -123,7 +124,7 @@ class AirHarpApp {
       '<label class="input-label file">背景伴奏<input id="backing" type="file" accept="audio/*"></label>'+
       '<div class="stack-buttons"><button id="backing-play" class="button outline" disabled>播放 / 暂停伴奏</button><button id="record-button" class="button outline">● 开始录制</button><button id="mute-button" class="button outline">静音</button></div></section>'+
       '</div></aside></main><footer class="page-footer"><span>ALAN AIRHARP · PRIVATE-BY-DESIGN HAND TRACKING</span><span>BASED ON AIR-SYNTH BY FLAVIA GAGLIO · MIT</span></footer>'+
-      '<div id="help-modal" class="modal" hidden><div class="help-card"><div class="help-top"><h2>如何演奏 AirHarp</h2><button id="close-help" aria-label="关闭">×</button></div><p>点击「开始演奏」以解锁声音。即使拒绝摄像头，也可以用鼠标或触屏拨弦。</p><p><b>光弦模式：</b>指尖快速穿过一根光弦会触发音符；拇指与食指捏合、拉开、松开，可创建光弦。使用「移动」「删除」按钮编辑琴弦。开启摄像头后，可看到双手共 42 个关键点。</p><p><b>Air-Synth 模式：</b>右手拇指和食指捏合触发连续音，右手上下控制音高、左右调声像；左手上下调滤波器，握拳静音。</p><p>为了准确拨弦，请确保摄像头中的手指和光弦在屏幕上相交。该版本使用屏幕空间碰撞检测，不提供真实三维深度测量。</p><button class="button primary" id="help-ok">开始创作</button></div></div></div>';
+      '<div id="help-modal" class="modal" hidden><div class="help-card"><div class="help-top"><h2>如何演奏 AirHarp</h2><button id="close-help" aria-label="关闭">×</button></div><p>点击「开始演奏」以解锁声音。即使拒绝摄像头，也可以用鼠标或触屏拨弦。</p><p><b>光弦模式：</b>指尖快速穿过一根光弦会触发音符；拇指与食指捏合、拉开至少画面宽度约 10%、再张开手指固定光弦。使用「移动」「删除」按钮编辑琴弦。开启摄像头后，可看到双手共 42 个关键点。</p><p><b>Air-Synth 模式：</b>右手拇指和食指捏合触发连续音，右手上下控制音高、左右调声像；左手上下调滤波器，握拳静音。</p><p>为了准确拨弦，请确保摄像头中的手指和光弦在屏幕上相交。该版本使用屏幕空间碰撞检测，不提供真实三维深度测量。</p><button class="button primary" id="help-ok">开始创作</button></div></div></div>';
   }
   private status(message:string,error=false):void{
     if(message===this.lastStatus)return;
@@ -183,7 +184,7 @@ class AirHarpApp {
   }
   private setMode(mode:Mode):void{
     if(this.mode==='synth')this.audio.noteOff();
-    this.mode=mode;this.collider.reset();this.pinches.clear();this.pairCreation=null;this.draft=null;
+    this.mode=mode;this.collider.reset();this.pinches.clear();this.creator.reset();this.draft=null;
     $('mode-harp').classList.toggle('active',mode==='harp');$('mode-synth').classList.toggle('active',mode==='synth');
     $('stage-title').textContent=mode==='harp'?'用指尖触碰光的频率':'挥动双手，塑造连续声音';
     $('stage-subtitle').textContent=mode==='harp'?'划过琴弦即可演奏 · 捏合拉开创建光弦':'右手控制旋律 · 左手塑造滤波与共振';
@@ -191,7 +192,7 @@ class AirHarpApp {
     this.status(mode==='harp'?'AirHarp 光弦模式':'Air-Synth 连续音模式');
   }
   private setTool(tool:Tool):void{
-    this.tool=tool;this.pointerDraft=null;this.draft=null;this.pairCreation=null;this.collider.reset();
+    this.tool=tool;this.pointerDraft=null;this.draft=null;this.creator.reset();this.collider.reset();
     for(const t of ['play','create','move','erase'] as Tool[])$('tool-'+t).classList.toggle('active',t===tool);
     $('stage-wrap').dataset.tool=tool;
   }
@@ -243,7 +244,7 @@ class AirHarpApp {
   }
   private stopCamera(notify=true):void{
     this.stream?.getTracks().forEach(t=>t.stop());this.stream=null;this.video.srcObject=null;
-    this.cameraEnabled=false;this.hands=[];this.pinches.clear();this.pairCreation=null;this.collider.reset();
+    this.cameraEnabled=false;this.hands=[];this.pinches.clear();this.creator.reset();this.collider.reset();
     this.video.classList.remove('show');this.cameraVisible=false;
     $('camera-button').textContent='◉ 开启摄像头';
     $('camera-toggle').textContent='摄像头画面：隐藏';
@@ -254,6 +255,20 @@ class AirHarpApp {
     this.stage.emitSparks(p,velocity);
     if(this.audioReady)this.audio.pluck(string.midi,velocity);
     else this.status('光弦已触发；点击「开始演奏」解锁浏览器声音。');
+  }
+  private commitDraft(a:Vec2,b:Vec2,source:string,now=performance.now()):void {
+    if (distance(a,b) < .06) {
+      this.status(source+'未固定：琴弦太短，请至少拉开画面宽度约 10%。',true);
+      return;
+    }
+    if (this.model.strings.length >= this.model.maximum) {
+      this.status(source+'未固定：已达到最多 16 条琴弦。',true);
+      return;
+    }
+    const n=this.model.strings.length,notes=SCALES[this.scale].intervals;
+    const midi=this.rootMidi+Math.floor(n/notes.length)*12+notes[n%notes.length];
+    const string=this.model.add(a,b,midi,now);
+    this.status(string?source+'已固定光弦 #'+string.id+'，当前共 '+this.model.strings.length+' 条':source+'固定失败，请重试。',!string);
   }
   private bindPointer():void{
     const el=$('stage-wrap');
@@ -286,10 +301,8 @@ class AirHarpApp {
     });
     const end=(e:PointerEvent)=>{
       if(this.pointerDraft&&this.tool==='create'){
-        const p=asPoint(e,el),n=this.model.strings.length,notes=SCALES[this.scale].intervals;
-        const midi=this.rootMidi+Math.floor(n/notes.length)*12+notes[n%notes.length];
-        const s=this.model.add(this.pointerDraft.a,p,midi);
-        this.status(s?'已创建光弦 '+s.id:'光弦太短或已达到 16 条上限');
+        const p=asPoint(e,el);
+        this.commitDraft(this.pointerDraft.a,p,'鼠标／触屏');
       }
       this.pointerDraft=null;this.draft=null;this.collider.lost('pointer-'+e.pointerId);
       if(el.hasPointerCapture(e.pointerId))el.releasePointerCapture(e.pointerId);
@@ -312,36 +325,34 @@ class AirHarpApp {
       return;
     }
     const rect=$('stage-wrap').getBoundingClientRect();
-    // Two-hand construction: pinch with BOTH hands to define two separate
-    // endpoints. Release either pinch to commit ONE string, not two.
-    if(this.tool==='play'||this.tool==='create'){
-      const left=this.hands.find(h=>h.hand==='left');
-      const right=this.hands.find(h=>h.hand==='right');
-      if(left&&right){
-        const handPoint=(h:TrackedHand,i:number)=>mapCameraPoint(h.landmarks[i],this.video,rect,this.mirror);
-        const ratio=(h:TrackedHand)=>{
-          const span=distance(handPoint(h,0),handPoint(h,9));
-          return distance(handPoint(h,4),handPoint(h,8))/Math.max(span,.0001);
-        };
-        const threshold=this.pairCreation ? .52 : .35;
-        if(ratio(left)<threshold&&ratio(right)<threshold){
-          const a=handPoint(left,8),b=handPoint(right,8);
-          this.pairCreation={a,b};this.draft={a,b};
-          this.pinches.clear();this.collider.lost('hand-left');this.collider.lost('hand-right');
-          return;
+    if (this.tool === 'play' || this.tool === 'create') {
+      const inputs: GestureInput[] = this.hands.map(h => {
+        const index=mapCameraPoint(h.landmarks[8],this.video,rect,this.mirror);
+        const thumb=mapCameraPoint(h.landmarks[4],this.video,rect,this.mirror);
+        const wrist=mapCameraPoint(h.landmarks[0],this.video,rect,this.mirror);
+        const mcp=mapCameraPoint(h.landmarks[9],this.video,rect,this.mirror);
+        const ratio=distance(index,thumb)/Math.max(distance(wrist,mcp),.0001);
+        return { id: h.hand, point: index, pinched: ratio < .43 };
+      });
+      const state=this.creator.update(inputs,now);
+      if (!this.pointerDraft) this.draft=state.draft;
+      for (const finished of state.commits) this.commitDraft(finished.a,finished.b,'手势',now);
+      for (const hand of inputs) {
+        if (hand.pinched || state.released.includes(hand.id)) {
+          this.collider.lost('hand-'+hand.id);
+          continue;
+        }
+        if (this.tool==='play') {
+          for (const hit of this.collider.sample('hand-'+hand.id,hand.point,now,this.model.strings)) {
+            const string=this.model.strings.find(s=>s.id===hit.id);
+            if (string) this.strike(string,hit.velocity,hit.point);
+          }
         }
       }
-      if(this.pairCreation){
-        const pair=this.pairCreation;this.pairCreation=null;this.draft=null;this.pinches.clear();
-        this.collider.lost('hand-left');this.collider.lost('hand-right');
-        if(left&&right){
-          const n=this.model.strings.length,degrees=SCALES[this.scale].intervals;
-          const midi=this.rootMidi+Math.floor(n/degrees.length)*12+degrees[n%degrees.length];
-          const created=this.model.add(pair.a,pair.b,midi,now);
-          if(created)this.status('双手捏合创建光弦 '+created.id);
-        }
-        return;
+      for (const id of ['left','right']) {
+        if (!inputs.some(h=>h.id===id)) this.collider.lost('hand-'+id);
       }
+      return;
     }
     const alive=new Set<string>();
     for(const hand of this.hands){
@@ -383,18 +394,7 @@ class AirHarpApp {
         }
       }
     }
-    for(const [key,state] of this.pinches){
-      if(!alive.has(key)){
-        // Lost landmarks: discard unfinished pinch rather than drawing spurious strings.
-        this.pinches.delete(key);this.collider.lost('hand-'+key);
-      }else if(state.down&&this.tool!=='move'){
-        // Visualize currently stretched hand-held string; second hand can form the far endpoint.
-        const other=this.pinches.get(key==='left'?'right':'left');
-        this.draft={a:state.a,b:other?.down?other.b:state.b};
-      }
-    }
-    for(const id of ['left','right'])if(!alive.has(id))this.collider.lost('hand-'+id);
-    if(this.pinches.size===0&&!this.pointerDraft)this.draft=null;
+    for (const id of ['left','right']) if(!alive.has(id)) this.collider.lost('hand-'+id);
   }
   private async loadBacking():Promise<void>{
     const file=$<HTMLInputElement>('backing').files?.[0];if(!file)return;
