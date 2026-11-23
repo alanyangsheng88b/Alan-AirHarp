@@ -9,7 +9,8 @@ export class Arpeggiator {
   direction: ArpDirection = 'up';
   subdivision: '4n' | '8n' | '16n' = '8n';
   bpm = 100;
-  constructor(private readonly play: (midi: number, time: number) => void) {}
+  private readonly play: (midi: number, time: number) => void;
+  constructor(play: (midi: number, time: number) => void) { this.play = play; }
   get active(): boolean { return this.eventId !== null; }
   setNotes(notes: number[]): void { this.notes = notes.filter(n => Number.isFinite(n)); this.step = 0; }
   configure(bpm: number, subdivision: '4n' | '8n' | '16n', direction: ArpDirection): void {
