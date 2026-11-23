@@ -15,13 +15,15 @@ test('single pinch release fixes endpoints instead of deleting preview',()=>{
   assert.equal(m.strings.length,1);
   assert.equal(c.update([],200).commits.length,0);
 });
-test('single-hand landmark dropout keeps preview and auto-fixes last good string',()=>{
+test('single-hand landmark dropout preserves preview then cancels without false commit',()=>{
   const c=new PinchStringCreator();
   c.update([hand('right',.1,.2,true)],100);
   c.update([hand('right',.8,.6,true)],120);
   assert.ok(c.update([],150).draft);
   assert.ok(c.update([],250).draft);
-  assert.equal(c.update([],332).commits.length,1);
+  assert.equal(c.update([],332).commits.length,0);
+  const lost=c.update([],1100);assert.equal(lost.commits.length,0);
+  assert.equal(lost.cancelled,'tracking-lost');
 });
 test('short accidental pinch can be filtered by the physical HarpModel',()=>{
   const c=new PinchStringCreator();c.update([hand('left',.3,.3,true)],100);
@@ -38,11 +40,12 @@ test('two hands pinching create one string on opening either hand',()=>{
   assert.equal(end.commits[0].b.x,.82);
   assert.equal(c.update([],400).commits.length,0);
 });
-test('two hands disappearing together preserve and commit last position',()=>{
+test('two hands disappearing together do not silently generate a new string',()=>{
   const c=new PinchStringCreator();
   c.update([hand('left',.2,.3,true),hand('right',.8,.7,true)],100);
   assert.ok(c.update([],125).draft);
-  assert.equal(c.update([],310).commits.length,1);
+  assert.equal(c.update([],310).commits.length,0);
+  assert.equal(c.update([],1100).cancelled,'tracking-lost');
 });
 test('temporary tracking loss followed by recovery does not prematurely commit',()=>{
   const c=new PinchStringCreator();
