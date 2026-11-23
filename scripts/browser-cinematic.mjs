@@ -46,7 +46,7 @@ try{
  await page.waitForTimeout(450);
  report.settings.lowPowerNoBloom=await page.evaluate(()=>window.__airHarpTest.stageStats().bloomActive===false);
  await page.locator('#visual-quality').selectOption('balanced');
- await page.locator('#visual-intensity').fill('111');
+ await page.locator('#visual-intensity').evaluate(el=>{el.value='111';el.dispatchEvent(new Event('input',{bubbles:true}));});
  report.settings.slider=await page.locator('#visual-out-intensity').textContent();
  report.settings.persisted=await page.evaluate(()=>Boolean(localStorage.getItem('alan-airharp-v13-stage')));
  await page.reload({waitUntil:'domcontentloaded'});
