@@ -17,12 +17,15 @@ try {
   await page.screenshot({path:'screenshots/desktop.png',fullPage:true});
   report.screenshots.push('desktop.png');
   await page.getByRole('button',{name:/开始演奏/}).click();
-  await page.waitForFunction(()=>document.getElementById('status-short')?.textContent?.includes('声音已就绪'),{timeout:20000}).catch(()=>{});
+  await page.waitForFunction(()=>document.getElementById('status-short')?.textContent?.includes('声音已就绪'),null,{timeout:12000}).catch(()=>{});
   const ready = await page.evaluate(()=>Boolean(window.__airHarpTest));
   if(ready){
     for(const engine of ['karplus','superwave','wavetable','pad','analog']){
       try {
-        const level=await page.evaluate(async(name)=>window.__airHarpTest.measure(name),engine);
+        const level=await page.evaluate(async(name)=>Promise.race([
+          window.__airHarpTest.measure(name),
+          new Promise((_,reject)=>setTimeout(()=>reject(new Error('meter timed out')),7000))
+        ]),engine);
         report.levels.push(level);
       }catch(err){report.errors.push('Audio '+engine+': '+String(err));}
     }
