@@ -1,0 +1,53 @@
+import { chromium } from 'playwright';
+import { mkdir, writeFile } from 'node:fs/promises';
+
+await mkdir('screenshots',{recursive:true});
+const browser = await chromium.launch({
+  headless: true,
+  args: ['--no-sandbox','--autoplay-policy=no-user-gesture-required','--use-fake-ui-for-media-stream','--use-fake-device-for-media-stream','--enable-webgl','--use-gl=angle','--use-angle=swiftshader']
+});
+const report = { browser:'Chromium (GitHub Actions, synthetic camera)', screenshots:[], errors:[], levels:[], camera:'not tested', audio:'not tested' };
+const context = await browser.newContext({viewport:{width:1440,height:900},permissions:['camera']});
+const page=await context.newPage();
+page.on('pageerror',err=>report.errors.push(err.message));
+try {
+  await page.goto('http://127.0.0.1:4173/?smoke=1',{waitUntil:'domcontentloaded',timeout:30000});
+  await page.locator('#stage-wrap').waitFor({state:'visible',timeout:15000});
+  await page.waitForTimeout(1500);
+  await page.screenshot({path:'screenshots/desktop.png',fullPage:true});
+  report.screenshots.push('desktop.png');
+  await page.getByRole('button',{name:/开始演奏/}).click();
+  await page.waitForFunction(()=>document.getElementById('status-short')?.textContent?.includes('声音已就绪'),{timeout:20000}).catch(()=>{});
+  const ready = await page.evaluate(()=>Boolean(window.__airHarpTest));
+  if(ready){
+    for(const engine of ['karplus','superwave','wavetable','pad','analog']){
+      try {
+        const level=await page.evaluate(async(name)=>window.__airHarpTest.measure(name),engine);
+        report.levels.push(level);
+      }catch(err){report.errors.push('Audio '+engine+': '+String(err));}
+    }
+    report.audio=report.levels.length===5?'five engine meter samples obtained':'incomplete audio samples';
+  }
+  report.camera = await page.evaluate(()=>document.querySelector('#camera')?.srcObject ? 'stream connected (synthetic camera)' : 'no stream');
+  await page.setViewportSize({width:390,height:844});
+  await page.waitForTimeout(600);
+  await page.screenshot({path:'screenshots/mobile-responsive.png',fullPage:true});
+  report.screenshots.push('mobile-responsive.png');
+  await page.getByRole('button',{name:/AIR-SYNTH/}).click();
+  await page.getByRole('button',{name:/AIRHARP/}).click();
+  await page.getByRole('button',{name:/拉弦/}).click();
+  const stage=page.locator('#stage-wrap');
+  const b=await stage.boundingBox();
+  if(b){
+    await page.mouse.move(b.x+b.width*.2,b.y+b.height*.25);
+    await page.mouse.down();
+    await page.mouse.move(b.x+b.width*.8,b.y+b.height*.6,{steps:10});
+    await page.mouse.up();
+  }
+  report.stringsAfterCreate=await page.locator('#strings').textContent();
+}finally{
+  await writeFile('screenshots/browser-report.json',JSON.stringify(report,null,2));
+  await browser.close();
+}
+if(report.errors.length) console.log('Browser errors:',JSON.stringify(report.errors));
+console.log('Browser report:',JSON.stringify(report));

@@ -60,6 +60,23 @@ class AirHarpApp {
     this.handsCanvas=$<HTMLCanvasElement>('hands-canvas');
     this.stage=new LightStage(this.canvas,this.model);
     this.model.defaultStrings(this.rootMidi,SCALES[this.scale].intervals);
+    if (new URLSearchParams(location.search).has('smoke')) {
+      (window as unknown as Record<string, unknown>).__airHarpTest = {
+        measure: async (type: EngineType) => {
+          if (!this.audioReady) throw new Error('Audio has not been unlocked');
+          await this.audio.setEngine(type);
+          this.audio.pluck(this.rootMidi+7,.85,1100);
+          let peak = 0, rms = 0;
+          for (let i=0;i<16;i++) {
+            await new Promise<void>(resolve => setTimeout(resolve, 90));
+            const level = this.audio.getOutputLevels();
+            peak = Math.max(peak, level.peak);
+            rms = Math.max(rms, level.rms);
+          }
+          return { engine: type, peak, rms };
+        }
+      };
+    }
     this.bindUI();
     if (matchMedia('(max-width: 820px)').matches) {
       $('control-body').classList.add('collapsed');
