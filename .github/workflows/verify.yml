@@ -1,7 +1,7 @@
-name: Verify AirHarp V1.2
+name: Verify AirHarp V1.3
 on:
   push:
-    branches: [feature/airharp-v1, feature/airharp-v1.2]
+    branches: [feature/airharp-v1, feature/airharp-v1.2, feature/airharp-v1.3-cinematic-stage]
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
 permissions:
@@ -28,7 +28,7 @@ jobs:
       - name: Save production build
         uses: actions/upload-artifact@v4
         with:
-          name: airharp-v12-site-dist
+          name: airharp-v13-site-dist
           path: dist/
   chromium-browser:
     needs: unit-and-build
@@ -50,11 +50,12 @@ jobs:
         run: |
           npm run preview -- --host 127.0.0.1 --port 4173 > /tmp/airharp-vite.log 2>&1 &
           timeout 170s node scripts/browser-smoke.mjs
+          timeout 125s node scripts/browser-cinematic.mjs
       - name: Upload Chromium screenshots and audio report
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: airharp-v12-browser-evidence
+          name: airharp-v13-browser-evidence
           path: |
             screenshots/*.png
             screenshots/browser-report.json

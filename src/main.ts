@@ -6,6 +6,7 @@ import { GestureMapper, SCALES, noteNameToMidi, type ScaleName } from './gesture
 import { AudioEngine, type EngineType, type FilterType } from './audio-engine';
 import { HarpModel, ContinuousStringCollider, distance, closestPointOnString, type Vec2, type LightString } from './harp/geometry';
 import { LightStage } from './harp/visual';
+import { StageControls } from './harp/stage-controls';
 import { drawHands, drawLightStringOverlay, mapCameraPoint } from './harp/skeleton';
 import { PinchStringCreator, type GestureInput } from './harp/create-gesture';
 import { StringEditor, type Endpoint } from './harp/string-editor';
@@ -82,6 +83,7 @@ class AirHarpApp {
     this.canvas=$<HTMLCanvasElement>('light-canvas');
     this.handsCanvas=$<HTMLCanvasElement>('hands-canvas');
     this.stage=new LightStage(this.canvas,this.model);
+    new StageControls($('control-body'),$('stage-wrap'),this.stage);
     this.model.defaultStrings(this.rootMidi,SCALES[this.scale].intervals);
     if (new URLSearchParams(location.search).has('smoke')) {
       (window as unknown as Record<string, unknown>).__airHarpTest = {
@@ -102,7 +104,10 @@ class AirHarpApp {
           }
           debug('measured '+type);
           return { engine: type, peak, rms };
-        }
+        },
+        stageStats: () => this.stage.getStats(),
+        setStageConfig: (config: Parameters<LightStage['setConfig']>[0]) => this.stage.setConfig(config),
+        triggerVisual: () => {const string=this.model.strings[0];if(string){const at=performance.now();this.model.strike(string.id,at,.9,.5);this.stage.emitPluck(string,{x:(string.a.x+string.b.x)/2,y:(string.a.y+string.b.y)/2},.9,.5,at);}}
       };
     }
     this.bindUI();
@@ -123,7 +128,7 @@ class AirHarpApp {
     const scaleOpts=Object.entries(SCALES).map(([k,v])=>option(k,v.label,k==='minorPentatonic')).join('');
     const engineOpts=(Object.entries(ENGINES) as [EngineType,string][]).map(([k,v])=>option(k,v,k==='karplus')).join('');
     $('app').innerHTML=
-      '<div class="shell"><header class="topbar"><div class="brand"><div class="mark">A<span>✦</span></div><div><div class="eyebrow">ALAN INTERACTIVE LAB / V1.2 DEV</div><h1>AIR<span>HARP</span></h1></div></div>'+
+      '<div class="shell"><header class="topbar"><div class="brand"><div class="mark">A<span>✦</span></div><div><div class="eyebrow">ALAN INTERACTIVE LAB / V1.3 CINEMATIC</div><h1>AIR<span>HARP</span></h1></div></div>'+
       '<div class="top-actions"><div class="status-pill"><i id="live-dot"></i><span id="status-short">等待启动</span></div><button class="button ghost" id="help-button">使用帮助</button><button class="button primary" id="start-button">▶ 开始演奏</button></div></header>'+
       '<main class="layout"><section class="stage-panel"><div class="mode-tabs"><button id="mode-harp" class="active">◈ AIRHARP <small>光弦模式</small></button><button id="mode-synth">〰 AIR-SYNTH <small>手势合成器</small></button></div>'+
       '<div class="stage-wrap" id="stage-wrap"><video id="camera" muted autoplay playsinline></video><canvas id="light-canvas"></canvas><canvas id="hands-canvas"></canvas>'+
@@ -374,7 +379,7 @@ class AirHarpApp {
     if(!this.audioReady)await this.activate(false);
     if(!this.audioReady)return;
     this.audio.pluck(this.rootMidi+7,.7);
-    const first=this.model.strings[0];if(first){this.model.strike(first.id,performance.now(),.9);this.stage.emitSparks({x:.5,y:.20},1);}
+    const first=this.model.strings[0];if(first){const at=performance.now();this.model.strike(first.id,at,.9,.5);this.stage.emitPluck(first,{x:(first.a.x+first.b.x)/2,y:(first.a.y+first.b.y)/2},.9,.5,at);}
   }
   private async startCamera():Promise<void> {
     if(!navigator.mediaDevices?.getUserMedia){this.status('当前环境没有摄像头 API，可用鼠标／触屏演奏。',true);return;}
@@ -403,8 +408,9 @@ class AirHarpApp {
     if(notify)this.status('摄像头已关闭，鼠标／触屏演奏仍可使用。');
   }
   private strike(string:LightString,velocity:number,p:Vec2):void{
-    this.model.strike(string.id,performance.now(),velocity,closestPointOnString(p,string.a,string.b).t);
-    this.stage.emitSparks(p,velocity);
+    const at=performance.now(),position=closestPointOnString(p,string.a,string.b).t;
+    this.model.strike(string.id,at,velocity,position);
+    this.stage.emitPluck(string,p,velocity,position,at);
     if(this.audioReady){
       const rootVelocity=Math.min(1,velocity*string.volume);
       if(selected('play-mode').value==='chord'){
@@ -639,6 +645,7 @@ class AirHarpApp {
     if(dt>0)this.fps+=(1/dt-this.fps)*.08;
     this.processHands(now);
     this.model.update(dt);
+    if(this.audioReady)this.stage.setAudio(this.audio.getVisualLevels());
     this.stage.update(dt,now);
     drawHands(this.handsCanvas,this.video,this.hands,this.mirror);
     drawLightStringOverlay(this.handsCanvas,this.model.strings,now);
