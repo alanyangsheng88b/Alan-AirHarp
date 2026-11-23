@@ -103,6 +103,7 @@ class AirHarpApp {
       };
     }
     this.bindUI();
+    $('resume-audio').hidden=true;
     if (matchMedia('(max-width: 820px)').matches) {
       $('control-body').classList.add('collapsed');
       $('collapse-panel').textContent = '▸';
@@ -126,7 +127,7 @@ class AirHarpApp {
       '<div class="stage-heading"><div class="stage-kicker">INTERACTIVE LIGHT STRINGS</div><strong id="stage-title">用指尖触碰光的频率</strong><p id="stage-subtitle">划过琴弦即可演奏 · 捏合并拉开手指创建光弦</p></div>'+
       '<div class="metrics"><span><b id="fps">--</b> FPS</span><span><b id="hands">0</b> HANDS</span><span><b id="strings">8</b> STRINGS</span><span><b id="peak">--</b> PEAK</span></div>'+
       '<div class="touch-hint" id="touch-hint">无需摄像头也可以用鼠标或手指拨奏</div><div class="draft-caption" id="draft-caption" hidden>正在拉伸光弦…张开手指后自动固定</div></div>'+
-      '<div class="stage-footer"><div class="toolset"><button id="tool-play" class="active" title="划过琴弦">⌁ 演奏</button><button id="tool-create" title="拖动创建新琴弦">＋ 拉弦</button><button id="tool-move" title="拖动现有琴弦">↗ 移动</button><button id="tool-erase" title="点选删除琴弦">⌫ 删除</button></div><div class="stage-utils"><button id="undo-strings" title="撤销">↶ 撤销</button><button id="redo-strings" title="重做">↷ 重做</button><button id="cancel-gesture" title="取消拉弦">取消</button><button id="reset-strings">重置八弦</button><button id="clear-strings">清空</button></div></div>'+
+      '<button id="resume-audio" class="button primary" hidden>点击恢复声音</button><div class="stage-footer"><div class="toolset"><button id="tool-play" class="active" title="划过琴弦">⌁ 演奏</button><button id="tool-create" title="拖动创建新琴弦">＋ 拉弦</button><button id="tool-move" title="拖动现有琴弦">↗ 移动</button><button id="tool-erase" title="点选删除琴弦">⌫ 删除</button></div><div class="stage-utils"><button id="undo-strings" title="撤销">↶ 撤销</button><button id="redo-strings" title="重做">↷ 重做</button><button id="cancel-gesture" title="取消拉弦">取消</button><button id="reset-strings">重置八弦</button><button id="clear-strings">清空</button></div></div>'+
       '<div class="footnote" id="status-detail" role="status"></div></section>'+
       '<aside class="control-panel"><div class="panel-heading"><div><span class="eyebrow">SOUND ENGINE</span><h2>声音控制台</h2></div><button class="collapse-button" id="collapse-panel" aria-expanded="true">▾</button></div><div id="control-body">'+
       '<section class="control-section"><div class="section-tag">01 / 音色引擎</div><label class="input-label">合成器类型<select id="engine">'+engineOpts+'</select></label>'+
@@ -174,8 +175,11 @@ class AirHarpApp {
     $('mode-harp').addEventListener('click',()=>this.setMode('harp'));
     $('mode-synth').addEventListener('click',()=>this.setMode('synth'));
     for(const tool of ['play','create','move','erase'] as Tool[])$('tool-'+tool).addEventListener('click',()=>this.setTool(tool));
-    $('reset-strings').addEventListener('click',()=>{this.model.defaultStrings(this.rootMidi,SCALES[this.scale].intervals);this.status('八条光弦已恢复');});
-    $('clear-strings').addEventListener('click',()=>{this.model.strings.length=0;this.status('已清空光弦。选择「拉弦」或摄像头捏合手势重新创建。');});
+    $('reset-strings').addEventListener('click',()=>{this.editor.perform(()=>this.model.defaultStrings(this.rootMidi,SCALES[this.scale].intervals));this.selectString(null);this.updateArpNotes();this.status('八条光弦已恢复');});
+    $('clear-strings').addEventListener('click',()=>{this.editor.perform(()=>{this.model.strings.length=0;});this.selectString(null);this.updateArpNotes();this.status('已清空光弦，支持撤销。');});
+    $('undo-strings').addEventListener('click',()=>{if(this.editor.undo()){this.selectString(null);this.updateArpNotes();this.status('撤销成功');}});
+    $('redo-strings').addEventListener('click',()=>{if(this.editor.redo()){this.selectString(null);this.updateArpNotes();this.status('重做成功');}});
+    $('cancel-gesture').addEventListener('click',()=>{this.pointerDraft=null;this.draft=null;this.creator.reset();this.editor.cancel();this.status('已取消当前创建或编辑');});
     selected('engine').addEventListener('change',()=>void this.changeEngine(selected('engine').value as EngineType));
     const onScale=()=>{this.scale=selected('scale').value as ScaleName;this.repitch();};
     selected('scale').addEventListener('change',onScale);
@@ -208,15 +212,124 @@ class AirHarpApp {
     });
     $('help-button').addEventListener('click',()=>$('help-modal').hidden=false);
     for(const key of ['close-help','help-ok'])$(key).addEventListener('click',()=>$('help-modal').hidden=true);
-    document.addEventListener('visibilitychange',()=>{if(!document.hidden&&this.audioReady&&Tone.getContext().state!=='running')this.status('浏览器可能暂停音频，点击「开始演奏」恢复声音');});
+    this.bindStringEditor();
+    document.addEventListener('visibilitychange',()=>{
+      if(!document.hidden && this.audioReady && this.audio.audioState!=='running'){
+        $('resume-audio').hidden=false;
+        this.status('声音已暂停，请点击「恢复声音」');
+      }
+    });
+    $('resume-audio').addEventListener('click',()=>void this.resumeAudio());
+    window.addEventListener('pagehide',()=>this.arp.stop());
+    document.addEventListener('keydown',(e)=>{
+      if(e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return;
+      if((e.ctrlKey || e.metaKey) && e.key.toLowerCase()==='z'){
+        e.preventDefault();
+        const ok=e.shiftKey?this.editor.redo():this.editor.undo();
+        if(ok){this.selectString(null);this.updateArpNotes();}
+      }
+      if(e.key==='Escape'){this.editor.cancel();this.creator.reset();this.draft=null;this.pointerDraft=null;}
+    });
+  }
+  private get selected(): LightString | undefined {
+    return this.selectedString===null ? undefined : this.editor.find(this.selectedString);
+  }
+  private selectString(id:number|null):void {
+    this.selectedString=id;
+    this.stage.setSelected(id);
+    this.updateSelected();
+  }
+  private updateSelected():void {
+    const s=this.selected;
+    $('string-editor').hidden=!s;
+    if(!s) return;
+    $('selected-id').textContent='#'+s.id;
+    $('selected-note').textContent=midiName(s.midi);
+    $<HTMLInputElement>('string-midi').value=String(s.midi);
+    $<HTMLInputElement>('string-volume').value=String(Math.round(s.volume*100));
+    $<HTMLInputElement>('string-sustain').value=String(Math.round(s.sustain*100));
+    $<HTMLInputElement>('string-color').value='#'+new THREE.Color().setHSL(s.color, .98, .68).getHexString();
+    $('string-lock').textContent=s.locked?'解除锁定':'锁定琴弦';
+  }
+  private updateArpNotes():void {
+    this.arp.setNotes(this.model.strings.map(s=>s.midi).sort((a,b)=>a-b));
+    if(!this.model.strings.length) this.arp.stop();
+  }
+  private bindStringEditor():void {
+    const apply=(change:(s:LightString)=>void)=>{
+      const s=this.selected;if(!s)return;
+      this.editor.perform(()=>change(s));this.updateSelected();this.updateArpNotes();
+    };
+    for(const [id,change] of [
+      ['string-semitone-down',-1],['string-semitone-up',1],
+      ['string-octave-down',-12],['string-octave-up',12]
+    ] as const) $(id).addEventListener('click',()=>apply(s=>this.editor.set(s.id,{midi:s.midi+change})));
+    $('string-snap').addEventListener('click',()=>apply(s=>this.editor.set(s.id,{midi:snapToScale(s.midi,this.rootMidi,SCALES[this.scale].intervals)})));
+    $('string-lock').addEventListener('click',()=>apply(s=>this.editor.set(s.id,{locked:!s.locked})));
+    $('string-delete').addEventListener('click',()=>{
+      const s=this.selected;if(!s)return;
+      this.editor.perform(()=>this.model.remove(s.id));this.selectString(null);this.updateArpNotes();
+    });
+    $('string-copy').addEventListener('click',()=>{
+      const s=this.selected;if(!s)return;
+      let copied:LightString|null=null;
+      this.editor.perform(()=>{copied=this.editor.duplicate(s.id);});
+      if(copied) this.selectString((copied as LightString).id);
+      else this.status('复制失败：已达到16条光弦或琴弦位置不合法',true);
+      this.updateArpNotes();
+    });
+    const bind=(id:string,update:(s:LightString,el:HTMLInputElement)=>void)=>{
+      const el=$<HTMLInputElement>(id);
+      el.addEventListener('focus',()=>this.editor.begin());
+      el.addEventListener('pointerdown',()=>this.editor.begin());
+      el.addEventListener('input',()=>{
+        const s=this.selected;if(!s)return;
+        this.editor.begin();update(s,el);
+        $('selected-note').textContent=midiName(s.midi);
+        this.updateArpNotes();
+      });
+      el.addEventListener('change',()=>{this.editor.end();this.updateSelected();});
+      el.addEventListener('blur',()=>{this.editor.end();this.updateSelected();});
+    };
+    bind('string-midi',(s,el)=>this.editor.set(s.id,{midi:Number(el.value)}));
+    bind('string-volume',(s,el)=>this.editor.set(s.id,{volume:Number(el.value)/100}));
+    bind('string-sustain',(s,el)=>this.editor.set(s.id,{sustain:Number(el.value)/100}));
+    bind('string-color',(s,el)=>{
+      const c=new THREE.Color(el.value);
+      this.editor.set(s.id,{color:c.getHSL({h:0,s:0,l:0}).h});
+    });
+    const configArp=()=>this.arp.configure(
+      Number($<HTMLInputElement>('arp-bpm').value),
+      selected('arp-division').value as '4n'|'8n'|'16n',
+      selected('arp-direction').value as ArpDirection
+    );
+    for(const id of ['arp-bpm','arp-division','arp-direction'])$(id).addEventListener('change',configArp);
+    $('arp-toggle').addEventListener('click',async()=>{
+      if(this.arp.active){this.arp.stop();$('arp-toggle').textContent='▶ 开始琶音';return;}
+      if(!this.audioReady)await this.activate(false);
+      if(!this.audioReady)return;
+      this.updateArpNotes();configArp();this.arp.start();
+      $('arp-toggle').textContent=this.arp.active?'■ 停止琶音':'▶ 开始琶音';
+    });
+  }
+  private async resumeAudio():Promise<void> {
+    try {
+      if(await this.audio.resume()){
+        $('resume-audio').hidden=true;
+        this.audioReady=true;
+        this.status('声音已恢复');
+      } else this.status('浏览器仍然阻止音频，请再次点击恢复',true);
+    } catch(err){this.status('音频恢复失败：'+String(err),true);}
   }
   private repitch():void{
     const degrees=SCALES[this.scale].intervals;
-    this.model.strings.forEach((s,i)=>{s.midi=this.rootMidi+Math.floor(i/degrees.length)*12+degrees[i%degrees.length];});
+    this.editor.perform(()=>this.model.strings.forEach((s,i)=>{s.midi=this.rootMidi+Math.floor(i/degrees.length)*12+degrees[i%degrees.length];}));
+    this.updateSelected();this.updateArpNotes();
   }
   private setMode(mode:Mode):void{
     if(this.mode==='synth')this.audio.noteOff();
-    this.mode=mode;this.collider.reset();this.pinches.clear();this.creator.reset();this.draft=null;
+    this.mode=mode;this.collider.reset();this.pinches.clear();this.creator.reset();this.smoothing.reset();this.draft=null;
+    if(mode==='synth')this.arp.stop();
     $('mode-harp').classList.toggle('active',mode==='harp');$('mode-synth').classList.toggle('active',mode==='synth');
     $('stage-title').textContent=mode==='harp'?'用指尖触碰光的频率':'挥动双手，塑造连续声音';
     $('stage-subtitle').textContent=mode==='harp'?'划过琴弦即可演奏 · 捏合拉开创建光弦':'右手控制旋律 · 左手塑造滤波与共振';
@@ -224,7 +337,7 @@ class AirHarpApp {
     this.status(mode==='harp'?'AirHarp 光弦模式':'Air-Synth 连续音模式');
   }
   private setTool(tool:Tool):void{
-    this.tool=tool;this.pointerDraft=null;this.draft=null;this.creator.reset();this.collider.reset();
+    this.tool=tool;this.editor.end();this.pointerDraft=null;this.draft=null;this.creator.reset();this.collider.reset();this.pinchDown.clear();
     for(const t of ['play','create','move','erase'] as Tool[])$('tool-'+t).classList.toggle('active',t===tool);
     $('stage-wrap').dataset.tool=tool;
   }
