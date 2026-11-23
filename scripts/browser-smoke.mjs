@@ -70,10 +70,13 @@ try {
   report.activeTool=await page.locator('#stage-wrap').getAttribute('data-tool');
   report.pointerTrace=await page.evaluate(()=>window.__airHarpPointerEvents);
   report.statusAfterCreate=await page.locator('#status-detail').textContent();
-    report.stringsAfterCreate=await page.locator('#strings').textContent();
+    await page.waitForFunction(()=>Number(document.getElementById('strings')?.textContent)>=9,null,{timeout:12000});
+  report.stringsAfterCreate=await page.locator('#strings').textContent();
   await page.locator('#undo-strings').evaluate(el=>el.click());
+  await page.waitForFunction(()=>Number(document.getElementById('strings')?.textContent)===8,null,{timeout:12000});
   report.stringsAfterUndo=await page.locator('#strings').textContent();
   await page.locator('#redo-strings').evaluate(el=>el.click());
+  await page.waitForFunction(()=>Number(document.getElementById('strings')?.textContent)>=9,null,{timeout:12000});
   report.stringsAfterRedo=await page.locator('#strings').textContent();
   await page.locator('#tool-play').evaluate(el=>el.click());
 }finally{
