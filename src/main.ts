@@ -62,6 +62,8 @@ class AirHarpApp {
   private rootNote = 'C';
   private octave = 3;
   private lastFrame = performance.now();
+  private lastPaint = 0;
+  private readonly smokeMode = new URLSearchParams(location.search).has('smoke');
   private lastDetect = 0;
   private fps = 0;
   private recording: MediaRecorder | null = null;
@@ -496,7 +498,7 @@ class AirHarpApp {
   }
   private processHands(now:number):void{
     const targetInterval = matchMedia('(max-width: 820px)').matches ? 55 : 32;
-    if(document.hidden||!this.cameraEnabled||this.video.readyState<2||now-this.lastDetect<targetInterval)return;
+    if(document.hidden||this.smokeMode||!this.cameraEnabled||this.video.readyState<2||now-this.lastDetect<targetInterval)return;
     this.lastDetect=now;
     const start=performance.now();
     try{
@@ -625,6 +627,10 @@ class AirHarpApp {
   }
   private readonly loop = (now:number):void=>{
     requestAnimationFrame(this.loop);
+    if(document.hidden)return;
+    const targetFrameMs = this.smokeMode ? 68 : matchMedia('(max-width: 820px)').matches ? 33 : 16;
+    if(now-this.lastPaint<targetFrameMs)return;
+    this.lastPaint=now;
     const dt=Math.min((now-this.lastFrame)/1000,.1);this.lastFrame=now;
     if(dt>0)this.fps+=(1/dt-this.fps)*.08;
     this.processHands(now);
