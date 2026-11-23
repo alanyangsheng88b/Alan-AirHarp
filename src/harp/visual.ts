@@ -109,6 +109,7 @@ export class LightStage {
    const mesh=new THREE.Mesh(ringGeometry,material);mesh.visible=false;mesh.position.z=.08;this.scene.add(mesh);
    this.ripples.push({mesh,material,started:0,duration:.7});
   }
+  this.quality=this.mobile?'balanced':'high';
   this.createComposer();this.applyQuality(true);
   canvas.addEventListener('webglcontextlost',this.lost);
   canvas.addEventListener('webglcontextrestored',this.restored);
@@ -157,7 +158,7 @@ export class LightStage {
   const meshes:THREE.Mesh[]=[],materials:THREE.ShaderMaterial[]=[];
   for(const [index,width] of [.0013,.006,.021].entries()){
    const material=new THREE.ShaderMaterial({vertexShader:lineVertex,fragmentShader:lineFrag,
-    transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,
+    transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,side:THREE.DoubleSide,
     uniforms:{uNormal:{value:new THREE.Vector2(0,1)},uWidth:{value:width},uLayer:{value:index},
      uColor:{value:new THREE.Color().setHSL(s.color,.95,.65)},uEnergy:{value:0},
      uSound:{value:0},uExposure:{value:1},uPulse:{value:-2},uTime:{value:0}}});
