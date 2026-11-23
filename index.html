@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, user-scalable=no" />
+    <meta name="theme-color" content="#0a0a0a" />
+    <meta
+      name="description"
+      content="Air-Synth — a gesture-controlled synthesizer played with your hands via webcam, right in the browser. No install, no hardware."
+    />
+    <title>Air-Synth — Gesture-Controlled Synth</title>
+  </head>
+  <body>
+    <div id="app">
+      <div id="stage">
+        <div id="mirror">
+          <video id="camera" autoplay playsinline muted></video>
+          <canvas id="overlay"></canvas>
+        </div>
+        <canvas id="hud-text"></canvas>
+      </div>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
