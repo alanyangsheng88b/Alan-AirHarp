@@ -24,7 +24,9 @@ try {
   console.log('[smoke] activate audio');
   await page.getByRole('button',{name:/开始演奏/}).click({timeout:8000});
   await page.waitForFunction(()=>document.getElementById('status-short')?.textContent?.includes('声音已就绪'),null,{timeout:12000}).catch(()=>{});
-  const ready = await page.evaluate(()=>Boolean(window.__airHarpTest));
+  report.startupMessage=await page.locator('#status-detail').textContent();
+  report.startupButton=await page.locator('#start-button').textContent();
+  const ready = await page.evaluate(()=>Boolean(window.__airHarpTest) && document.getElementById('status-short')?.textContent?.includes('声音已就绪'));
   if(ready){
     for(const engine of ['karplus','superwave','wavetable','pad','analog']){
       try {
@@ -37,6 +39,8 @@ try {
       }catch(err){report.errors.push('Audio '+engine+': '+String(err));}
     }
     report.audio=report.levels.length===5?'five engine meter samples obtained':'incomplete audio samples';
+  } else {
+    report.audio='Audio start not confirmed; engine metering skipped';
   }
   report.camera = await page.evaluate(()=>document.querySelector('#camera')?.srcObject ? 'stream connected (synthetic camera)' : 'no stream');
   await page.setViewportSize({width:390,height:844});
