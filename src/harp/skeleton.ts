@@ -37,7 +37,7 @@ export function drawLightStringOverlay(canvas:HTMLCanvasElement,strings:LightStr
   if(!w||!h)return;
   ctx.save();ctx.lineCap='round';ctx.globalCompositeOperation='screen';
   for(const s of strings){
-    const secs=(now-s.lastPluck)/1000;
+    const secs=Number.isFinite(s.lastPluck) ? (now-s.lastPluck)/1000 : 0;
     const hue=184+Math.round(s.color*90);
     const trace=()=>{
       ctx.beginPath();
