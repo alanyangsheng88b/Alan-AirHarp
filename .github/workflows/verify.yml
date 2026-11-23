@@ -1,16 +1,16 @@
-name: Verify AirHarp
+name: Verify AirHarp V1.2
 on:
   push:
-    branches: [feature/airharp-v1]
+    branches: [feature/airharp-v1, feature/airharp-v1.2]
   pull_request:
-    types: [ready_for_review]
+    types: [opened, synchronize, reopened, ready_for_review]
 permissions:
   contents: read
 concurrency:
   group: airharp-${{ github.ref }}
   cancel-in-progress: true
 jobs:
-  test-and-build:
+  unit-and-build:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -19,29 +19,43 @@ jobs:
         with:
           node-version: 22
           cache: npm
-      - name: Install (frozen lockfile)
+      - name: Install frozen dependencies
         run: npm ci --no-audit --no-fund
-      - name: Collision regression tests
+      - name: Node regression and model tests
         run: npm test
-      - name: TypeScript + production build
+      - name: TypeScript and production build
         run: npm run build
-      - name: Upload built site for local inspection
+      - name: Save production build
         uses: actions/upload-artifact@v4
         with:
-          name: airharp-site-dist
+          name: airharp-v12-site-dist
           path: dist/
+  chromium-browser:
+    needs: unit-and-build
+    runs-on: ubuntu-latest
+    timeout-minutes: 7
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npm run build
       - name: Install Playwright
         run: npm install --no-save --no-audit --no-fund playwright
-      - name: Real Chromium smoke and audio meter
+      - name: Chromium interactive and audio smoke test (synthetic camera)
         run: |
           npm run preview -- --host 127.0.0.1 --port 4173 > /tmp/airharp-vite.log 2>&1 &
-          timeout 90s node scripts/browser-smoke.mjs
-      - name: Upload browser evidence
+          timeout 170s node scripts/browser-smoke.mjs
+      - name: Upload Chromium screenshots and audio report
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: airharp-browser-evidence
+          name: airharp-v12-browser-evidence
           path: |
             screenshots/*.png
             screenshots/browser-report.json
           if-no-files-found: warn
+# Real iPhone Safari and Mac Safari camera/audio tests are NOT covered by CI.
+# They remain manual device acceptance requirements; passing CI is insufficient.
