@@ -12,6 +12,7 @@ const report = { browser:'Chromium (GitHub Actions, synthetic camera)', screensh
 const context = await browser.newContext({viewport:{width:1440,height:900},permissions:['camera']});
 const page=await context.newPage();
 page.on('pageerror',err=>report.errors.push(err.message));
+page.on('console',msg=>{if(msg.type()==='error')report.errors.push('console: '+msg.text());});
 try {
   console.log('[smoke] open preview');
   await page.goto('http://127.0.0.1:4173/?smoke=1',{waitUntil:'domcontentloaded',timeout:30000});
