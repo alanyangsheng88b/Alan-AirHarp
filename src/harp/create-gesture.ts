@@ -20,7 +20,8 @@ export class PinchStringCreator {
   private singles = new Map<GestureHandId, Pending>();
   private pair: Pending | null = null;
   private blocked = new Set<GestureHandId>();
-  constructor(private readonly lostGraceMs = 900) {}
+  private readonly lostGraceMs: number;
+  constructor(lostGraceMs = 900) { this.lostGraceMs = lostGraceMs; }
   reset(): void { this.singles.clear(); this.pair = null; this.blocked.clear(); }
   get phase(): GesturePhase { return this.pair || this.singles.size ? 'DRAGGING' : 'IDLE'; }
   update(hands: GestureInput[], now: number): GestureCreationResult {
