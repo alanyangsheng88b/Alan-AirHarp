@@ -4,7 +4,7 @@ import * as Tone from 'tone';
 import { HandTracker, type TrackedHand } from './hand-tracking';
 import { GestureMapper, SCALES, noteNameToMidi, type ScaleName } from './gesture-mapping';
 import { AudioEngine, type EngineType, type FilterType } from './audio-engine';
-import { HarpModel, ContinuousStringCollider, distance, type Vec2, type LightString } from './harp/geometry';
+import { HarpModel, ContinuousStringCollider, distance, closestPointOnString, type Vec2, type LightString } from './harp/geometry';
 import { LightStage } from './harp/visual';
 import { drawHands, drawLightStringOverlay, mapCameraPoint } from './harp/skeleton';
 import { PinchStringCreator, type GestureInput } from './harp/create-gesture';
@@ -53,7 +53,7 @@ class AirHarpApp {
   private pinches = new Map<string,PinchState>();
   private creator = new PinchStringCreator();
   private draft: {a:Vec2;b:Vec2} | null = null;
-  private pointerDraft: {a:Vec2;b:Vec2;target:number|null;last:Vec2;endpoint?: Endpoint} | null = null;
+  private pointerDraft: {a:Vec2;b:Vec2;target:number|null;last:Vec2;endpoint?: Endpoint; pointerId: number} | null = null;
   private stream: MediaStream | null = null;
   private cameraEnabled = false;
   private audioReady = false;
@@ -396,9 +396,16 @@ class AirHarpApp {
     if(notify)this.status('摄像头已关闭，鼠标／触屏演奏仍可使用。');
   }
   private strike(string:LightString,velocity:number,p:Vec2):void{
-    this.model.strike(string.id,performance.now(),velocity);
+    this.model.strike(string.id,performance.now(),velocity,closestPointOnString(p,string.a,string.b).t);
     this.stage.emitSparks(p,velocity);
-    if(this.audioReady)this.audio.pluck(string.midi,velocity);
+    if(this.audioReady){
+      const rootVelocity=Math.min(1,velocity*string.volume);
+      if(selected('play-mode').value==='chord'){
+        const kind=selected('chord-type').value as ChordKind;
+        const at=Tone.now();
+        for(const note of chordNotes(string.midi,kind))this.audio.pluckAt(note,rootVelocity,180*string.sustain,at);
+      }else this.audio.pluck(string.midi,rootVelocity,180*string.sustain);
+    }
     else this.status('光弦已触发；点击「开始演奏」解锁浏览器声音。');
   }
   private commitDraft(a:Vec2,b:Vec2,source:string,now=performance.now()):void {
@@ -412,48 +419,77 @@ class AirHarpApp {
     }
     const n=this.model.strings.length,notes=SCALES[this.scale].intervals;
     const midi=this.rootMidi+Math.floor(n/notes.length)*12+notes[n%notes.length];
-    const string=this.model.add(a,b,midi,now);
+    const before=this.model.strings.length;
+    this.editor.perform(()=>{this.model.add(a,b,midi,now);});
+    const string=this.model.strings.length>before?this.model.strings.at(-1):null;
+    if(string) this.updateArpNotes();
     this.status(string?source+'已固定光弦 #'+string.id+'，当前共 '+this.model.strings.length+' 条':source+'固定失败，请重试。',!string);
   }
   private bindPointer():void{
     const el=$('stage-wrap');
+    el.style.touchAction='none';
     el.addEventListener('pointerdown',(e:PointerEvent)=>{
-      if(this.mode!=='harp')return;
-      const p=asPoint(e,el);el.setPointerCapture(e.pointerId);
-      if(this.tool==='erase'){const s=this.model.nearest(p);if(s)this.model.remove(s.id);return;}
-      if(this.tool==='move'){
-        const s=this.model.nearest(p);
-        this.pointerDraft={a:p,b:p,target:s?.id??null,last:p};return;
+      if(this.mode!=='harp'||this.pointerDraft)return;
+      const p=asPoint(e,el);
+      if(this.tool==='erase'){
+        const candidate=this.model.nearest(p);
+        if(candidate){
+          this.editor.perform(()=>this.model.remove(candidate.id));
+          if(this.selectedString===candidate.id)this.selectString(null);
+          this.updateArpNotes();
+        }
+        return;
       }
-      if(this.tool==='create'){this.pointerDraft={a:p,b:p,target:null,last:p};this.draft={a:p,b:p};return;}
+      if(this.tool==='move'){
+        const candidate=this.model.nearest(p);
+        if(!candidate){this.status('未选中光弦，请靠近琴弦或端点');return;}
+        this.selectString(candidate.id);
+        if(candidate.locked){this.status('此琴弦已锁定，请先解除锁定',true);return;}
+        const dA=distance(p,candidate.a),dB=distance(p,candidate.b);
+        const endpoint:Endpoint=Math.min(dA,dB)<.065?(dA<dB?'a':'b'):'both';
+        el.setPointerCapture(e.pointerId);
+        this.editor.begin();
+        this.pointerDraft={a:p,b:p,target:candidate.id,last:p,endpoint,pointerId:e.pointerId};
+        return;
+      }
+      if(this.tool==='create'){
+        el.setPointerCapture(e.pointerId);
+        this.pointerDraft={a:p,b:p,target:null,last:p,pointerId:e.pointerId};
+        this.draft={a:p,b:p};return;
+      }
+      const candidate=this.model.nearest(p,.035);
+      if(candidate)this.selectString(candidate.id);
+      el.setPointerCapture(e.pointerId);
       this.collider.sample('pointer-'+e.pointerId,p,performance.now(),this.model.strings);
     });
     el.addEventListener('pointermove',(e:PointerEvent)=>{
       if(this.mode!=='harp')return;
       const p=asPoint(e,el),now=performance.now();
-      if(this.pointerDraft&&el.hasPointerCapture(e.pointerId)){
+      if(this.pointerDraft && this.pointerDraft.pointerId===e.pointerId){
         if(this.tool==='move'&&this.pointerDraft.target!==null){
-          const s=this.model.strings.find(v=>v.id===this.pointerDraft!.target);
-          if(s){const dx=p.x-this.pointerDraft.last.x,dy=p.y-this.pointerDraft.last.y;
-            s.a={x:s.a.x+dx,y:s.a.y+dy};s.b={x:s.b.x+dx,y:s.b.y+dy};}
+          this.editor.move(this.pointerDraft.target,
+            {x:p.x-this.pointerDraft.last.x,y:p.y-this.pointerDraft.last.y},
+            this.pointerDraft.endpoint??'both');
         }else if(this.tool==='create'){this.pointerDraft.b=p;this.draft={a:this.pointerDraft.a,b:p};}
         this.pointerDraft.last=p;return;
       }
-      if(this.tool!=='play'||e.buttons===0&&e.pointerType==='mouse')return;
+      if(this.tool!=='play'||(e.buttons===0&&e.pointerType==='mouse'))return;
       for(const hit of this.collider.sample('pointer-'+e.pointerId,p,now,this.model.strings)){
-        const s=this.model.strings.find(v=>v.id===hit.id);if(s)this.strike(s,hit.velocity,hit.point);
+        const string=this.model.strings.find(v=>v.id===hit.id);
+        if(string)this.strike(string,hit.velocity,hit.point);
       }
     });
-    const end=(e:PointerEvent)=>{
-      if(this.pointerDraft&&this.tool==='create'){
-        const p=asPoint(e,el);
-        this.commitDraft(this.pointerDraft.a,p,'鼠标／触屏');
+    const end=(e:PointerEvent,cancel:boolean)=>{
+      if(this.pointerDraft?.pointerId===e.pointerId){
+        if(this.tool==='create'&&!cancel)this.commitDraft(this.pointerDraft.a,asPoint(e,el),'鼠标／触屏');
+        if(this.tool==='move')cancel?this.editor.cancel():this.editor.end();
+        this.pointerDraft=null;this.draft=null;
       }
-      this.pointerDraft=null;this.draft=null;this.collider.lost('pointer-'+e.pointerId);
+      this.collider.lost('pointer-'+e.pointerId);
       if(el.hasPointerCapture(e.pointerId))el.releasePointerCapture(e.pointerId);
     };
-    el.addEventListener('pointerup',end);
-    el.addEventListener('pointercancel',end);
+    el.addEventListener('pointerup',e=>end(e,false));
+    el.addEventListener('pointercancel',e=>end(e,true));
   }
   private processHands(now:number):void{
     if(!this.cameraEnabled||this.video.readyState<2||now-this.lastDetect<32)return;
