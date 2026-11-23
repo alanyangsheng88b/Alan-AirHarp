@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { HarpModel, interpolate, type Vec2, type LightString } from './geometry';
 import { StringWaveField } from './string-waves';
 
@@ -19,11 +20,12 @@ const lineVertex=[
 'void main(){vT=aT;vSide=aSide;vec3 p=position+vec3(uNormal*aSide*uWidth,0.);gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);}'
 ].join('\n');
 const lineFrag=[
-'uniform vec3 uColor;uniform float uEnergy;uniform float uSound;uniform float uExposure;uniform float uLayer;uniform float uPulse;uniform float uTime;',
+'uniform vec3 uColor;uniform float uEnergy;uniform float uSound;uniform float uExposure;uniform float uLayer;uniform float uPulse;uniform float uPluck;uniform float uTime;',
 'varying float vT;varying float vSide;',
 'void main(){float edge=pow(max(0.,1.-abs(vSide)),uLayer<.5?2.5:1.5);',
 'float ends=smoothstep(0.,.025,vT)*(1.-smoothstep(.975,1.,vT));',
-'float pulse=exp(-pow((vT-uPulse)*24.,2.));',
+'float travel=abs(vT-uPluck);float bounce=min(vT+uPluck,2.-vT-uPluck);',
+'float pulse=exp(-pow((travel-uPulse)*32.,2.))+.4*exp(-pow((bounce-uPulse)*32.,2.));',
 'float a=edge*ends*(uLayer<.5?.99:(uLayer<1.5?.28:.065));',
 'vec3 col=uColor*(.55+uEnergy*.9+uSound*.7+pulse*.65)*uExposure;',
 'gl_FragColor=vec4(col*(1.+pulse*.5),a);}'
@@ -75,7 +77,7 @@ export class LightStage {
  readonly renderer:THREE.WebGLRenderer;readonly canvas:HTMLCanvasElement;
  private scene=new THREE.Scene();
  private camera=new THREE.OrthographicCamera(0,1,0,1,-10,10);
- private composer:EffectComposer|null=null;private bloomPass:UnrealBloomPass|null=null;
+ private composer:EffectComposer|null=null;private bloomPass:UnrealBloomPass|null=null;private themePass:ShaderPass|null=null;
  private composerFailed=false;private contextLost=false;
  private fallback:HTMLCanvasElement;private fallbackCtx:CanvasRenderingContext2D|null;
  private stage=new Map<number,Strand>();private waves=new StringWaveField();
@@ -105,6 +107,7 @@ export class LightStage {
   this.fallback.hidden=true;canvas.after(this.fallback);this.fallbackCtx=this.fallback.getContext('2d');
   this.renderer=new THREE.WebGLRenderer({canvas,alpha:true,antialias:false,preserveDrawingBuffer:true,powerPreference:'high-performance'});
   this.renderer.setClearColor(0x030512,0);this.renderer.outputColorSpace=THREE.SRGBColorSpace;
+  this.renderer.info.autoReset=false;
   this.camera.position.set(.5,.5,5);this.camera.lookAt(.5,.5,0);
   const backMaterial=new THREE.ShaderMaterial({vertexShader:planeVert,fragmentShader:backFrag,transparent:true,depthWrite:false,
    uniforms:{uTheme:{value:0},uTime:{value:0},uBass:{value:0},uMid:{value:0},uExposure:{value:1}}});
@@ -139,6 +142,12 @@ export class LightStage {
    this.composer.addPass(new RenderPass(this.scene,this.camera));
    this.bloomPass=new UnrealBloomPass(new THREE.Vector2(800,600),this.config.intensity,this.config.radius,this.config.threshold);
    this.composer.addPass(this.bloomPass);
+   // Composite stage colors AFTER UnrealBloomPass: avoids dropped dark alpha.
+   this.themePass=new ShaderPass({uniforms:{
+     tDiffuse:{value:null},uTheme:{value:0},uTime:{value:0},
+     uBass:{value:0},uMid:{value:0},uExposure:{value:1}},
+     vertexShader:planeVert,fragmentShader:finalStageFrag});
+   this.composer.addPass(this.themePass);
   }catch(e){console.warn('Bloom unavailable: using base renderer',e);this.composerFailed=true;this.composer=null;this.bloomPass=null;}
  }
  private applyQuality(force=false):void{
@@ -177,7 +186,7 @@ export class LightStage {
   for(const [index,width] of [.0013,.006,.021].entries()){
    const material=new THREE.ShaderMaterial({vertexShader:lineVertex,fragmentShader:lineFrag,
     transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,side:THREE.DoubleSide,
-    uniforms:{uNormal:{value:new THREE.Vector2(0,1)},uWidth:{value:width},uLayer:{value:index},
+    uniforms:{uNormal:{value:new THREE.Vector2(0,1)},uWidth:{value:width},uLayer:{value:index},uPluck:{value:.5},
      uColor:{value:new THREE.Color().setHSL(s.color,.95,.65)},uEnergy:{value:0},
      uSound:{value:0},uExposure:{value:1},uPulse:{value:-2},uTime:{value:0}}});
    const mesh=new THREE.Mesh(geometry,material);mesh.frustumCulled=false;this.scene.add(mesh);
@@ -217,7 +226,7 @@ export class LightStage {
  update(dt:number,now:number):void{
   dt=clamp(dt,0,.1);
   this.sampleDt.push(dt);if(this.sampleDt.length>150)this.sampleDt.shift();
-  if(++this.frames%150===0){
+  if(++this.frames%30===0){
    const total=this.sampleDt.reduce((a,b)=>a+b,0);
    this.averageFps=total?this.sampleDt.length/total:0;
    if(this.config.quality==='auto'&&this.sampleDt.length>=120&&now-this.lastQualityChange>10000){
@@ -238,6 +247,11 @@ export class LightStage {
   back.uniforms.uTheme.value=themeId[this.config.theme];back.uniforms.uTime.value=now/1000;
   back.uniforms.uBass.value=this.audio.low;back.uniforms.uMid.value=this.audio.mid;
   back.uniforms.uExposure.value=this.config.exposure;
+  if(this.themePass){
+   const u=this.themePass.uniforms;
+   u.uTheme.value=themeId[this.config.theme];u.uTime.value=now/1000;
+   u.uBass.value=this.audio.low;u.uMid.value=this.audio.mid;u.uExposure.value=this.config.exposure;
+  }
   const aliveIds=new Set(this.model.strings.map(s=>s.id));this.waves.prune(now,aliveIds);
   for(const [id,r] of this.stage)if(!aliveIds.has(id)){
    for(const mesh of r.meshes)this.scene.remove(mesh);
@@ -253,14 +267,15 @@ export class LightStage {
      r.data[offset+1]=p.y+ny*displacement;r.data[offset+2]=0;}
    }
    r.geometry.getAttribute('position').needsUpdate=true;
-   const elapsed=now-s.lastPluck,pulse=elapsed>=0&&elapsed<900?elapsed/900:-2;
+   const elapsed=now-s.lastPluck,pulse=elapsed>=0&&elapsed<1600?elapsed/1000:-2;
    for(const mat of r.materials){
     mat.uniforms.uNormal.value.set(nx,ny);
     mat.uniforms.uColor.value.setHSL(s.color,s.locked?.50:.96,s.id===this.selectedId?.85:.67);
     mat.uniforms.uEnergy.value=s.energy+(s.id===this.selectedId?.3:0);
     mat.uniforms.uSound.value=this.audio.rms*2+this.audio.mid*.4;
     mat.uniforms.uExposure.value=this.config.exposure*this.config.brightness*1.45;
-    mat.uniforms.uPulse.value=pulse;mat.uniforms.uTime.value=now/1000;
+    mat.uniforms.uPulse.value=pulse;mat.uniforms.uPluck.value=s.lastPosition;
+    mat.uniforms.uTime.value=now/1000;
    }
   }
   const max=this.quality==='power'?180:this.quality==='balanced'?330:PARTICLES;this.alive=0;
@@ -278,6 +293,7 @@ export class LightStage {
    if(t>=1||!this.config.ripple)r.mesh.visible=false;
    else r.material.uniforms.uAge.value=clamp(t,0,1);
   }
+  this.renderer.info.reset();
   try{
    if(this.config.bloom&&!this.composerFailed&&this.composer&&this.quality!=='power')this.composer.render();
    else this.renderer.render(this.scene,this.camera);
