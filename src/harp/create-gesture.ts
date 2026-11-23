@@ -15,7 +15,8 @@ const clone = (p: Vec2): Vec2 => ({ x: p.x, y: p.y });
 export class PinchStringCreator {
   private singles = new Map<GestureHandId, Pending>();
   private pair: Pending | null = null;
-  constructor(private readonly lostGraceMs: number = 180) {}
+  private readonly lostGraceMs: number;
+  constructor(lostGraceMs = 180) { this.lostGraceMs = lostGraceMs; }
   reset(): void { this.singles.clear(); this.pair = null; }
   update(hands: GestureInput[], now: number): GestureCreationResult {
     const empty = (): GestureCreationResult => ({ draft: null, commits: [], released: [] });
