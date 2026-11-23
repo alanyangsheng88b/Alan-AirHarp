@@ -33,7 +33,9 @@ export class ContinuousStringCollider {
   private previous = new Map<string, Prev>();
   private cooled = new Map<string, number>();
   private lastPluck = new Map<number, number>();
-  constructor(private readonly minSpeed = 0.14, private readonly cooldownMs = 95) {}
+  private readonly minSpeed: number;
+  private readonly cooldownMs: number;
+  constructor(minSpeed = 0.14, cooldownMs = 95) { this.minSpeed = minSpeed; this.cooldownMs = cooldownMs; }
   sample(pointerId: string, point: Vec2, now: number, strings: LightString[], enabled = true): Strike[] {
     if (!Number.isFinite(point.x) || !Number.isFinite(point.y)) return [];
     const before = this.previous.get(pointerId);
