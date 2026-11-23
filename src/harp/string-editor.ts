@@ -1,4 +1,4 @@
-import { HarpModel, distance, type LightString, type Vec2 } from './geometry';
+import { HarpModel, distance, type LightString, type Vec2 } from './geometry.ts';
 
 export type Endpoint = 'a' | 'b' | 'both';
 export type StringSnapshot = LightString[];
