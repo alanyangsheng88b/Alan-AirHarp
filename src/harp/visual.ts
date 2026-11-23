@@ -29,7 +29,7 @@ export class LightStage {
     this.canvas = canvas;
     this.model = model;
     this.renderer = new THREE.WebGLRenderer({canvas,alpha:true,antialias:!this.mobile,preserveDrawingBuffer:true,powerPreference:'high-performance'});
-    this.renderer.setPixelRatio(Math.min(devicePixelRatio,this.mobile?1.5:2));
+    this.renderer.setPixelRatio(new URLSearchParams(location.search).has('smoke') ? 1 : Math.min(devicePixelRatio,this.mobile?1.5:2));
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.camera.position.set(.5,.5,5);
     this.camera.lookAt(.5,.5,0);
