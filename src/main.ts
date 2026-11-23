@@ -77,6 +77,7 @@ class AirHarpApp {
   constructor(){
     this.renderUI();
     this.diagnostics = new DiagnosticsPanel($('control-body'));
+    if(new URLSearchParams(location.search).has('smoke'))(window as unknown as {__airHarpPointerEvents?:string[]}).__airHarpPointerEvents=[];
     this.video=$<HTMLVideoElement>('camera');
     this.canvas=$<HTMLCanvasElement>('light-canvas');
     this.handsCanvas=$<HTMLCanvasElement>('hands-canvas');
@@ -386,7 +387,8 @@ class AirHarpApp {
       this.stream=stream;this.video.srcObject=stream;
       await this.video.play();
       await this.tracker.init();
-      this.cameraEnabled=true;this.cameraVisible=true;this.video.classList.add('show');
+      this.cameraEnabled=true;this.cameraVisible=!this.smokeMode;
+      this.video.classList.toggle('show',this.cameraVisible);
       $('camera-button').textContent='■ 关闭摄像头';
       $('camera-toggle').textContent='摄像头画面：显示';
       this.status('摄像头已连接，手势识别在浏览器本地运行。');
@@ -436,6 +438,7 @@ class AirHarpApp {
     el.addEventListener('pointerdown',(e:PointerEvent)=>{
       if(this.mode!=='harp'||this.pointerDraft)return;
       const p=asPoint(e,el);
+      if(this.smokeMode)(window as unknown as {__airHarpPointerEvents?:string[]}).__airHarpPointerEvents?.push('down '+this.tool+' '+e.pointerId+' '+p.x.toFixed(2)+','+p.y.toFixed(2));
       if(this.tool==='erase'){
         const candidate=this.model.nearest(p);
         if(candidate){
@@ -485,6 +488,7 @@ class AirHarpApp {
       }
     });
     const end=(e:PointerEvent,cancel:boolean)=>{
+      if(this.smokeMode)(window as unknown as {__airHarpPointerEvents?:string[]}).__airHarpPointerEvents?.push('up '+this.tool+' '+e.pointerId+' cancel='+cancel);
       if(this.pointerDraft?.pointerId===e.pointerId){
         if(this.tool==='create'&&!cancel)this.commitDraft(this.pointerDraft.a,asPoint(e,el),'鼠标／触屏');
         if(this.tool==='move')cancel?this.editor.cancel():this.editor.end();
