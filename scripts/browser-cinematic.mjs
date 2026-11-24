@@ -18,6 +18,10 @@ try{
  await page.waitForTimeout(1250);
  await page.waitForFunction(()=>document.getElementById('strings')?.textContent==='0');
  await page.locator('#stage-wrap').screenshot({path:'screenshots/v14-empty.png'});
+ for(const p of [{x:.16,y:.2},{x:.84,y:.8},{x:.5,y:.5}]){
+ const q=await page.evaluate(p=>window.__airHarpTest.projectPoint(p),p);
+ if(Math.abs(q.x-p.x)>1e-6||Math.abs(q.y-p.y)>1e-6)report.errors.push('projection mismatch '+JSON.stringify({p,q}));
+ }
  await page.locator('#reset-strings').evaluate(el=>el.click());
  const themes=['neon','cyber','cosmic','minimal'];
  for(const theme of themes){
