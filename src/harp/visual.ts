@@ -29,11 +29,11 @@ const lineFrag=[
 'float pulse=exp(-pow((travel-uPulse)*32.,2.))+.4*exp(-pow((bounce-uPulse)*32.,2.));',
 'float a=edge*ends*(uLayer<.5?.99:(uLayer<1.5?.28:.065));',
 'vec3 col=uColor*(.55+uEnergy*.9+uSound*.7+pulse*.65)*uExposure;',
-'float active=clamp(uEnergy,0.,1.)*step(0.,uPulse);',
-'if(uFX>.5&&uFX<1.5){float bolt=pow(abs(sin(vT*137.+sin(vT*46.-uTime*35.)*4.)),12.);col+=uColor*bolt*active*2.5*exp(-travel*3.);}',
-'else if(uFX>1.5&&uFX<2.5){float cloud=sin(vT*35.-uTime*10.)*.5+.5;col+=mix(uColor,vec3(.85,.3,1.),cloud)*active*pulse*2.;}',
-'else if(uFX>2.5&&uFX<3.5){float star=pow(abs(sin(vT*251.+uTime*3.)),28.);col+=vec3(.9,.95,1.)*star*active;}',
-'else if(uFX>3.5&&uFX<4.5){float wave=sin(vT*34.-uTime*9.)*.5+.5;col*=1.+wave*active*.8; a*=.75+wave*.25;}',
+'float pluckActivity=clamp(uEnergy,0.,1.)*step(0.,uPulse);',
+'if(uFX>.5&&uFX<1.5){float bolt=pow(abs(sin(vT*137.+sin(vT*46.-uTime*35.)*4.)),12.);col+=uColor*bolt*pluckActivity*2.5*exp(-travel*3.);}',
+'else if(uFX>1.5&&uFX<2.5){float cloud=sin(vT*35.-uTime*10.)*.5+.5;col+=mix(uColor,vec3(.85,.3,1.),cloud)*pluckActivity*pulse*2.;}',
+'else if(uFX>2.5&&uFX<3.5){float star=pow(abs(sin(vT*251.+uTime*3.)),28.);col+=vec3(.9,.95,1.)*star*pluckActivity;}',
+'else if(uFX>3.5&&uFX<4.5){float wave=sin(vT*34.-uTime*9.)*.5+.5;col*=1.+wave*pluckActivity*.8; a*=.75+wave*.25;}',
 'else if(uFX>4.5){a*=uLayer<.5?1.:.08;col*=.8;}',
 'gl_FragColor=vec4(col*(1.+pulse*.5),a);}'
 ].join('\n');
