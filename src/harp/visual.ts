@@ -7,6 +7,7 @@ import { HarpModel, interpolate, type Vec2, type LightString } from './geometry'
 import { StringWaveField } from './string-waves';
 
 export type StageTheme='neon'|'cyber'|'cosmic'|'minimal';
+export type StringFX='classic'|'electric'|'plasma'|'stardust'|'liquid'|'minimal';
 export type StageQuality='auto'|'high'|'balanced'|'power';
 export type StageConfig={theme:StageTheme;quality:StageQuality;bloom:boolean;intensity:number;radius:number;threshold:number;exposure:number;particles:number;brightness:number;vibration:number;ripple:boolean;musicReactive:boolean};
 export type AudioVisual={rms:number;peak:number;low:number;mid:number;high:number};
@@ -20,7 +21,7 @@ const lineVertex=[
 'void main(){vT=aT;vSide=aSide;vec3 p=position+vec3(uNormal*aSide*uWidth,0.);gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);}'
 ].join('\n');
 const lineFrag=[
-'uniform vec3 uColor;uniform float uEnergy;uniform float uSound;uniform float uExposure;uniform float uLayer;uniform float uPulse;uniform float uPluck;uniform float uTime;',
+'uniform vec3 uColor;uniform float uEnergy;uniform float uSound;uniform float uExposure;uniform float uLayer;uniform float uPulse;uniform float uPluck;uniform float uTime;uniform float uFX;',
 'varying float vT;varying float vSide;',
 'void main(){float edge=pow(max(0.,1.-abs(vSide)),uLayer<.5?2.5:1.5);',
 'float ends=smoothstep(0.,.025,vT)*(1.-smoothstep(.975,1.,vT));',
@@ -28,6 +29,12 @@ const lineFrag=[
 'float pulse=exp(-pow((travel-uPulse)*32.,2.))+.4*exp(-pow((bounce-uPulse)*32.,2.));',
 'float a=edge*ends*(uLayer<.5?.99:(uLayer<1.5?.28:.065));',
 'vec3 col=uColor*(.55+uEnergy*.9+uSound*.7+pulse*.65)*uExposure;',
+'float active=clamp(uEnergy,0.,1.)*step(0.,uPulse);',
+'if(uFX>.5&&uFX<1.5){float bolt=pow(abs(sin(vT*137.+sin(vT*46.-uTime*35.)*4.)),12.);col+=uColor*bolt*active*2.5*exp(-travel*3.);}',
+'else if(uFX>1.5&&uFX<2.5){float cloud=sin(vT*35.-uTime*10.)*.5+.5;col+=mix(uColor,vec3(.85,.3,1.),cloud)*active*pulse*2.;}',
+'else if(uFX>2.5&&uFX<3.5){float star=pow(abs(sin(vT*251.+uTime*3.)),28.);col+=vec3(.9,.95,1.)*star*active;}',
+'else if(uFX>3.5&&uFX<4.5){float wave=sin(vT*34.-uTime*9.)*.5+.5;col*=1.+wave*active*.8; a*=.75+wave*.25;}',
+'else if(uFX>4.5){a*=uLayer<.5?1.:.08;col*=.8;}',
 'gl_FragColor=vec4(col*(1.+pulse*.5),a);}'
 ].join('\n');
 const planeVert='varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}';
@@ -89,6 +96,7 @@ export class LightStage {
  private alpha=new Float32Array(PARTICLES);private size=new Float32Array(PARTICLES);
  private color=new Float32Array(PARTICLES*3);private cursor=0;private alive=0;
  private sparks:THREE.Points;private ripples:Ripple[]=[];private rippleCursor=0;
+ private stringFX:StringFX='classic';private harpVisible=true;
  private selectedId:number|null=null;private config:StageConfig={...DEFAULT_STAGE};
  private mobile=matchMedia('(max-width:820px)').matches;
  private quality:'high'|'balanced'|'power'='balanced';
@@ -165,6 +173,8 @@ export class LightStage {
   if(patch.quality!==undefined){this.quality=this.mobile?'balanced':'high';this.applyQuality(true);}
  }
  getConfig():StageConfig{return {...this.config};}
+ setStringFX(value:StringFX):void{this.stringFX=value;}
+ setHarpVisible(value:boolean):void{this.harpVisible=value;for(const r of this.stage.values())for(const m of r.meshes)m.visible=value;this.sparks.visible=value;for(const r of this.ripples)r.mesh.visible=false;}
  setAudio(value:AudioVisual):void{this.targetAudio=value;}
  setSelected(id:number|null):void{this.selectedId=id;}
  resize():void{
@@ -188,22 +198,22 @@ export class LightStage {
     transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,side:THREE.DoubleSide,
     uniforms:{uNormal:{value:new THREE.Vector2(0,1)},uWidth:{value:width},uLayer:{value:index},uPluck:{value:.5},
      uColor:{value:new THREE.Color().setHSL(s.color,.95,.65)},uEnergy:{value:0},
-     uSound:{value:0},uExposure:{value:1},uPulse:{value:-2},uTime:{value:0}}});
+     uSound:{value:0},uExposure:{value:1},uPulse:{value:-2},uTime:{value:0},uFX:{value:0}}});
    const mesh=new THREE.Mesh(geometry,material);mesh.frustumCulled=false;this.scene.add(mesh);
    meshes.push(mesh);materials.push(material);
   }
   return {geometry,data,meshes,materials};
  }
  emitPluck(s:LightString,p:Vec2,velocity:number,position:number,now=performance.now()):void{
-  this.waves.pluck(s.id,position,velocity,now);this.emitSparks(p,velocity,s.color);
-  if(this.config.ripple){
+  this.waves.pluck(s.id,position,velocity,now);if(this.stringFX!=='minimal')this.emitSparks(p,velocity,s.color);
+  if(this.config.ripple&&this.stringFX!=='minimal'){
    const r=this.ripples[this.rippleCursor++%this.ripples.length];r.started=now;r.duration=.5+velocity*.32;
    r.material.uniforms.uAge.value=0;r.material.uniforms.uColor.value.setHSL(s.color,.9,.65);
    r.mesh.position.set(p.x,p.y,.06);r.mesh.visible=true;
   }
  }
  emitSparks(p:Vec2,velocity:number,hue=.53):void{
-  const count=Math.round((this.mobile?10:23)*this.config.particles*clamp(velocity,.2,1));
+  const count=Math.round((this.mobile?10:23)*this.config.particles*clamp(velocity,.2,1)*(this.stringFX==='stardust'?1.8:this.stringFX==='liquid'?.4:1));
   const c=new THREE.Color().setHSL(hue,.9,.73);
   for(let i=0;i<count;i++){
    const k=this.cursor++%PARTICLES;
@@ -218,7 +228,7 @@ export class LightStage {
   const ctx=this.fallbackCtx;if(!ctx)return;
   const w=this.fallback.width,h=this.fallback.height;
   ctx.clearRect(0,0,w,h);ctx.fillStyle='#070c21';ctx.fillRect(0,0,w,h);
-  for(const s of this.model.strings){
+  for(const s of this.harpVisible?this.model.strings:[]){
    ctx.lineWidth=2;ctx.strokeStyle='#85deff';ctx.shadowColor='#597bff';ctx.shadowBlur=15;
    ctx.beginPath();ctx.moveTo(s.a.x*w,(1-s.a.y)*h);ctx.lineTo(s.b.x*w,(1-s.b.y)*h);ctx.stroke();
   }ctx.shadowBlur=0;
@@ -268,7 +278,9 @@ export class LightStage {
    }
    r.geometry.getAttribute('position').needsUpdate=true;
    const elapsed=now-s.lastPluck,pulse=elapsed>=0&&elapsed<1600?elapsed/1000:-2;
+   for(const mesh of r.meshes)mesh.visible=this.harpVisible;
    for(const mat of r.materials){
+    mat.uniforms.uFX.value=['classic','electric','plasma','stardust','liquid','minimal'].indexOf(this.stringFX);
     mat.uniforms.uNormal.value.set(nx,ny);
     mat.uniforms.uColor.value.setHSL(s.color,s.locked?.50:.96,s.id===this.selectedId?.85:.67);
     mat.uniforms.uEnergy.value=s.energy+(s.id===this.selectedId?.3:0);
