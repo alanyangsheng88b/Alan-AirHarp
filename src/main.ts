@@ -123,6 +123,7 @@ class AirHarpApp {
           return { engine: type, peak, rms, strikes };
         },
         stageStats: () => this.stage.getStats(),
+        projectPoint: (p:Vec2) => this.stage.projectPoint(p),
         replay: (frames: {at:number;hands:{x:number;y:number;pinched:boolean;id:'left'|'right'}[]}[]) => {
           const before=this.strikeCount;this.creator.reset();this.handCollider.reset();this.smoothing.reset();this.pinchDown.clear();
           for(const f of frames)this.processHarpHands(f.hands.map(h=>this.replayHand(h.x,h.y,h.pinched,h.id)),f.at);
@@ -153,11 +154,11 @@ class AirHarpApp {
     const scaleOpts=Object.entries(SCALES).map(([k,v])=>option(k,v.label,k==='minorPentatonic')).join('');
     const engineOpts=(Object.entries(ENGINES) as [EngineType,string][]).map(([k,v])=>option(k,v,k==='karplus')).join('');
     $('app').innerHTML=
-      '<div class="shell"><header class="topbar"><div class="brand"><div class="mark">A<span>✦</span></div><div><div class="eyebrow">ALAN INTERACTIVE LAB / V1.5 SEAMLESS</div><h1>AIR<span>HARP</span></h1></div></div>'+
+      '<div class="shell"><header class="topbar"><div class="brand"><div class="mark">A<span>✦</span></div><div><div class="eyebrow">ALAN INTERACTIVE LAB / V1.6 DUAL ANCHOR</div><h1>AIR<span>HARP</span></h1></div></div>'+
       '<div class="top-actions"><div class="status-pill"><i id="live-dot"></i><span id="status-short">等待启动</span></div><button class="button ghost" id="help-button">使用帮助</button><button class="button primary" id="start-button">▶ 开始演奏</button></div></header>'+
       '<main class="layout"><section class="stage-panel"><div class="mode-tabs"><button id="mode-harp" class="active">◈ AIRHARP <small>光弦模式</small></button><button id="mode-synth">〰 AIR-SYNTH <small>手势合成器</small></button></div>'+
       '<div class="stage-wrap" id="stage-wrap"><video id="camera" muted autoplay playsinline></video><canvas id="light-canvas"></canvas><canvas id="hands-canvas"></canvas>'+
-      '<div class="stage-heading"><div class="stage-kicker">INTERACTIVE LIGHT STRINGS</div><strong id="stage-title">用指尖触碰光的频率</strong><p id="stage-subtitle">捏合拉弦 · 松开固定 · 食指划过即演奏</p></div>'+
+      '<div class="stage-heading"><div class="stage-kicker">INTERACTIVE LIGHT STRINGS</div><strong id="stage-title">用指尖触碰光的频率</strong><p id="stage-subtitle">左手锚定 · 右手拉弦 · 松开固定 · 食指划过即演奏</p></div>'+
       '<div class="metrics"><span><b id="fps">--</b> FPS</span><span><b id="hands">0</b> HANDS</span><span><b id="strings">0</b> STRINGS</span><span><b id="peak">--</b> PEAK</span></div>'+
       '<div class="touch-hint" id="touch-hint">无需摄像头也可以用鼠标或手指拨奏</div><div class="draft-caption" id="draft-caption" hidden>正在拉伸光弦…张开手指后自动固定</div></div>'+
       '<button id="resume-audio" class="button primary" hidden>点击恢复声音</button><div class="stage-footer"><div class="toolset"><button id="tool-play" class="active" title="摄像头自动拉弦与演奏">⌁ 自动演奏</button><button id="tool-create" title="鼠标或触屏拖动创建">＋ 手动拉弦</button><button id="tool-move" title="拖动现有琴弦">↗ 移动</button><button id="tool-erase" title="点选删除琴弦">⌫ 删除</button></div><div class="stage-utils"><button id="undo-strings" title="撤销">↶ 撤销</button><button id="redo-strings" title="重做">↷ 重做</button><button id="cancel-gesture" title="取消拉弦">取消</button><button id="reset-strings">重置八弦</button><button id="clear-strings">清空</button><label><input id="continuous-create" type="checkbox">连续创建</label></div></div>'+
@@ -190,7 +191,7 @@ class AirHarpApp {
       '<label class="input-label">节奏细分<select id="arp-division"><option value="4n">1/4</option><option value="8n" selected>1/8</option><option value="16n">1/16</option></select></label>'+
       '<button class="button outline" id="arp-toggle">▶ 开始琶音</button></section>'+
       '</div></aside></main><footer class="page-footer"><span>ALAN AIRHARP · PRIVATE-BY-DESIGN HAND TRACKING</span><span>BASED ON AIR-SYNTH BY FLAVIA GAGLIO · MIT</span></footer>'+
-      '<div id="help-modal" class="modal" hidden><div class="help-card"><div class="help-top"><h2>如何演奏 AirHarp</h2><button id="close-help" aria-label="关闭">×</button></div><p>点击「开始演奏」以解锁声音。即使拒绝摄像头，也可以用鼠标或触屏拨弦。</p><p><b>光弦模式：</b>指尖快速穿过一根光弦会触发音符；拇指与食指稳定捏合后拉开，再张开手指固定光弦；无需切换工具，另一只手可同时演奏。鼠标或触屏可用「＋ 手动拉弦」。使用「移动」「删除」按钮编辑琴弦。开启摄像头后，可看到双手共 42 个关键点。</p><p><b>Air-Synth 模式：</b>右手拇指和食指捏合触发连续音，右手上下控制音高、左右调声像；左手上下调滤波器，握拳静音。</p><p>为了准确拨弦，请确保摄像头中的手指和光弦在屏幕上相交。该版本使用屏幕空间碰撞检测，不提供真实三维深度测量。</p><button class="button primary" id="help-ok">开始创作</button></div></div></div>';
+      '<div id="help-modal" class="modal" hidden><div class="help-card"><div class="help-top"><h2>如何演奏 AirHarp</h2><button id="close-help" aria-label="关闭">×</button></div><p>点击「开始演奏」以解锁声音。即使拒绝摄像头，也可以用鼠标或触屏拨弦。</p><p><b>光弦模式：</b>指尖快速穿过一根光弦会触发音符；左手先捏合锚定，右手再捏合拉伸，右手松开固定琴弦。双手张开时直接拨弦。鼠标或触屏可用「＋ 手动拉弦」。使用「移动」「删除」按钮编辑琴弦。开启摄像头后，可看到双手共 42 个关键点。</p><p><b>Air-Synth 模式：</b>右手拇指和食指捏合触发连续音，右手上下控制音高、左右调声像；左手上下调滤波器，握拳静音。</p><p>为了准确拨弦，请确保摄像头中的手指和光弦在屏幕上相交。该版本使用屏幕空间碰撞检测，不提供真实三维深度测量。</p><button class="button primary" id="help-ok">开始创作</button></div></div></div>';
   }
   private bindCameraFX():void{
     const filters:Record<string,string>={Original:'none',Natural:'contrast(1.08) saturate(1.08)', 'Cinematic Cool':'sepia(.16) hue-rotate(170deg) saturate(.85) contrast(1.12)', 'Cinematic Warm':'sepia(.28) saturate(1.2) contrast(1.08)',Monochrome:'grayscale(1) contrast(1.12)',Cyberpunk:'hue-rotate(35deg) saturate(1.9) contrast(1.2)', 'Vintage Film':'sepia(.5) contrast(.9)', 'Neon Edge':'contrast(1.65) saturate(2.1)',Duotone:'grayscale(1) sepia(1) hue-rotate(195deg) saturate(1.5)', 'Dark Stage':'brightness(.48) contrast(1.25)'};
@@ -384,7 +385,7 @@ class AirHarpApp {
     if(mode==='synth')this.arp.stop();
     $('mode-harp').classList.toggle('active',mode==='harp');$('mode-synth').classList.toggle('active',mode==='synth');
     $('stage-title').textContent=mode==='harp'?'用指尖触碰光的频率':'挥动双手，塑造连续声音';
-    $('stage-subtitle').textContent=mode==='harp'?'捏合拉弦 · 松开固定 · 张开手指直接拨弦':'右手控制旋律 · 左手塑造滤波与共振';
+    $('stage-subtitle').textContent=mode==='harp'?'左手锚定 · 右手拉弦 · 松开固定 · 张开手指直接拨弦':'右手控制旋律 · 左手塑造滤波与共振';
     $('stage-wrap').classList.toggle('synth',mode==='synth');
     this.status(mode==='harp'?'AirHarp 光弦模式':'Air-Synth 连续音模式');
   }
@@ -564,7 +565,10 @@ class AirHarpApp {
       const previous=this.pinchDown.get(h.hand)??false;
       const pinched=previous?ratio<threshold+.11:ratio<threshold;
       this.pinchDown.set(h.hand,pinched);
-      return {id:h.hand,point,raw,pinched};
+      const thumb=mapCameraPoint(lm[4],this.video,rect,this.mirror);
+      const pinchPoint={x:(raw.x+thumb.x)/2,y:(raw.y+thumb.y)/2};
+      const grip=this.smoothing.sample('grip-'+h.hand,pinchPoint,now);
+      return {id:h.hand,point:pinched?grip:point,raw,pinched};
     });
     const state=this.creator.update(inputs,now,stable);
     this.creationPhase=state.phase;this.handDrafts=state.drafts;
@@ -572,7 +576,7 @@ class AirHarpApp {
     for(const draft of state.commits)this.commitDraft(draft.a,draft.b,'手势',now);
     for(const id of ['left','right'] as const){
       const hand=inputs.find(h=>h.id===id);
-      if(!hand){this.handCollider.lost(id);this.smoothing.lost('hand-'+id);this.pinchDown.delete(id);continue;}
+      if(!hand){this.handCollider.lost(id);this.smoothing.lost('hand-'+id);this.smoothing.lost('grip-'+id);this.pinchDown.delete(id);continue;}
       if(state.blocked.includes(id)||hand.pinched){this.handCollider.lost(id);continue;}
       for(const hit of this.handCollider.sample(id,hand.raw,now,this.model.strings)){
         const string=this.model.strings.find(s=>s.id===hit.id);

@@ -2,10 +2,8 @@ import type { Vec2 } from './geometry';
 export type HandId='left'|'right';
 export type GestureInput={id:HandId;point:Vec2;raw:Vec2;pinched:boolean};
 export type StringDraft={a:Vec2;b:Vec2};
-type Track={phase:'open'|'pending'|'drawing'|'release'|'blocked';since:number;last:number;origin:Vec2;end:Vec2};
 const distance=(a:Vec2,b:Vec2)=>Math.hypot(a.x-b.x,a.y-b.y);
 const copy=(p:Vec2)=>({...p});
-const ids:HandId[]=['left','right'];
 // Camera-aspect-correct 3D tip distance normalized to hand size. z uses image-width units.
 export function pinchRatio(lm:readonly {x:number;y:number;z?:number}[],w:number,h:number):number{
  const d=(a:number,b:number)=>Math.hypot((lm[a].x-lm[b].x)*w,(lm[a].y-lm[b].y)*h,((lm[a].z??0)-(lm[b].z??0))*w);
@@ -13,76 +11,47 @@ export function pinchRatio(lm:readonly {x:number;y:number;z?:number}[],w:number,
  return d(4,8)/palm;
 }
 export class SeamlessGestures {
- private tracks=new Map<HandId,Track>();
- private pair:{since:number;last:number;origin:StringDraft;draft:StringDraft;drawing:boolean;release:number|null}|null=null;
- reset():void{this.tracks.clear();this.pair=null;}
+ private phase:'idle'|'anchorPending'|'anchored'|'rightPending'|'drawing'|'release'|'rearm'='idle';
+ private since=0;private last=-Infinity;private anchor:Vec2={x:0,y:0};private origin:Vec2={x:0,y:0};private end:Vec2={x:0,y:0};
+ reset():void{this.phase='idle';this.last=-Infinity;}
  update(hands:GestureInput[],now:number,stableMs=130){
   const commits:StringDraft[]=[],drafts:StringDraft[]=[],blocked:HandId[]=[];
+  const get=(id:HandId)=>{const a=hands.filter(h=>h.id===id);return a.length===1&&Number.isFinite(a[0].point.x)&&Number.isFinite(a[0].point.y)?a[0]:undefined;};
+  const l=get('left'),r=get('right');
   let cancelled=false;
-  const left=hands.filter(h=>h.id==='left'),right=hands.filter(h=>h.id==='right');
-  const l=left.length===1?left[0]:undefined,r=right.length===1?right[0]:undefined;
-  const valid=(h:GestureInput|undefined)=>!!h&&Number.isFinite(h.point.x)&&Number.isFinite(h.point.y);
-  if(this.pair){
-   const p=this.pair;
-   const finish=(cancel:boolean)=>{
-    this.pair=null;
-    this.tracks.clear();
-    for(const h of [l,r])if(h&&valid(h))this.tracks.set(h.id,{phase:h.pinched?'blocked':'open',since:now,last:now,origin:copy(h.point),end:copy(h.point)});
-    return {commits,drafts,blocked:ids.filter(id=>this.tracks.get(id)?.phase==='blocked'),cancelled:cancel,phase:cancel?'TRACKING_LOST':commits.length?'COMMITTED':'PLAYING'};
-   };
-   if(!l||!r||!valid(l)||!valid(r)||now-p.last>250)return finish(true);
-   p.last=now;
-   if(!p.drawing){
-    if(!l.pinched||!r.pinched)return finish(false);
-    if(now-p.since>=stableMs)p.drawing=true;
-   }
-   if(p.drawing){
-    if(l.pinched&&r.pinched){p.release=null;p.draft={a:copy(l.point),b:copy(r.point)};}
-    else{
-     p.release??=now;
-     if(now-p.release>=65){
-      if(distance(p.draft.a,p.draft.b)>=.06&&Math.abs(distance(p.draft.a,p.draft.b)-distance(p.origin.a,p.origin.b))>=.04)commits.push(p.draft);
-      return finish(false);
-     }
-    }
-    drafts.push(p.draft);
-   }
-   return {commits,drafts,blocked:[...ids],cancelled:false,phase:p.drawing?'DRAWING':'PINCH_PENDING'};
+  const active=this.phase!=='idle'&&this.phase!=='rearm';
+  const needsRight=['rightPending','drawing','release'].includes(this.phase);
+  if(active&&(!l||(needsRight&&!r)||now-this.last>250)){
+   this.phase='rearm';cancelled=true;
   }
-  for(const id of ids){
-   const matching=hands.filter(h=>h.id===id),hand=matching.length===1?matching[0]:undefined;
-   let t=this.tracks.get(id);
-   if(!hand||!Number.isFinite(hand.point.x)||!Number.isFinite(hand.point.y)){
-    if(t&&['pending','drawing','release'].includes(t.phase))cancelled=true;
-    this.tracks.delete(id);continue;
+  this.last=now;
+  if(this.phase==='rearm'){
+   if(l&&!l.pinched&&(!r||!r.pinched))this.phase='idle';
+  }else if(this.phase==='idle'){
+   if(l?.pinched&&!r?.pinched){this.phase='anchorPending';this.since=now;}
+  }else if(this.phase==='anchorPending'){
+   if(!l?.pinched||r?.pinched)this.phase='rearm';
+   else if(now-this.since>=stableMs){this.anchor=copy(l.point);this.phase='anchored';}
+  }else if(this.phase==='anchored'){
+   if(!l?.pinched)this.phase='rearm';
+   else if(r?.pinched){this.phase='rightPending';this.since=now;this.origin=copy(r.point);this.end=copy(r.point);}
+  }else if(this.phase==='rightPending'){
+   if(!l?.pinched)this.phase='rearm';
+   else if(!r?.pinched)this.phase='anchored';
+   else if(now-this.since>=stableMs){this.phase='drawing';this.end=copy(r.point);}
+  }else if(this.phase==='drawing'){
+   if(!r?.pinched||!l?.pinched){this.phase='release';this.since=now;}
+   else this.end=copy(r.point);
+  }else if(this.phase==='release'){
+   if(l?.pinched&&r?.pinched){this.phase='drawing';this.end=copy(r.point);}
+   else if(now-this.since>=65){
+    if(distance(this.anchor,this.end)>=.06&&distance(this.origin,this.end)>=.04)commits.push({a:copy(this.anchor),b:copy(this.end)});
+    this.phase='rearm';
    }
-   if(t&&now-t.last>250){cancelled||=['pending','drawing','release'].includes(t.phase);this.tracks.delete(id);t=undefined;}
-   if(!t){t={phase:hand.pinched?'blocked':'open',since:now,last:now,origin:copy(hand.point),end:copy(hand.point)};this.tracks.set(id,t);}
-   t.last=now;
-   if(t.phase==='blocked'){if(!hand.pinched)t.phase='open';}
-   else if(t.phase==='open'){
-    if(hand.pinched){t.phase='pending';t.since=now;t.origin=copy(hand.point);t.end=copy(hand.point);}
-   }else if(t.phase==='pending'){
-    if(!hand.pinched)t.phase='open';
-    else if(now-t.since>=stableMs){t.phase='drawing';t.end=copy(hand.point);}
-   }else if(t.phase==='drawing'){
-    if(hand.pinched)t.end=copy(hand.point);
-    else{t.phase='release';t.since=now;}
-   }else if(t.phase==='release'){
-    if(hand.pinched){t.phase='drawing';t.end=copy(hand.point);}
-    else if(now-t.since>=65){
-     if(distance(t.origin,t.end)>=.06)commits.push({a:t.origin,b:t.end});
-     t.phase='open';
-    }
-   }
-   if(t.phase==='drawing'||t.phase==='release')drafts.push({a:t.origin,b:t.end});
-   if(t.phase!=='open')blocked.push(id);
   }
-  const lt=this.tracks.get('left'),rt=this.tracks.get('right');
-  if(l&&r&&lt?.phase==='pending'&&rt?.phase==='pending'&&Math.abs(lt.since-rt.since)<=90){
-   const origin={a:copy(l.point),b:copy(r.point)};
-   this.pair={since:Math.max(lt.since,rt.since),last:now,origin,draft:origin,drawing:false,release:null};
-  }
-  return {commits,drafts,blocked,cancelled,phase:cancelled?'TRACKING_LOST':drafts.length?'DRAWING':blocked.length?'PINCH_PENDING':commits.length?'COMMITTED':'PLAYING'};
+  if(this.phase==='drawing'||this.phase==='release')drafts.push({a:this.anchor,b:this.end});
+  if(l?.pinched)blocked.push('left');if(r?.pinched)blocked.push('right');
+  if(this.phase==='release'){if(!blocked.includes('left'))blocked.push('left');if(!blocked.includes('right'))blocked.push('right');}
+  return {commits,drafts,blocked,cancelled,phase:cancelled?'TRACKING_LOST':commits.length?'COMMITTED':this.phase.toUpperCase()};
  }
 }

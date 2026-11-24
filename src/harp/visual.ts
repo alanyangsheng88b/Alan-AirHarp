@@ -104,6 +104,7 @@ export class LightStage {
  private audio:AudioVisual={rms:0,peak:0,low:0,mid:0,high:0};
  private targetAudio:AudioVisual={rms:0,peak:0,low:0,mid:0,high:0};
  private readonly onResize=()=>this.resize();
+ private observer:ResizeObserver|null=null;
  private readonly lost=(e:Event)=>{e.preventDefault();this.contextLost=true;this.fallback.hidden=false;};
  private readonly restored=()=>{this.contextLost=false;this.composerFailed=false;this.createComposer();this.fallback.hidden=true;this.resize();};
  constructor(canvas:HTMLCanvasElement,model:HarpModel){
@@ -116,7 +117,7 @@ export class LightStage {
   this.renderer=new THREE.WebGLRenderer({canvas,alpha:true,antialias:false,preserveDrawingBuffer:true,powerPreference:'high-performance'});
   this.renderer.setClearColor(0x030512,0);this.renderer.outputColorSpace=THREE.SRGBColorSpace;
   this.renderer.info.autoReset=false;
-  this.camera.position.set(.5,.5,5);this.camera.lookAt(.5,.5,0);
+  this.camera.position.set(0,0,5);this.camera.lookAt(0,0,0);this.camera.updateMatrixWorld(true);
   const backMaterial=new THREE.ShaderMaterial({vertexShader:planeVert,fragmentShader:backFrag,transparent:true,depthWrite:false,
    uniforms:{uTheme:{value:0},uTime:{value:0},uBass:{value:0},uMid:{value:0},uExposure:{value:1}}});
   this.backdrop=new THREE.Mesh(new THREE.PlaneGeometry(1,1),backMaterial);
@@ -142,7 +143,7 @@ export class LightStage {
   this.createComposer();this.applyQuality(true);
   canvas.addEventListener('webglcontextlost',this.lost);
   canvas.addEventListener('webglcontextrestored',this.restored);
-  window.addEventListener('resize',this.onResize);this.resize();
+  window.addEventListener('resize',this.onResize);this.observer=new ResizeObserver(this.onResize);this.observer.observe(canvas);this.resize();
  }
  private createComposer():void{
   try{
@@ -230,7 +231,7 @@ export class LightStage {
   ctx.clearRect(0,0,w,h);ctx.fillStyle='#070c21';ctx.fillRect(0,0,w,h);
   for(const s of this.harpVisible?this.model.strings:[]){
    ctx.lineWidth=2;ctx.strokeStyle='#85deff';ctx.shadowColor='#597bff';ctx.shadowBlur=15;
-   ctx.beginPath();ctx.moveTo(s.a.x*w,(1-s.a.y)*h);ctx.lineTo(s.b.x*w,(1-s.b.y)*h);ctx.stroke();
+   ctx.beginPath();ctx.moveTo(s.a.x*w,s.a.y*h);ctx.lineTo(s.b.x*w,s.b.y*h);ctx.stroke();
   }ctx.shadowBlur=0;
  }
  update(dt:number,now:number):void{
@@ -311,6 +312,7 @@ export class LightStage {
    else this.renderer.render(this.scene,this.camera);
   }catch(error){this.composerFailed=true;console.warn('Bloom failed; direct-render fallback',error);this.renderer.render(this.scene,this.camera);}
  }
+ projectPoint(p:Vec2):Vec2{const q=new THREE.Vector3(p.x,p.y,0).project(this.camera);return {x:(q.x+1)/2,y:(1-q.y)/2};}
  getStats():{drawCalls:number;triangles:number;particles:number;fps:number;quality:string;bloomActive:boolean;fallback:boolean}{
   return {drawCalls:this.renderer.info.render.calls,triangles:this.renderer.info.render.triangles,
    particles:this.alive,fps:this.averageFps,quality:this.quality,
@@ -318,7 +320,7 @@ export class LightStage {
    fallback:this.composerFailed||this.contextLost};
  }
  dispose():void{
-  window.removeEventListener('resize',this.onResize);
+  window.removeEventListener('resize',this.onResize);this.observer?.disconnect();
   this.canvas.removeEventListener('webglcontextlost',this.lost);
   this.canvas.removeEventListener('webglcontextrestored',this.restored);
   for(const r of this.stage.values()){r.geometry.dispose();for(const m of r.materials)m.dispose();}
