@@ -1,70 +1,79 @@
-import {closestPointOnString,distance,type Vec2} from './geometry.ts';
-import {StringEditor,type Endpoint} from './string-editor.ts';
+import {distance,type Vec2} from './geometry.ts';
+import {closestCurve,curvePoint,elasticGrab,elasticMove,elasticRelease,elasticCancel,type ElasticRelease} from './elastic-string.ts';
+import {StringEditor} from './string-editor.ts';
 import type {GestureInput,HandId} from './seamless-gesture.ts';
-type Grab={id:number;endpoint:Endpoint;last:Vec2;seen:number;release:number|null};
+type Grab={id:number;endpoint:'a'|'b'|'elastic';position:number;last:Vec2;seen:number;release:number|null};
 export class CameraStringEditor {
- private editor:StringEditor;
  private grabs=new Map<HandId,Grab>();
  private down=new Set<HandId>();
  private consumed=new Set<HandId>();
  private suppress=false;
+ private transaction=false;
+ private editor:StringEditor;
  constructor(editor:StringEditor){this.editor=editor;}
- reset(){if(this.grabs.size)this.editor.cancel();this.grabs.clear();this.down.clear();this.consumed.clear();this.suppress=false;}
+ private cancelGrabs(){
+  for(const g of this.grabs.values()){const s=this.editor.find(g.id);if(s&&g.endpoint==='elastic')elasticCancel(s);}
+  if(this.transaction)this.editor.cancel();this.transaction=false;this.grabs.clear();
+ }
+ reset(){this.cancelGrabs();this.down.clear();this.consumed.clear();this.suppress=false;}
  update(hands:GestureInput[],now:number){
   const seen=new Map(hands.map(h=>[h.id,h]));
+  const releases:(ElasticRelease&{id:number})[]=[];
   let phase='',committed=false;
+  const releasedHands:HandId[]=[];
   for(const [id,g] of this.grabs){
-   const h=seen.get(id);
-   if(!h&&now-g.seen>220){
-    this.editor.cancel();this.grabs.clear();this.suppress=true;phase='EDIT_TRACKING_LOST';break;
-   }
+   if(!seen.has(id)&&now-g.seen>220){this.cancelGrabs();this.suppress=true;phase='EDIT_TRACKING_LOST';break;}
   }
-  const had=this.grabs.size>0;
   for(const h of hands){
    if(!h.pinched){this.down.delete(h.id);if(!this.grabs.has(h.id))this.consumed.delete(h.id);continue;}
-   if(this.down.has(h.id))continue;
-   this.down.add(h.id);
+   if(this.down.has(h.id))continue;this.down.add(h.id);
    if(phase==='EDIT_TRACKING_LOST')continue;
-   const s=this.editor.model.nearest(h.point,.055);
-   if(!s)continue;
+   const s=this.editor.model.nearest(h.point,.055);if(!s)continue;
    this.consumed.add(h.id);this.suppress=true;
-   if(s.locked){phase='EDIT_LOCKED';continue;}
-   const a=distance(h.point,s.a),b=distance(h.point,s.b);
-   const endpoint:Endpoint=Math.min(a,b)<.065?(a<b?'a':'b'):'both';
-   if([...this.grabs.values()].some(g=>g.id!==s.id||g.endpoint==='both'||endpoint==='both'||g.endpoint===endpoint))continue;
-   if(!this.grabs.size)this.editor.begin();
-   this.grabs.set(h.id,{id:s.id,endpoint,last:{...h.point},seen:now,release:null});
+   const a=distance(h.point,s.a),b=distance(h.point,s.b),position=closestCurve(s,h.point).t;
+   const radius=Math.min(.055,distance(s.a,s.b)*.18);
+   const endpoint=Math.min(a,b)<radius?(a<b?'a':'b'):'elastic';
+   if(s.locked&&endpoint!=='elastic'){phase='EDIT_LOCKED';continue;}
+   // Do not change a string's rest geometry while any elastic grip holds it.
+   const others=[...this.grabs.values()];
+   if(endpoint==='elastic'){
+    if(this.transaction||!elasticGrab(s,h.id,position,h.point,now))continue;
+   }else{
+    if(others.some(g=>g.endpoint==='elastic'||g.id!==s.id||g.endpoint===endpoint))continue;
+    if(!this.transaction){this.editor.begin();this.transaction=true;}
+   }
+   this.grabs.set(h.id,{id:s.id,endpoint,position,last:{...h.point},seen:now,release:null});
   }
   for(const [id,g] of this.grabs){
    const h=seen.get(id);
    if(!h){phase='EDIT_TRACKING_GRACE';continue;}
-   g.seen=now;
+   g.seen=now;const s=this.editor.find(g.id);
+   if(!s||(s.locked&&g.endpoint!=='elastic')){this.cancelGrabs();phase='EDIT_CANCELLED';break;}
    if(!h.pinched){
     if(g.release===null)g.release=now;
-    if(now-g.release>=65){this.grabs.delete(id);this.consumed.delete(id);}
+    if(now-g.release>=65){
+     if(g.endpoint==='elastic'){const release=elasticRelease(s,id);if(release)releases.push({...release,id:s.id});}
+     releasedHands.push(id);this.grabs.delete(id);this.consumed.delete(id);
+    }
     continue;
    }
    g.release=null;
-   const s=this.editor.find(g.id);
-   if(!s||s.locked){this.editor.cancel();this.grabs.clear();phase='EDIT_CANCELLED';break;}
-   let dx=h.point.x-g.last.x,dy=h.point.y-g.last.y;
-   if(g.endpoint==='both'){
-    dx=Math.max(-Math.min(s.a.x,s.b.x),Math.min(1-Math.max(s.a.x,s.b.x),dx));
-    dy=Math.max(-Math.min(s.a.y,s.b.y),Math.min(1-Math.max(s.a.y,s.b.y),dy));
-   }
-   this.editor.move(g.id,{x:dx,y:dy},g.endpoint);
+   if(g.endpoint==='elastic')elasticMove(s,id,h.point,now);
+   else this.editor.move(g.id,{x:h.point.x-g.last.x,y:h.point.y-g.last.y},g.endpoint);
    g.last={...h.point};
   }
-  if(had&&!this.grabs.size&&phase!=='EDIT_CANCELLED'){this.editor.end();committed=true;}
-  if(this.grabs.size&&!phase)phase='EDITING';
+  if(this.transaction&&!this.grabs.size&&phase!=='EDIT_CANCELLED'){this.editor.end();this.transaction=false;committed=true;}
+  if(this.grabs.size&&!phase)phase=[...this.grabs.values()].some(g=>g.endpoint==='elastic')?'ELASTIC_PULL':'EDITING';
+  if(releases.length&&!phase)phase='ELASTIC_RELEASE';
   if(committed&&!phase)phase='EDIT_COMMITTED';
   const active=this.suppress||this.grabs.size>0;
-  const blocked=[...new Set([...this.consumed,...this.grabs.keys()])];
+  const blocked=[...new Set([...this.consumed,...this.grabs.keys(),...releasedHands])];
+  const movingIds=[...this.grabs.values()].filter(g=>g.endpoint!=='elastic').map(g=>g.id);
   const highlights=[...this.grabs.values()].flatMap(g=>{
    const s=this.editor.find(g.id);if(!s)return [];
-   return [{id:g.id,a:{...s.a},b:{...s.b},point:g.endpoint==='a'?{...s.a}:g.endpoint==='b'?{...s.b}:closestPointOnString(g.last,s.a,s.b).point}];
+   return [{id:g.id,a:{...s.a},b:{...s.b},point:g.endpoint==='a'?{...s.a}:g.endpoint==='b'?{...s.b}:curvePoint(s,g.position)}];
   });
   if(!this.grabs.size&&hands.length&&hands.every(h=>!h.pinched)){this.suppress=false;this.consumed.clear();}
-  return {active,blocked,highlights,phase,committed};
+  return {active,blocked,highlights,phase,committed,releases,movingIds};
  }
 }

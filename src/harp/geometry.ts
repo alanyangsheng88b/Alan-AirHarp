@@ -1,3 +1,4 @@
+import {closestCurve,curvePoints,elasticImpulse,stepElastic} from './elastic-string.ts';
 export type Vec2 = { x: number; y: number };
 export type LightString = { id: number; a: Vec2; b: Vec2; midi: number; color: number; energy: number; born: number; lastPluck: number; phase: number; volume: number; sustain: number; locked: boolean; lastPosition: number };
 export type Strike = { id: number; point: Vec2; speed: number; velocity: number; t: number; position: number };
@@ -15,7 +16,7 @@ export function closestPointOnString(p: Vec2, a: Vec2, b: Vec2): { point: Vec2; 
 }
 /** Continuous swept-fingertip collision: movement segment MUST cross a string.
  * A proximity-only gesture is intentionally NOT a hit. */
-export function sweptIntersection(previous: Vec2, current: Vec2, a: Vec2, b: Vec2):
+export function sweptIntersection(previous: Vec2, current: Vec2, a: Vec2, b: Vec2, endpointMargin=.025):
   { point: Vec2; position: number; depth: number } | null {
   const r = sub(current, previous), s = sub(b, a);
   const den = cross(r, s);
@@ -24,7 +25,7 @@ export function sweptIntersection(previous: Vec2, current: Vec2, a: Vec2, b: Vec
   const motionT = cross(ap, s) / den;
   const stringT = cross(ap, r) / den;
   // Endpoint grazing is not treated as a pluck; avoids accidental edge noise.
-  if (motionT < 0 || motionT > 1 || stringT < 0.025 || stringT > 0.975) return null;
+  if (motionT < 0 || motionT > 1 || stringT < endpointMargin || stringT > 1-endpointMargin) return null;
   const normalSpeed = Math.abs(cross(r, s)) / Math.max(Math.hypot(s.x, s.y), 1e-8);
   return { point: interpolate(previous, current, motionT), position: stringT, depth: normalSpeed };
 }
@@ -49,7 +50,15 @@ export class ContinuousStringCollider {
     if (speed < this.minSpeed || d < this.minMovement) return [];
     const hits: Strike[] = [];
     for (const string of strings) {
-      const c = sweptIntersection(before.point, point, string.a, string.b);
+      const points=curvePoints(string);
+      let c: ReturnType<typeof sweptIntersection>=null;
+      for(let i=0;i<points.length-1;i++){
+        const hit=sweptIntersection(before.point,point,points[i],points[i+1],0);
+        if(!hit)continue;
+        const position=(i+hit.position)/(points.length-1);
+        if(position<.025||position>.975||hit.depth/dt<this.minSpeed*.25)continue;
+        if(!c||distance(before.point,hit.point)<distance(before.point,c.point))c={...hit,position};
+      }
       if (!c || c.depth / dt < this.minSpeed * 0.25) continue;
       const key = pointerId + ':' + string.id;
       if (now - (this.cooled.get(key) ?? -Infinity) < this.cooldownMs) continue;
@@ -88,17 +97,17 @@ export class HarpModel {
     let candidate: LightString | null = null;
     let best = maxDist;
     for (const s of this.strings) {
-      const d = closestPointOnString(p, s.a, s.b).distance;
+      const d = closestCurve(s,p).distance;
       if (d < best) { best = d; candidate = s; }
     }
     return candidate;
   }
-  strike(id: number, at: number, amount: number, position = .5): void {
+  strike(id: number, at: number, amount: number, position = .5, excite=true): void {
     const s = this.strings.find((v) => v.id === id);
-    if (s) { s.energy = Math.max(s.energy, Math.min(amount, 1)); s.lastPluck = at; s.lastPosition = position; }
+    if (s) { s.energy = Math.max(s.energy, Math.min(amount, 1)); s.lastPluck = at; s.lastPosition = position; if(excite)elasticImpulse(s,position,amount); }
   }
   update(dtSeconds: number): void {
-    for (const s of this.strings) s.energy *= Math.exp(-3.2 * Math.max(0, dtSeconds) / Math.max(.1, s.sustain));
+    for (const s of this.strings) { s.energy *= Math.exp(-3.2 * Math.max(0, dtSeconds) / Math.max(.1, s.sustain)); stepElastic(s,dtSeconds); }
   }
   defaultStrings(rootMidi: number, intervals: readonly number[], now = performance.now()): void {
     this.strings.length = 0;
