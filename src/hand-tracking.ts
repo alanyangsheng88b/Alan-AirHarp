@@ -17,18 +17,10 @@ export interface HandTrackingFrame {
   timestampMs: number;
 }
 
-/**
- * MediaPipe's handedness classifier assumes the input frame is already
- * mirrored (selfie view). We feed it the raw, unmirrored camera frame
- * instead (so the overlay canvas can share the same coordinate space as
- * the video and we mirror both together with a single CSS transform), so
- * the raw "Left"/"Right" label MediaPipe returns is the opposite of the
- * performer's actual hand. Swapping it here is the one place that
- * correction needs to happen — get this wrong and melody/timbre control
- * silently swap hands.
- */
+/** Tasks Hand Landmarker labels the subject's raw unmirrored hands.
+ * CSS display mirroring does not change the detector input. */
 function correctHandedness(rawLabel: string): Hand {
-  return rawLabel === 'Right' ? 'left' : 'right';
+  return rawLabel === 'Left' ? 'left' : 'right';
 }
 
 export class HandTracker {
