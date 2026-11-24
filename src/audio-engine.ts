@@ -30,7 +30,7 @@ function midiToFreq(midi: number): number {
   return Tone.Frequency(midi, 'midi').toFrequency();
 }
 
-export type PluckProfile={brightness:number;decay:number;pitchBend:number};
+export type PluckProfile={brightness:number;decay:number;pitchBend:number;position?:number};
 interface Voice {
   readonly output: Tone.ToneAudioNode;
   trigger(freq: number, velocity: number, at?: number, profile?:PluckProfile): void;
@@ -105,7 +105,7 @@ class WorkletVoice implements Voice {
 
   trigger(freq: number, velocity: number, at = Tone.now(),profile?:PluckProfile): void {
     if (this.mode === 'message') {
-      this.node.port.postMessage({ type: 'pluck', frequency: freq, brightness:profile?.brightness, decay:profile?.decay });
+      this.node.port.postMessage({ type: 'pluck', frequency: freq, brightness:profile?.brightness, decay:profile?.decay, position:profile?.position });
     } else {
       const param = this.node.parameters.get('frequency')!;
       param.setValueAtTime(freq, at);
@@ -452,6 +452,10 @@ export class AudioEngine {
     const token = (this.generation.get(voice) ?? 0) + 1;
     this.generation.set(voice, token);
     voice.trigger(midiToFreq(midi+(profile?.pitchBend??0)), Math.max(0.05, Math.min(1, velocity)), at,profile);
+    if(profile&&Math.abs(profile.pitchBend)>.001){
+      const bendDelay=Math.max(0,(at-Tone.immediate())*1000)+35;
+      setTimeout(()=>{if(this.generation.get(voice)===token)voice.glideTo(midiToFreq(midi));},bendDelay);
+    }
     const holdMs=this.engineType==='pad'?Math.max(durationMs,1000):durationMs;
     const delayMs = Math.max(0, (at - Tone.immediate()) * 1000) + holdMs;
     setTimeout(() => { if (this.generation.get(voice) === token) voice.release(); }, delayMs);

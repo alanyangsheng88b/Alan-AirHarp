@@ -69,7 +69,7 @@ export class StringEditor {
   set(id: number, patch: Partial<Pick<LightString, 'midi' | 'volume' | 'color' | 'sustain' | 'locked'>>): void {
     const s = this.find(id);
     if (!s) return;
-    if (patch.midi !== undefined) s.midi = clamp(Math.round(patch.midi), 24, 108);
+    if (patch.midi !== undefined) {s.midi = clamp(Math.round(patch.midi), 24, 108);s.manualMidi=true;}
     if (patch.volume !== undefined) s.volume = clamp(patch.volume, 0, 1);
     if (patch.color !== undefined) s.color = clamp(patch.color, 0, 1);
     if (patch.sustain !== undefined) s.sustain = clamp(patch.sustain, 0.1, 3);
@@ -84,7 +84,7 @@ export class StringEditor {
       { x: Math.min(1, s.b.x + offset.x), y: Math.min(1, s.b.y + offset.y) },
       s.midi, now
     );
-    if (result) this.set(result.id, { volume: s.volume, sustain: s.sustain, color: s.color });
+    if (result) {result.manualMidi=s.manualMidi;this.set(result.id, { volume: s.volume, sustain: s.sustain, color: s.color });}
     return result;
   }
 }

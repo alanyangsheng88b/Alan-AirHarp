@@ -9,10 +9,10 @@ import { LightStage, type StringFX } from './harp/visual';
 import { StageControls } from './harp/stage-controls';
 import { drawHands, mapCameraPoint } from './harp/skeleton';
 import { SeamlessGestures, pinchRatio, type GestureInput, type StringDraft } from './harp/seamless-gesture';
-import {closestCurve,curvePoint,curvePoints,type ElasticRelease} from './harp/elastic-string';
+import {closestCurve,curvePoint,curvePoints,elasticIsHeld,elasticStretch,type ElasticRelease} from './harp/elastic-string';
 import { CameraStringEditor } from './harp/camera-editor';
 import { StringEditor, type Endpoint } from './harp/string-editor';
-import { snapToScale, midiName, chordNotes, type ChordKind, type ArpDirection } from './harp/music';
+import { snapToScale, midiName, chordNotes, geometryMidi, tensionPitch, DEFAULT_TENSION, type ChordKind, type ArpDirection } from './harp/music';
 import { Arpeggiator } from './harp/sequencer';
 import { DiagnosticsPanel } from './harp/diagnostics';
 import { OneEuro2D } from './harp/hand-smoothing';
@@ -63,6 +63,7 @@ class AirHarpApp {
   private handDrafts: StringDraft[] = [];
   private handCollider = new ContinuousStringCollider(.09, 75, 250, .007);
   private strikeCount = 0;
+  private pullAudio=new WeakMap<LightString,{strain:number;at:number}>();
   private draft: {a:Vec2;b:Vec2} | null = null;
   private pointerDraft: {a:Vec2;b:Vec2;target:number|null;last:Vec2;endpoint?: Endpoint; pointerId: number} | null = null;
   private stream: MediaStream | null = null;
@@ -159,7 +160,7 @@ class AirHarpApp {
     const scaleOpts=Object.entries(SCALES).map(([k,v])=>option(k,v.label,k==='minorPentatonic')).join('');
     const engineOpts=(Object.entries(ENGINES) as [EngineType,string][]).map(([k,v])=>option(k,v,k==='karplus')).join('');
     $('app').innerHTML=
-      '<div class="shell"><header class="topbar"><div class="brand"><div class="mark">A<span>✦</span></div><div><div class="eyebrow">ALAN INTERACTIVE LAB / V1.8 DUAL ANCHOR</div><h1>AIR<span>HARP</span></h1></div></div>'+
+      '<div class="shell"><header class="topbar"><div class="brand"><div class="mark">A<span>✦</span></div><div><div class="eyebrow">ALAN INTERACTIVE LAB / V1.9 REALISTIC TENSION</div><h1>AIR<span>HARP</span></h1></div></div>'+
       '<div class="top-actions"><div class="status-pill"><i id="live-dot"></i><span id="status-short">等待启动</span></div><button class="button ghost" id="help-button">使用帮助</button><button class="button primary" id="start-button">▶ 开始演奏</button></div></header>'+
       '<main class="layout"><section class="stage-panel"><div class="mode-tabs"><button id="mode-harp" class="active">◈ AIRHARP <small>光弦模式</small></button><button id="mode-synth">〰 AIR-SYNTH <small>手势合成器</small></button></div>'+
       '<div class="stage-wrap" id="stage-wrap"><video id="camera" muted autoplay playsinline></video><canvas id="light-canvas"></canvas><canvas id="hands-canvas"></canvas>'+
@@ -175,7 +176,7 @@ class AirHarpApp {
       '<label class="input-label">根音<select id="root">'+NOTE_NAMES.map((n)=>option(n,n,n==='C')).join('')+'</select></label>'+
       '<label class="input-label">八度<select id="octave">'+[2,3,4,5].map((n)=>option(String(n),String(n),n===3)).join('')+'</select></label></div></section>'+
       '<section class="control-section"><div class="section-tag">03 / 混音与效果器</div>'+
-      slider('sustain','Sustain · 延音',.75)+slider('reverb','Reverb · 混响',.28)+slider('delay','Delay · 延迟',.22)+slider('chorus','Chorus · 合唱',.18)+slider('volume','Master · 总音量',.68)+
+      slider('string-tension','String Tension · 琴弦松紧度',DEFAULT_TENSION)+slider('sustain','Sustain · 延音',.75)+slider('reverb','Reverb · 混响',.28)+slider('delay','Delay · 延迟',.22)+slider('chorus','Chorus · 合唱',.18)+slider('volume','Master · 总音量',.68)+
       '<label class="input-label">滤波器类型<select id="filter"><option value="lowpass">Lowpass</option><option value="bandpass">Bandpass</option><option value="highpass">Highpass</option></select></label>'+
       slider('cutoff','Cutoff · 截止频率',.65)+slider('resonance','Resonance · 共振',.16)+slider('pan','Pan · 声像',.50)+'</section>'+
       '<section class="control-section"><div class="section-tag">04 / 摄像头与录制</div><div class="stack-buttons"><button id="camera-button" class="button outline">◉ 开启摄像头</button><button id="flip-camera" class="button outline">⇄ 切换前后摄像头</button><button id="mirror-toggle" class="button outline active">镜像：开</button><button id="camera-toggle" class="button outline">摄像头画面：隐藏</button></div>'+
@@ -247,6 +248,7 @@ class AirHarpApp {
     const wire=(id:string,fn:(n:number)=>void)=>{$<HTMLInputElement>(id).addEventListener('input',()=>{
       const v=Number($<HTMLInputElement>(id).value)/100;$('out-'+id).textContent=asPercent(v);fn(v);
     });};
+    wire('string-tension',v=>{this.model.setTension(v);this.updateArpNotes();this.updateSelected();});
     wire('sustain',v=>this.audio.setSustain(v));
     wire('reverb',v=>this.audio.setReverbMix(v));
     wire('delay',v=>this.audio.setDelayMix(v));
@@ -310,7 +312,8 @@ class AirHarpApp {
     $('string-lock').textContent=s.locked?'解除锁定':'锁定琴弦';
   }
   private updateArpNotes():void {
-    this.arp.setNotes(this.model.strings.map(s=>s.midi).sort((a,b)=>a-b));
+    for(const s of this.model.strings)if(!s.manualMidi)s.midi=geometryMidi(s.a,s.b,this.rootMidi,SCALES[this.scale].intervals);
+    this.arp.setNotes(this.model.strings.map(s=>s.midi+tensionPitch(this.model.tension)).sort((a,b)=>a-b));
     if(!this.model.strings.length) this.arp.stop();
   }
   private bindStringEditor():void {
@@ -381,7 +384,7 @@ class AirHarpApp {
   }
   private repitch():void{
     const degrees=SCALES[this.scale].intervals;
-    this.editor.perform(()=>this.model.strings.forEach((s,i)=>{s.midi=this.rootMidi+Math.floor(i/degrees.length)*12+degrees[i%degrees.length];}));
+    this.editor.perform(()=>this.model.strings.forEach(s=>{if(!s.manualMidi)s.midi=geometryMidi(s.a,s.b,this.rootMidi,degrees);}));
     this.updateSelected();this.updateArpNotes();
   }
   private setMode(mode:Mode):void{
@@ -465,12 +468,14 @@ class AirHarpApp {
     this.stage.emitPluck(string,p,velocity,position,at);
     if(this.audioReady&&this.audio.audioState==='running'){
       const rootVelocity=Math.min(1,velocity*string.volume),duration=release?.durationMs??180*string.sustain;
-      const profile=release?{brightness:release.brightness,decay:Math.min(.999,.991+.007*Math.min(1,string.sustain/2)),pitchBend:release.pitchBend}:undefined;
+      const tuning=tensionPitch(this.model.tension);
+      const bend=release?.pitchBend??Math.min(2.5,elasticStretch(string)*4);
+      const profile={brightness:release?.brightness??(.35+.36*this.model.tension),decay:Math.min(.9985,.990+.006*Math.min(1,string.sustain/2)+.002*this.model.tension),pitchBend:bend,position};
       if(selected('play-mode').value==='chord'){
         const kind=selected('chord-type').value as ChordKind;
         const at=Tone.now();
-        for(const note of chordNotes(string.midi,kind))this.audio.pluckAt(note,rootVelocity,duration,at,profile);
-      }else this.audio.pluck(string.midi,rootVelocity,duration,profile);
+        for(const note of chordNotes(string.midi,kind))this.audio.pluckAt(note+tuning,rootVelocity,duration,at,profile);
+      }else this.audio.pluck(string.midi+tuning,rootVelocity,duration,profile);
     }
     else {if(this.audioReady)$('resume-audio').hidden=false;this.status('光弦已触发；请点击开始演奏或恢复声音。');}
   }
@@ -485,8 +490,7 @@ class AirHarpApp {
       this.status(source+'未固定：已达到最多 16 条琴弦。',true);
       return;
     }
-    const n=this.model.strings.length,notes=SCALES[this.scale].intervals;
-    const midi=this.rootMidi+Math.floor(n/notes.length)*12+notes[n%notes.length];
+    const midi=geometryMidi(a,b,this.rootMidi,SCALES[this.scale].intervals);
     const before=this.model.strings.length;
     this.editor.perform(()=>{this.model.add(a,b,midi,now);});
     const string=this.model.strings.length>before?this.model.strings.at(-1):null;
@@ -552,7 +556,7 @@ class AirHarpApp {
       if(this.smokeMode)(window as unknown as {__airHarpPointerEvents?:string[]}).__airHarpPointerEvents?.push('up '+this.tool+' '+e.pointerId+' cancel='+cancel);
       if(this.pointerDraft?.pointerId===e.pointerId){
         if(this.tool==='create'&&!cancel)this.commitDraft(this.pointerDraft.a,asPoint(e,el),'鼠标／触屏');
-        if(this.tool==='move')cancel?this.editor.cancel():this.editor.end();
+        if(this.tool==='move'){cancel?this.editor.cancel():this.editor.end();this.updateArpNotes();this.updateSelected();}
         this.pointerDraft=null;this.draft=null;
       }
       this.collider.lost('pointer-'+e.pointerId);
@@ -586,7 +590,7 @@ class AirHarpApp {
     if(editing?.active||this.pointerDraft)this.creator.reset();
     const state=this.creator.update(editing?.active||this.pointerDraft?[]:inputs,now,stable);
     this.creationPhase=editing?.phase||state.phase;this.handDrafts=state.drafts;this.anchors=state.anchors;
-    if(editing?.committed)this.updateArpNotes();
+    if(editing?.committed){this.updateArpNotes();this.updateSelected();}
     for(const release of editing?.releases??[]){const s=this.model.strings.find(s=>s.id===release.id);if(s)this.strike(s,release.velocity,release.point,release);}
     if(state.cancelled)this.status('追踪丢失：未完成琴弦已取消');
     for(const draft of state.commits)this.commitDraft(draft.a,draft.b,'手势',now);
@@ -719,6 +723,14 @@ class AirHarpApp {
     if(dt>0)this.fps+=(1/dt-this.fps)*.08;
     this.processHands(now);
     this.model.update(dt);
+    for(const s of this.model.strings){
+      if(!elasticIsHeld(s)){this.pullAudio.delete(s);continue;}
+      const strain=elasticStretch(s),previous=this.pullAudio.get(s)??{strain:0,at:-Infinity};
+      if(this.audioReady&&this.audio.audioState==='running'&&s.volume>0&&strain>.025&&Math.abs(strain-previous.strain)>.025&&now-previous.at>150){
+        this.audio.pluck(s.midi+tensionPitch(this.model.tension),Math.min(.16,.045+strain*.2)*s.volume,65,{brightness:.22,decay:.975,pitchBend:Math.min(2.5,strain*4),position:.5});
+        this.pullAudio.set(s,{strain,at:now});
+      }
+    }
     if(this.audioReady)this.stage.setAudio(this.audio.getVisualLevels());
     this.stage.update(dt,now);
     drawHands(this.handsCanvas,this.video,this.hands,this.mirror);

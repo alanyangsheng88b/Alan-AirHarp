@@ -19,7 +19,13 @@ try {
   await page.goto('http://127.0.0.1:4173/?smoke=1',{waitUntil:'domcontentloaded',timeout:30000});
   await page.locator('#stage-wrap').waitFor({state:'visible',timeout:15000});
   await page.waitForTimeout(1500);
-  console.log('[smoke] desktop screenshot');
+  const tension=page.locator('#string-tension');
+   report.defaultTension=await tension.inputValue();
+   if(report.defaultTension!=='80')throw Error('Expected 80% tension');
+   await tension.evaluate(el=>{el.value='100';el.dispatchEvent(new Event('input',{bubbles:true}));});
+   if(await page.locator('#out-string-tension').textContent()!=='100%')throw Error('Tension slider failed');
+   await tension.evaluate(el=>{el.value='80';el.dispatchEvent(new Event('input',{bubbles:true}));});
+   console.log('[smoke] desktop screenshot');
   try { await page.screenshot({path:'screenshots/desktop.png',fullPage:false,timeout:10000});
     report.screenshots.push('desktop.png'); }
   catch(err) { report.errors.push('desktop screenshot: '+String(err)); }
