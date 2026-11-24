@@ -14,10 +14,41 @@ export function pinchRatio(lm:readonly {x:number;y:number;z?:number}[],w:number,
 }
 export class SeamlessGestures {
  private tracks=new Map<HandId,Track>();
- reset():void{this.tracks.clear();}
+ private pair:{since:number;last:number;origin:StringDraft;draft:StringDraft;drawing:boolean;release:number|null}|null=null;
+ reset():void{this.tracks.clear();this.pair=null;}
  update(hands:GestureInput[],now:number,stableMs=130){
   const commits:StringDraft[]=[],drafts:StringDraft[]=[],blocked:HandId[]=[];
   let cancelled=false;
+  const left=hands.filter(h=>h.id==='left'),right=hands.filter(h=>h.id==='right');
+  const l=left.length===1?left[0]:undefined,r=right.length===1?right[0]:undefined;
+  const valid=(h:GestureInput|undefined)=>!!h&&Number.isFinite(h.point.x)&&Number.isFinite(h.point.y);
+  if(this.pair){
+   const p=this.pair;
+   const finish=(cancel:boolean)=>{
+    this.pair=null;
+    this.tracks.clear();
+    for(const h of [l,r])if(h&&valid(h))this.tracks.set(h.id,{phase:h.pinched?'blocked':'open',since:now,last:now,origin:copy(h.point),end:copy(h.point)});
+    return {commits,drafts,blocked:ids.filter(id=>this.tracks.get(id)?.phase==='blocked'),cancelled:cancel,phase:cancel?'TRACKING_LOST':commits.length?'COMMITTED':'PLAYING'};
+   };
+   if(!l||!r||!valid(l)||!valid(r)||now-p.last>250)return finish(true);
+   p.last=now;
+   if(!p.drawing){
+    if(!l.pinched||!r.pinched)return finish(false);
+    if(now-p.since>=stableMs)p.drawing=true;
+   }
+   if(p.drawing){
+    if(l.pinched&&r.pinched){p.release=null;p.draft={a:copy(l.point),b:copy(r.point)};}
+    else{
+     p.release??=now;
+     if(now-p.release>=65){
+      if(distance(p.draft.a,p.draft.b)>=.06&&Math.abs(distance(p.draft.a,p.draft.b)-distance(p.origin.a,p.origin.b))>=.04)commits.push(p.draft);
+      return finish(false);
+     }
+    }
+    drafts.push(p.draft);
+   }
+   return {commits,drafts,blocked:[...ids],cancelled:false,phase:p.drawing?'DRAWING':'PINCH_PENDING'};
+  }
   for(const id of ids){
    const matching=hands.filter(h=>h.id===id),hand=matching.length===1?matching[0]:undefined;
    let t=this.tracks.get(id);
@@ -46,6 +77,11 @@ export class SeamlessGestures {
    }
    if(t.phase==='drawing'||t.phase==='release')drafts.push({a:t.origin,b:t.end});
    if(t.phase!=='open')blocked.push(id);
+  }
+  const lt=this.tracks.get('left'),rt=this.tracks.get('right');
+  if(l&&r&&lt?.phase==='pending'&&rt?.phase==='pending'&&Math.abs(lt.since-rt.since)<=90){
+   const origin={a:copy(l.point),b:copy(r.point)};
+   this.pair={since:Math.max(lt.since,rt.since),last:now,origin,draft:origin,drawing:false,release:null};
   }
   return {commits,drafts,blocked,cancelled,phase:cancelled?'TRACKING_LOST':drafts.length?'DRAWING':blocked.length?'PINCH_PENDING':commits.length?'COMMITTED':'PLAYING'};
  }

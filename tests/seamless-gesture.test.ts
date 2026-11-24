@@ -36,3 +36,15 @@ test('tracking loss, reacquisition closed and short pinches cannot commit',()=>{
  assert.equal(g.update([h('left',.8,.5)],300).commits.length,0);
  g.update([h('left',.1,.5,true)],330);assert.equal(g.update([h('left',.8,.5)],380).commits.length,0);
 });
+
+test('simultaneous two-hand pinch creates one shared string and loss cancels',()=>{
+ const g=new SeamlessGestures(),p=(a:number,b:number,on=true)=>[h('left',a,.4,on),h('right',b,.4,on)];
+ g.update(p(.45,.55,false),0);g.update(p(.45,.55),20);
+ assert.equal(g.update(p(.3,.7),160).drafts.length,1);
+ assert.equal(g.update(p(.1,.9),200).drafts.length,1);
+ assert.equal(g.update(p(.1,.9,false),230).commits.length,0);
+ assert.equal(g.update(p(.1,.9,false),310).commits.length,1);
+ g.update(p(.45,.55),340);g.update(p(.1,.9),480);
+ assert.equal(g.update([h('right',.9,.4,false)],500).cancelled,true);
+ assert.equal(g.update(p(.1,.9,false),580).commits.length,0);
+});

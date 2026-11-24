@@ -104,7 +104,7 @@ class AirHarpApp {
           const snapshot=this.model.strings.slice();
           this.model.strings.length=0;
           this.model.add({x:.15,y:.5},{x:.85,y:.5},this.rootMidi+7);
-          this.creator.reset();this.handCollider.reset();
+          this.creator.reset();this.handCollider.reset();this.smoothing.reset();this.pinchDown.clear();
           const t=performance.now();
           this.processHarpHands([this.replayHand(.5,.25,false)],t);
           this.processHarpHands([this.replayHand(.5,.75,false)],t+35);
@@ -227,7 +227,7 @@ class AirHarpApp {
     for(const tool of ['play','create','move','erase'] as Tool[])$('tool-'+tool).addEventListener('click',()=>this.setTool(tool));
     $('continuous-create').addEventListener('change',()=>{this.continuousCreate=$<HTMLInputElement>('continuous-create').checked;});
     $('reset-strings').addEventListener('click',()=>{this.editor.perform(()=>this.model.defaultStrings(this.rootMidi,SCALES[this.scale].intervals));this.selectString(null);this.updateArpNotes();this.status('八条光弦已恢复');});
-    $('clear-strings').addEventListener('click',()=>{this.editor.perform(()=>{this.model.strings.length=0;});this.selectString(null);this.updateArpNotes();this.status('已清空光弦，支持撤销。');});
+    $('clear-strings').addEventListener('click',()=>{this.editor.perform(()=>{this.model.strings.length=0;});this.creator.reset();this.handDrafts=[];this.handCollider.reset();this.selectString(null);this.updateArpNotes();this.status('已清空光弦，支持撤销。');});
     $('undo-strings').addEventListener('click',()=>{if(this.editor.undo()){this.selectString(null);this.updateArpNotes();this.status('撤销成功');}});
     $('redo-strings').addEventListener('click',()=>{if(this.editor.redo()){this.selectString(null);this.updateArpNotes();this.status('重做成功');}});
     $('cancel-gesture').addEventListener('click',()=>{this.pointerDraft=null;this.draft=null;this.creator.reset();this.editor.cancel();this.setTool('play');this.status('已取消当前创建或编辑');});
