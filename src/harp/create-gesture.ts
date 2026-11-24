@@ -3,79 +3,72 @@ import type { Vec2 } from './geometry';
 export type GestureHandId = 'left' | 'right';
 export type GestureInput = { id: GestureHandId; point: Vec2; pinched: boolean };
 export type StringDraft = { a: Vec2; b: Vec2 };
-export type GesturePhase = 'IDLE' | 'PINCH_START' | 'DRAGGING' | 'RELEASE' | 'COMMITTED';
+export type GesturePhase = 'IDLE' | 'PINCH_PENDING' | 'DRAWING' | 'RELEASE_PENDING' | 'COMMITTED' | 'TRACKING_LOST';
 export type GestureCreationResult = {
   draft: StringDraft | null; commits: StringDraft[]; released: GestureHandId[];
   phase: GesturePhase; cancelled?: 'tracking-lost';
 };
-type Pending = StringDraft & { missingSince: number | null; startedAt: number };
-const clone = (p: Vec2): Vec2 => ({ x: p.x, y: p.y });
-const asDraft = (p: Pending): StringDraft => ({ a: clone(p.a), b: clone(p.b) });
-const empty = (): GestureCreationResult => ({ draft: null, commits: [], released: [], phase: 'IDLE' });
+const clone = (p: Vec2): Vec2 => ({ x:p.x,y:p.y });
+const dist = (a:Vec2,b:Vec2)=>Math.hypot(a.x-b.x,a.y-b.y);
+const empty = (phase:GesturePhase='IDLE'):GestureCreationResult=>({draft:null,commits:[],released:[],phase});
+type Tx={id:number;ids:GestureHandId[];origin:StringDraft;draft:StringDraft;since:number;releaseSince:number|null;drawing:boolean};
 
-/** IDLE > PINCH_START > DRAGGING > RELEASE > COMMITTED.
- * Unobserved tracking loss is NEVER interpreted as the user releasing.
- * A short dropout preserves endpoints; a long dropout cancels. */
+/** Called only by the explicit CREATE tool. One transaction at a time.
+ * A missing participant is cancellation, not release. Re-arm only when all
+ * visible hands are open and cooldown has expired. */
 export class PinchStringCreator {
-  private singles = new Map<GestureHandId, Pending>();
-  private pair: Pending | null = null;
-  private blocked = new Set<GestureHandId>();
-  private readonly lostGraceMs: number;
-  constructor(lostGraceMs = 900) { this.lostGraceMs = lostGraceMs; }
-  reset(): void { this.singles.clear(); this.pair = null; this.blocked.clear(); }
-  get phase(): GesturePhase { return this.pair || this.singles.size ? 'DRAGGING' : 'IDLE'; }
-  update(hands: GestureInput[], now: number): GestureCreationResult {
-    const seen = new Map<GestureHandId, GestureInput>(hands.map(h => [h.id, h]));
-    const left = seen.get('left'), right = seen.get('right');
-    for (const hand of hands) if (!hand.pinched) this.blocked.delete(hand.id);
-
-    if (this.pair) {
-      if ((left && !left.pinched) || (right && !right.pinched)) {
-        const draft = asDraft(this.pair);
-        this.pair = null; this.singles.clear();
-        this.blocked.add('left'); this.blocked.add('right');
-        return { ...empty(), commits: [draft], released: ['left', 'right'], phase: 'COMMITTED' };
-      }
-      if (left?.pinched) this.pair.a = clone(left.point);
-      if (right?.pinched) this.pair.b = clone(right.point);
-      if (left?.pinched && right?.pinched) this.pair.missingSince = null;
-      else if (this.pair.missingSince === null) this.pair.missingSince = now;
-      if (this.pair.missingSince !== null && now - this.pair.missingSince > this.lostGraceMs) {
-        this.pair = null; this.blocked.add('left'); this.blocked.add('right');
-        return { ...empty(), cancelled: 'tracking-lost' };
-      }
-      return { ...empty(), draft: asDraft(this.pair), phase: 'DRAGGING' };
+  private tx:Tx|null=null;
+  private seq=0;
+  private blocked=false;
+  private until=0;
+  private state:GesturePhase='IDLE';
+  constructor(private stableMs=130,private releaseMs=85,private cooldownMs=300){}
+  reset():void{this.tx=null;this.blocked=false;this.until=0;this.state='IDLE';}
+  get phase():GesturePhase{return this.state;}
+  private out(phase:GesturePhase,draft:StringDraft|null=null):GestureCreationResult{
+    this.state=phase;return {...empty(phase),draft};
+  }
+  update(hands:GestureInput[],now:number):GestureCreationResult{
+    const seen=new Map(hands.map(h=>[h.id,h]));
+    const pinch=hands.filter(h=>h.pinched);
+    if(this.blocked){
+      if(hands.length&&pinch.length===0&&now>=this.until)this.blocked=false;
+      return this.out('IDLE');
     }
-
-    if (left?.pinched && right?.pinched && !this.blocked.has('left') && !this.blocked.has('right')) {
-      this.singles.clear();
-      this.pair = { a: clone(left.point), b: clone(right.point), missingSince: null, startedAt: now };
-      return { ...empty(), draft: asDraft(this.pair), phase: 'PINCH_START' };
+    if(new Set(hands.map(h=>h.id)).size!==hands.length||(this.tx&&this.tx.ids.some(id=>!seen.has(id)))){
+      this.tx=null;this.blocked=true;this.until=now+this.cooldownMs;
+      return {...this.out('TRACKING_LOST'),cancelled:'tracking-lost'};
     }
-
-    const result = empty();
-    for (const hand of hands) {
-      const old = this.singles.get(hand.id);
-      if (hand.pinched && !this.blocked.has(hand.id)) {
-        if (!old) {
-          this.singles.set(hand.id, { a: clone(hand.point), b: clone(hand.point), missingSince: null, startedAt: now });
-          result.phase = 'PINCH_START';
-        } else { old.b = clone(hand.point); old.missingSince = null; result.phase = 'DRAGGING'; }
-      } else if (!hand.pinched && old) {
-        result.commits.push(asDraft(old)); result.released.push(hand.id);
-        this.singles.delete(hand.id); result.phase = 'COMMITTED';
-      }
+    if(!this.tx){
+      if(!pinch.length)return this.out('IDLE');
+      const ids=pinch.map(h=>h.id);
+      const a=clone(pinch[0].point),b=clone((pinch[1]||pinch[0]).point);
+      this.tx={id:++this.seq,ids,origin:{a,b},draft:{a,b},since:now,releaseSince:null,drawing:false};
+      return this.out('PINCH_PENDING');
     }
-    for (const [id, pending] of this.singles) {
-      if (seen.has(id)) continue;
-      if (pending.missingSince === null) pending.missingSince = now;
-      if (now - pending.missingSince > this.lostGraceMs) {
-        this.singles.delete(id); this.blocked.add(id); result.cancelled = 'tracking-lost';
-      }
+    let t=this.tx;
+    // A second hand may join before the stable-pinch boundary.
+    if(!t.drawing&&t.ids.length===1&&pinch.length===2){
+      const a=clone(pinch[0].point),b=clone(pinch[1].point);
+      this.tx=t={id:++this.seq,ids:pinch.map(h=>h.id),origin:{a,b},draft:{a,b},since:now,releaseSince:null,drawing:false};
     }
-    const current = this.singles.values().next().value as Pending | undefined;
-    result.draft = current ? asDraft(current) : null;
-    if (result.phase === 'IDLE' && current) result.phase = 'DRAGGING';
-    return result;
+    const parts=t.ids.map(id=>seen.get(id)!);
+    const allPinched=parts.every(h=>h.pinched);
+    if(!t.drawing){
+      if(!allPinched){this.tx=null;return this.out('IDLE');}
+      if(now-t.since<this.stableMs)return this.out('PINCH_PENDING');
+      t.drawing=true;
+    }
+    if(allPinched){
+      t.releaseSince=null;
+      t.draft={a:t.ids.length===2?clone(parts[0].point):t.origin.a,b:clone(parts[parts.length-1].point)};
+      return this.out('DRAWING',t.draft);
+    }
+    if(t.releaseSince===null)t.releaseSince=now;
+    if(now-t.releaseSince<this.releaseMs)return this.out('RELEASE_PENDING',t.draft);
+    const valid=dist(t.draft.a,t.draft.b)>=.06 &&
+      Math.max(dist(t.origin.a,t.draft.a),dist(t.origin.b,t.draft.b))>=.04;
+    this.tx=null;this.blocked=true;this.until=now+this.cooldownMs;
+    return {...this.out(valid?'COMMITTED':'IDLE'),commits:valid?[t.draft]:[],released:t.ids};
   }
 }
