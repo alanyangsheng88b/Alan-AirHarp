@@ -42,7 +42,7 @@ try {
           ]),engine);
           if(!best || level.rms>best.rms)best=level;
           attempts.push({attempt:attempt+1,peak:level.peak,rms:level.rms});
-          if(level.peak>0.00001 && level.rms>0.00001)break;
+          if(level.strikes===1 && level.peak>0.00001 && level.rms>0.00001)break;
         }catch(err){attempts.push({attempt:attempt+1,error:String(err)});}
         await page.waitForTimeout(350);
       }
@@ -118,5 +118,5 @@ try {
   await browser.close();
 }
 if(report.errors.length) console.log('Browser errors:',JSON.stringify(report.errors));
-if(report.levels.length!==5 || report.levels.some(x=>x.peak<=0.00001||x.rms<=0.00001) || Number(report.stringsAfterCreate)<9 || Number(report.stringsAfterUndo)!==8 || Number(report.stringsAfterRedo)<9 || Number(report.stringsAfterSixteen)!==16 || !report.selectedString?.includes('#') || Number(report.stringMidiAfter)!==80 || Number(report.stringVolumeAfter)!==23) process.exitCode=1;
+if(report.levels.length!==5 || report.levels.some(x=>x.strikes!==1||x.peak<=0.00001||x.rms<=0.00001) || Number(report.stringsAfterCreate)<9 || Number(report.stringsAfterUndo)!==8 || Number(report.stringsAfterRedo)<9 || Number(report.stringsAfterSixteen)!==16 || !report.selectedString?.includes('#') || Number(report.stringMidiAfter)!==80 || Number(report.stringVolumeAfter)!==23) process.exitCode=1;
 console.log('Browser report:',JSON.stringify(report));
