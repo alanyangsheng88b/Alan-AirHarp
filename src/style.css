@@ -82,3 +82,7 @@ body.airharp-immersive .stage-wrap,body.airharp-record .stage-wrap{width:100%;ma
  .stage-wrap.stage-immersive .metrics{left:10px;bottom:10px}
  body.airharp-immersive .shell,body.airharp-record .shell{padding:0 6px}
 }
+
+/* Preserve original camera colors and composite light on top when visible. */
+#camera.show ~ #light-canvas{mix-blend-mode:screen}
+.stage-wrap.synth .toolset{display:none}
