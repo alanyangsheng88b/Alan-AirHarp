@@ -5,7 +5,7 @@ import { HandTracker, type TrackedHand } from './hand-tracking';
 import { GestureMapper, SCALES, noteNameToMidi, type ScaleName } from './gesture-mapping';
 import { AudioEngine, type EngineType, type FilterType } from './audio-engine';
 import { HarpModel, ContinuousStringCollider, distance, closestPointOnString, type Vec2, type LightString } from './harp/geometry';
-import { LightStage } from './harp/visual';
+import { LightStage, type StringFX } from './harp/visual';
 import { StageControls } from './harp/stage-controls';
 import { drawHands, drawLightStringOverlay, mapCameraPoint } from './harp/skeleton';
 import { PinchStringCreator, type GestureInput } from './harp/create-gesture';
@@ -87,6 +87,7 @@ class AirHarpApp {
     this.stage=new LightStage(this.canvas,this.model);
     new StageControls($('control-body'),$('stage-wrap'),this.stage);
     this.bindCameraFX();
+    const fx=document.createElement('section');fx.className='control-section';fx.innerHTML='<div class="section-tag">琴弦特效</div><label class="input-label">特效<select id="string-fx"><option value="classic">Classic Neon · 经典霓虹</option><option value="electric">Electric · 电流</option><option value="plasma">Plasma · 等离子</option><option value="stardust">Stardust · 星尘</option><option value="liquid">Liquid Light · 液态</option><option value="minimal">Minimal · 极简</option></select></label>';$('control-body').append(fx);selected('string-fx').addEventListener('change',()=>this.stage.setStringFX(selected('string-fx').value as StringFX));
     // Blank stage on every startup. Presets require an explicit command.
     if (new URLSearchParams(location.search).has('smoke')) {
       (window as unknown as Record<string, unknown>).__airHarpTest = {
@@ -358,7 +359,7 @@ class AirHarpApp {
   }
   private setMode(mode:Mode):void{
     if(this.mode==='synth')this.audio.noteOff();
-    this.setTool('play');this.mode=mode;this.collider.reset();this.pinches.clear();this.creator.reset();this.smoothing.reset();this.draft=null;
+    this.setTool('play');this.mode=mode;this.stage.setHarpVisible(mode==='harp');this.collider.reset();this.pinches.clear();this.creator.reset();this.smoothing.reset();this.draft=null;
     if(mode==='synth')this.arp.stop();
     $('mode-harp').classList.toggle('active',mode==='harp');$('mode-synth').classList.toggle('active',mode==='synth');
     $('stage-title').textContent=mode==='harp'?'用指尖触碰光的频率':'挥动双手，塑造连续声音';
