@@ -363,7 +363,7 @@ export class AudioEngine {
         for (const v of next) v.output.connect(this.voiceBus);
         this.heldVoice?.release();
         this.heldVoice = null;
-        for (const old of this.voices) old.dispose();
+        for (const old of this.voices) {this.generation.delete(old);old.dispose();}
         this.voices = next;
         this.engineType = type;
         this.nextVoiceIndex = 0;
@@ -450,7 +450,8 @@ export class AudioEngine {
     const token = (this.generation.get(voice) ?? 0) + 1;
     this.generation.set(voice, token);
     voice.trigger(midiToFreq(midi), Math.max(0.05, Math.min(1, velocity)), at);
-    const delayMs = Math.max(0, (at - Tone.now()) * 1000) + durationMs;
+    const holdMs=this.engineType==='pad'?Math.max(durationMs,1000):durationMs;
+    const delayMs = Math.max(0, (at - Tone.immediate()) * 1000) + holdMs;
     setTimeout(() => { if (this.generation.get(voice) === token) voice.release(); }, delayMs);
   }
   get audioState(): string { return Tone.getContext().state; }

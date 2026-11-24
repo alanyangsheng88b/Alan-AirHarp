@@ -30,6 +30,19 @@ try{
   report.themes[theme]=await page.locator('#stage-theme-caption').textContent();
   report.stats.push({theme,...await page.evaluate(()=>window.__airHarpTest.stageStats())});
  }
+ const effects=['classic','electric','plasma','stardust','liquid','minimal'];
+ report.effects={};
+ for(const fx of effects){
+  await page.locator('#string-fx').selectOption(fx);
+  const strikes=await page.evaluate(()=>window.__airHarpTest.replay([
+   {at:performance.now(),hands:[{id:'right',x:.5,y:.1,pinched:false}]},
+   {at:performance.now()+35,hands:[{id:'right',x:.5,y:.9,pinched:false}]}
+  ]));
+  if(strikes.strikes!==8||strikes.strings!==8)report.errors.push('String FX sweep '+fx+': '+JSON.stringify(strikes));
+  const image='v15-fx-'+fx+'.png';
+  await page.locator('#stage-wrap').screenshot({path:'screenshots/'+image,timeout:12000});
+  report.screenshots.push(image);report.effects[fx]=strikes;
+ }
  await page.locator('#visual-theme').selectOption('neon');
  for(const mode of ['standard','immersive','record']){
   await page.locator('#stage-display').selectOption(mode);

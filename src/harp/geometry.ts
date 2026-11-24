@@ -35,17 +35,18 @@ export class ContinuousStringCollider {
   private lastPluck = new Map<number, number>();
   private readonly minSpeed: number;
   private readonly cooldownMs: number;
-  constructor(minSpeed = 0.14, cooldownMs = 95) { this.minSpeed = minSpeed; this.cooldownMs = cooldownMs; }
+  private maxGapMs:number; private minMovement:number;
+  constructor(minSpeed = 0.14, cooldownMs = 95,maxGapMs=140,minMovement=.009) { this.minSpeed = minSpeed; this.cooldownMs = cooldownMs;this.maxGapMs=maxGapMs;this.minMovement=minMovement; }
   sample(pointerId: string, point: Vec2, now: number, strings: LightString[], enabled = true): Strike[] {
     if (!Number.isFinite(point.x) || !Number.isFinite(point.y)) return [];
     const before = this.previous.get(pointerId);
     this.previous.set(pointerId, { point, at: now });
     if (!enabled || !before) return [];
     const dt = (now - before.at) / 1000;
-    if (dt < 0.006 || dt > 0.14) return []; // reject discontinuities and tracking loss
+    if (dt < 0.006 || dt > this.maxGapMs/1000) return []; // reject discontinuities and tracking loss
     const d = distance(before.point, point);
     const speed = d / dt;
-    if (speed < this.minSpeed || d < 0.009) return [];
+    if (speed < this.minSpeed || d < this.minMovement) return [];
     const hits: Strike[] = [];
     for (const string of strings) {
       const c = sweptIntersection(before.point, point, string.a, string.b);
