@@ -42,3 +42,5 @@ test('parallel sweep does not collide',()=>{
   assert.equal(sweptIntersection({x:.1,y:.51},{x:.9,y:.51},{x:.1,y:.5},{x:.9,y:.5}),null);
 });
 test('eight strings supported',()=>{const m=new HarpModel();m.defaultStrings(48,[0,2,4,5,7,9,11]);assert.equal(m.strings.length,8);});
+
+test('sixteen-string sweep returns ordered intersections both ways',()=>{const m=new HarpModel();for(let i=0;i<16;i++){const y=.1+i*.05;m.add({x:.1,y},{x:.9,y},60+i);}const c=new ContinuousStringCollider();c.sample('a',{x:.5,y:0},100,m.strings);assert.deepEqual(c.sample('a',{x:.5,y:1},130,m.strings).map(x=>x.id),m.strings.map(x=>x.id));c.reset();c.sample('a',{x:.5,y:1},300,m.strings);assert.deepEqual(c.sample('a',{x:.5,y:0},330,m.strings).map(x=>x.id),m.strings.map(x=>x.id).reverse());});
