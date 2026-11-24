@@ -1,81 +1,40 @@
-/**
- * Karplus-Strong plucked string, single-delay-loop variant: a noise burst is
- * written into a circular buffer whose length sets the pitch, then read back
- * and fed through a one-zero lowpass in the feedback path (`0.5*(a+b)`) so
- * each pass round the loop loses a little energy and brightness — the
- * physical damping of a real string. `DECAY` and `BRIGHTNESS` shape how fast
- * and how dark that damping is; both support bounded per-pluck parameters in V1.8.
- *
- * Plain JS, not TypeScript: this file is served as-is from /public — it runs
- * in the AudioWorkletGlobalScope, which has no bundler/module graph of its
- * own, so shipping it unprocessed avoids depending on the main app's build
- * pipeline to get it right.
- */
-
-const MAX_DELAY_SAMPLES = 4096;
-const DECAY = 0.9945;
-const BRIGHTNESS = 0.55; // 0 = very dark pluck excitation, 1 = raw white noise
-
+/** Fractional-delay Karplus–Strong: bounded feedback and smooth retuning. */
+const SIZE=8192, DECAY=.9945, BRIGHTNESS=.55;
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 class KarplusStrongProcessor extends AudioWorkletProcessor {
-  constructor(options) {
-    super(options);
-    this.buffer = new Float32Array(MAX_DELAY_SAMPLES);
-    this.writeIndex = 0;
-    this.length = 0;
-    this.noiseFilterState = 0;
-
-    this.port.onmessage = (event) => {
-      const data = event.data;
-      if (data.type === 'pluck' && data.frequency) {
-        this.pluck(data.frequency,data.brightness,data.decay);
-      } else if (data.type === 'setFrequency' && data.frequency) {
-        this.retune(data.frequency);
-      }
-    };
+ constructor(options){
+  super(options);this.buffer=new Float32Array(SIZE);this.write=0;this.delay=0;
+  this.target=0;this.last=0;this.decay=DECAY;
+  this.port.onmessage=({data})=>{
+   if(!Number.isFinite(data.frequency)||data.frequency<=0)return;
+   const d=clamp(sampleRate/data.frequency-.5,2,SIZE-3);
+   if(data.type==='pluck')this.pluck(d,data.brightness,data.decay,data.position);
+   else if(data.type==='setFrequency'&&this.delay)this.target=d;
+  };
+ }
+ pluck(d,brightness=BRIGHTNESS,decay=DECAY,position=.5){
+  this.delay=this.target=d;this.write=0;this.last=0;this.buffer.fill(0);
+  this.decay=Number.isFinite(decay)?clamp(decay,.96,.999):DECAY;
+  const b=Number.isFinite(brightness)?clamp(brightness,.15,1):BRIGHTNESS;
+  const p=Number.isFinite(position)?clamp(position,.04,.96):.5;
+  const count=Math.ceil(d)+2;let noise=0;
+  for(let i=0;i<count;i++){
+   noise+=b*((Math.random()*2-1)-noise);
+   const x=i/Math.max(1,count-1),shape=x<p?x/p:(1-x)/(1-p);
+   this.buffer[(SIZE-count+i)%SIZE]=noise*(.45+.55*shape);
   }
-
-  pluck(frequency,brightness=BRIGHTNESS,decay=DECAY) {
-    this.decay=Number.isFinite(decay)?Math.max(.96,Math.min(.999,decay)):DECAY;
-    brightness=Number.isFinite(brightness)?Math.max(.15,Math.min(1,brightness)):BRIGHTNESS;
-    const length = Math.max(2, Math.min(MAX_DELAY_SAMPLES - 1, Math.round(sampleRate / frequency)));
-    this.length = length;
-    this.writeIndex = 0;
-    this.noiseFilterState = 0;
-    for (let i = 0; i < length; i++) {
-      const noise = Math.random() * 2 - 1;
-      this.noiseFilterState += brightness * (noise - this.noiseFilterState);
-      this.buffer[i] = this.noiseFilterState;
-    }
-  }
-
-  /** Live pitch change on an already-ringing string (used while a note is
-   * held and the performer's hand glides to a new scale degree). This is a
-   * deliberate simplification — a real string doesn't retune this way — but
-   * it reads as a pleasant pitch-bend rather than a discontinuity. */
-  retune(frequency) {
-    this.length = Math.max(2, Math.min(MAX_DELAY_SAMPLES - 1, Math.round(sampleRate / frequency)));
-    this.writeIndex = this.writeIndex % this.length;
-  }
-
-  process(_inputs, outputs) {
-    const output = outputs[0] && outputs[0][0];
-    if (!output) return true;
-    if (this.length < 2) {
-      output.fill(0);
-      return true;
-    }
-    for (let i = 0; i < output.length; i++) {
-      const readIndex = this.writeIndex;
-      const nextIndex = (readIndex + 1) % this.length;
-      const current = this.buffer[readIndex];
-      const next = this.buffer[nextIndex];
-      const filtered = 0.5 * (current + next) * (this.decay??DECAY);
-      this.buffer[readIndex] = filtered;
-      output[i] = current;
-      this.writeIndex = nextIndex;
-    }
-    return true;
-  }
+ }
+ process(_inputs,outputs){
+  const out=outputs[0]?.[0];if(!out)return true;
+  if(!this.delay){out.fill(0);return true;}
+  const glide=1-Math.exp(-1/(sampleRate*.045));
+  for(let i=0;i<out.length;i++){
+   this.delay+=(this.target-this.delay)*glide;
+   const r=(this.write-this.delay+SIZE)%SIZE,k=Math.floor(r),frac=r-k;
+   const value=this.buffer[k]*(1-frac)+this.buffer[(k+1)%SIZE]*frac;
+   this.buffer[this.write]=.5*(value+this.last)*this.decay;
+   this.last=value;out[i]=value;this.write=(this.write+1)%SIZE;
+  }return true;
+ }
 }
-
-registerProcessor('ks-processor', KarplusStrongProcessor);
+registerProcessor('ks-processor',KarplusStrongProcessor);

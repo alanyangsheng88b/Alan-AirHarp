@@ -26,3 +26,13 @@ export function arpIndex(step: number, length: number, direction: ArpDirection, 
   const pos = step % period;
   return pos < length ? pos : period - pos;
 }
+
+export const DEFAULT_TENSION=.8;
+export const normalizedTension=(v:number)=>Number.isFinite(v)?Math.max(0,Math.min(1,v)):DEFAULT_TENSION;
+export function tensionPitch(tension:number):number {
+ return 6*Math.log2((.32+.85*normalizedTension(tension))/(.32+.85*DEFAULT_TENSION));
+}
+export function geometryMidi(a:{x:number;y:number},b:{x:number;y:number},root:number,intervals:readonly number[]):number {
+ const length=Math.max(.06,Math.hypot(b.x-a.x,b.y-a.y));
+ return snapToScale(root+12+24*(.5-(a.y+b.y)/2)-12*Math.log2(length/.65),root,intervals);
+}

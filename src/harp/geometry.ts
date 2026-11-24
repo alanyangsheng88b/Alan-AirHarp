@@ -1,6 +1,7 @@
+import {DEFAULT_TENSION,normalizedTension,geometryMidi} from './music.ts';
 import {closestCurve,curvePoints,elasticImpulse,stepElastic} from './elastic-string.ts';
 export type Vec2 = { x: number; y: number };
-export type LightString = { id: number; a: Vec2; b: Vec2; midi: number; color: number; energy: number; born: number; lastPluck: number; phase: number; volume: number; sustain: number; locked: boolean; lastPosition: number };
+export type LightString = { id: number; a: Vec2; b: Vec2; midi: number; color: number; energy: number; born: number; lastPluck: number; phase: number; volume: number; sustain: number; locked: boolean; lastPosition: number; tension?:number; manualMidi?:boolean };
 export type Strike = { id: number; point: Vec2; speed: number; velocity: number; t: number; position: number };
 const clamp = (x: number, a: number, b: number) => Math.max(a, Math.min(b, x));
 const dot = (a: Vec2, b: Vec2) => a.x * b.x + a.y * b.y;
@@ -76,17 +77,19 @@ export class HarpModel {
   readonly strings: LightString[] = [];
   private nextId = 1;
   readonly maximum = 16;
+  tension=DEFAULT_TENSION;
+  setTension(value:number):void {this.tension=normalizedTension(value);for(const s of this.strings)s.tension=this.tension;}
   add(a: Vec2, b: Vec2, midi: number, now = performance.now()): LightString | null {
     if (this.strings.length >= this.maximum || distance(a, b) < 0.06) return null;
     const string: LightString = {
       id: this.nextId++, a: { ...a }, b: { ...b }, midi, color: (midi * 0.091) % 1,
-      energy: 0, born: now, lastPluck: -Infinity, phase: Math.random() * Math.PI * 2, volume: .75, sustain: 1, locked: false, lastPosition: .5,
+      energy: 0, born: now, lastPluck: -Infinity, phase: Math.random() * Math.PI * 2, volume: .75, sustain: 1, locked: false, lastPosition: .5, tension:this.tension,
     };
     this.strings.push(string);
     return string;
   }
   restore(snapshot: readonly LightString[]): void {
-    this.strings.splice(0, this.strings.length, ...snapshot.map(s => ({...s, a:{...s.a}, b:{...s.b}})));
+    this.strings.splice(0, this.strings.length, ...snapshot.map(s => ({...s, tension:this.tension, a:{...s.a}, b:{...s.b}})));
     this.nextId = Math.max(1, ...this.strings.map(s => s.id + 1));
   }
   remove(id: number): void {
@@ -113,10 +116,9 @@ export class HarpModel {
     this.strings.length = 0;
     this.nextId = 1;
     for (let i = 0; i < 8; i++) {
-      const octave = Math.floor(i / intervals.length);
-      const note = rootMidi + octave * 12 + intervals[i % intervals.length];
       const y = 0.20 + i * 0.085;
-      this.add({ x: 0.16, y }, { x: 0.84, y }, note, now);
+      const a={x:.16,y},b={x:.84,y};
+      this.add(a,b,geometryMidi(a,b,rootMidi,intervals),now);
     }
   }
 }
