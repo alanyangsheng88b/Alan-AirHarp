@@ -64,6 +64,9 @@ try {
   catch(err) { report.errors.push('mobile screenshot: '+String(err)); }
   await page.locator('#mode-synth').evaluate(el=>el.click());
   await page.locator('#mode-harp').evaluate(el=>el.click());
+  await page.waitForFunction(()=>Number(document.getElementById('strings')?.textContent)===0);
+  await page.locator('#reset-strings').evaluate(el=>el.click());
+  await page.locator('#continuous-create').evaluate(el=>el.click());
   await page.locator('#tool-create').evaluate(el=>el.click());
   const stage=page.locator('#stage-wrap');
   const b=await stage.boundingBox();
