@@ -9,7 +9,8 @@ export class CameraStringEditor {
  private consumed=new Set<HandId>();
  private suppress=false;
  private transaction=false;
- constructor(private editor:StringEditor){}
+ private editor:StringEditor;
+ constructor(editor:StringEditor){this.editor=editor;}
  private cancelGrabs(){
   for(const g of this.grabs.values()){const s=this.editor.find(g.id);if(s&&g.endpoint==='elastic')elasticCancel(s);}
   if(this.transaction)this.editor.cancel();this.transaction=false;this.grabs.clear();
@@ -19,6 +20,7 @@ export class CameraStringEditor {
   const seen=new Map(hands.map(h=>[h.id,h]));
   const releases:(ElasticRelease&{id:number})[]=[];
   let phase='',committed=false;
+  const releasedHands:HandId[]=[];
   for(const [id,g] of this.grabs){
    if(!seen.has(id)&&now-g.seen>220){this.cancelGrabs();this.suppress=true;phase='EDIT_TRACKING_LOST';break;}
   }
@@ -51,7 +53,7 @@ export class CameraStringEditor {
     if(g.release===null)g.release=now;
     if(now-g.release>=65){
      if(g.endpoint==='elastic'){const release=elasticRelease(s,id);if(release)releases.push({...release,id:s.id});}
-     this.grabs.delete(id);this.consumed.delete(id);
+     releasedHands.push(id);this.grabs.delete(id);this.consumed.delete(id);
     }
     continue;
    }
@@ -65,9 +67,7 @@ export class CameraStringEditor {
   if(releases.length&&!phase)phase='ELASTIC_RELEASE';
   if(committed&&!phase)phase='EDIT_COMMITTED';
   const active=this.suppress||this.grabs.size>0;
-  const blocked=[...new Set([...this.consumed,...this.grabs.keys()])];
-  // Keep released hands blocked this frame, preventing a duplicate swept strike.
-  for(const h of hands)if(releases.length&&!h.pinched&&!blocked.includes(h.id)&&this.down.has(h.id))blocked.push(h.id);
+  const blocked=[...new Set([...this.consumed,...this.grabs.keys(),...releasedHands])];
   const movingIds=[...this.grabs.values()].filter(g=>g.endpoint!=='elastic').map(g=>g.id);
   const highlights=[...this.grabs.values()].flatMap(g=>{
    const s=this.editor.find(g.id);if(!s)return [];
