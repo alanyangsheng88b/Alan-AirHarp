@@ -16,6 +16,9 @@ try{
  await page.goto('http://127.0.0.1:4173/?smoke=1',{waitUntil:'domcontentloaded'});
  await page.locator('#stage-wrap').waitFor();
  await page.waitForTimeout(1250);
+ await page.waitForFunction(()=>document.getElementById('strings')?.textContent==='0');
+ await page.locator('#stage-wrap').screenshot({path:'screenshots/v14-empty.png'});
+ await page.locator('#reset-strings').evaluate(el=>el.click());
  const themes=['neon','cyber','cosmic','minimal'];
  for(const theme of themes){
   await page.locator('#visual-theme').selectOption(theme);

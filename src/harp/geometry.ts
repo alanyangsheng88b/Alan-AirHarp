@@ -57,7 +57,7 @@ export class ContinuousStringCollider {
       this.lastPluck.set(string.id, now);
       hits.push({ id: string.id, point: c.point, position: c.position, speed, velocity: clamp(0.2 + c.depth / dt * 0.6, 0.2, 1), t: now });
     }
-    return hits;
+    return hits.sort((a,b)=>distance(before.point,a.point)-distance(before.point,b.point));
   }
   lost(pointerId: string): void { this.previous.delete(pointerId); }
   reset(): void { this.previous.clear(); this.cooled.clear(); this.lastPluck.clear(); }
