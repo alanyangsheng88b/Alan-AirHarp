@@ -22,7 +22,8 @@ export class PinchStringCreator {
   private blocked=false;
   private until=0;
   private state:GesturePhase='IDLE';
-  constructor(private stableMs=130,private releaseMs=85,private cooldownMs=300){}
+  private stableMs:number;private releaseMs:number;private cooldownMs:number;
+  constructor(stableMs=130,releaseMs=85,cooldownMs=300){this.stableMs=stableMs;this.releaseMs=releaseMs;this.cooldownMs=cooldownMs;}
   reset():void{this.tx=null;this.blocked=false;this.until=0;this.state='IDLE';}
   get phase():GesturePhase{return this.state;}
   private out(phase:GesturePhase,draft:StringDraft|null=null):GestureCreationResult{
