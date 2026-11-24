@@ -3,8 +3,8 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
-import { HarpModel, interpolate, type Vec2, type LightString } from './geometry';
-import { StringWaveField } from './string-waves';
+import { HarpModel, type Vec2, type LightString } from './geometry';
+import {curvePoint,curvePoints,elasticStretch} from './elastic-string';
 
 export type StageTheme='neon'|'cyber'|'cosmic'|'minimal';
 export type StringFX='classic'|'electric'|'plasma'|'stardust'|'liquid'|'minimal';
@@ -16,9 +16,9 @@ const clamp=(n:number,a:number,b:number)=>Math.max(a,Math.min(b,n));
 const themeId:Record<StageTheme,number>={neon:0,cyber:1,cosmic:2,minimal:3};
 const COUNT=80,PARTICLES=512;
 const lineVertex=[
-'attribute float aT;attribute float aSide;uniform vec2 uNormal;uniform float uWidth;',
+'attribute float aT;attribute float aSide;attribute vec2 aNormal;uniform float uWidth;',
 'varying float vT;varying float vSide;',
-'void main(){vT=aT;vSide=aSide;vec3 p=position+vec3(uNormal*aSide*uWidth,0.);gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);}'
+'void main(){vT=aT;vSide=aSide;vec3 p=position+vec3(aNormal*aSide*uWidth,0.);gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);}'
 ].join('\n');
 const lineFrag=[
 'uniform vec3 uColor;uniform float uEnergy;uniform float uSound;uniform float uExposure;uniform float uLayer;uniform float uPulse;uniform float uPluck;uniform float uTime;uniform float uFX;',
@@ -87,7 +87,7 @@ export class LightStage {
  private composer:EffectComposer|null=null;private bloomPass:UnrealBloomPass|null=null;private themePass:ShaderPass|null=null;
  private composerFailed=false;private contextLost=false;
  private fallback:HTMLCanvasElement;private fallbackCtx:CanvasRenderingContext2D|null;
- private stage=new Map<number,Strand>();private waves=new StringWaveField();
+ private stage=new Map<number,Strand>();
  private backdrop:THREE.Mesh;
  private model:HarpModel;
  private particleGeometry=new THREE.BufferGeometry();
@@ -192,6 +192,7 @@ export class LightStage {
   }
   const geometry=new THREE.BufferGeometry();geometry.setIndex(triangles);
   geometry.setAttribute('position',new THREE.BufferAttribute(data,3).setUsage(THREE.DynamicDrawUsage));
+  geometry.setAttribute('aNormal',new THREE.BufferAttribute(new Float32Array(COUNT*4),2).setUsage(THREE.DynamicDrawUsage));
   geometry.setAttribute('aT',new THREE.BufferAttribute(along,1));geometry.setAttribute('aSide',new THREE.BufferAttribute(side,1));
   const meshes:THREE.Mesh[]=[],materials:THREE.ShaderMaterial[]=[];
   for(const [index,width] of [.0013,.006,.021].entries()){
@@ -205,8 +206,8 @@ export class LightStage {
   }
   return {geometry,data,meshes,materials};
  }
- emitPluck(s:LightString,p:Vec2,velocity:number,position:number,now=performance.now()):void{
-  this.waves.pluck(s.id,position,velocity,now);if(this.stringFX!=='minimal')this.emitSparks(p,velocity,s.color);
+ emitPluck(s:LightString,p:Vec2,velocity:number,_position:number,now=performance.now()):void{
+  if(this.stringFX!=='minimal')this.emitSparks(p,velocity,s.color);
   if(this.config.ripple&&this.stringFX!=='minimal'){
    const r=this.ripples[this.rippleCursor++%this.ripples.length];r.started=now;r.duration=.5+velocity*.32;
    r.material.uniforms.uAge.value=0;r.material.uniforms.uColor.value.setHSL(s.color,.9,.65);
@@ -231,7 +232,7 @@ export class LightStage {
   ctx.clearRect(0,0,w,h);ctx.fillStyle='#070c21';ctx.fillRect(0,0,w,h);
   for(const s of this.harpVisible?this.model.strings:[]){
    ctx.lineWidth=2;ctx.strokeStyle='#85deff';ctx.shadowColor='#597bff';ctx.shadowBlur=15;
-   ctx.beginPath();ctx.moveTo(s.a.x*w,s.a.y*h);ctx.lineTo(s.b.x*w,s.b.y*h);ctx.stroke();
+   ctx.beginPath();ctx.moveTo(s.a.x*w,s.a.y*h);for(const p of curvePoints(s).slice(1))ctx.lineTo(p.x*w,p.y*h);ctx.stroke();
   }ctx.shadowBlur=0;
  }
  update(dt:number,now:number):void{
@@ -263,7 +264,7 @@ export class LightStage {
    u.uTheme.value=themeId[this.config.theme];u.uTime.value=now/1000;
    u.uBass.value=this.audio.low;u.uMid.value=this.audio.mid;u.uExposure.value=this.config.exposure;
   }
-  const aliveIds=new Set(this.model.strings.map(s=>s.id));this.waves.prune(now,aliveIds);
+  const aliveIds=new Set(this.model.strings.map(s=>s.id));
   for(const [id,r] of this.stage)if(!aliveIds.has(id)){
    for(const mesh of r.meshes)this.scene.remove(mesh);
    r.geometry.dispose();for(const material of r.materials)material.dispose();this.stage.delete(id);
@@ -272,19 +273,20 @@ export class LightStage {
    let r=this.stage.get(s.id);if(!r){r=this.createVisual(s);this.stage.set(s.id,r);}
    const dx=s.b.x-s.a.x,dy=s.b.y-s.a.y,len=Math.max(.001,Math.hypot(dx,dy)),nx=-dy/len,ny=dx/len;
    for(let j=0;j<COUNT;j++){
-    const t=j/(COUNT-1),p=interpolate(s.a,s.b,t);
-    const displacement=this.waves.displacement(s.id,t,now,s.midi,len,this.config.vibration);
-    for(let k=0;k<2;k++){const offset=j*6+k*3;r.data[offset]=p.x+nx*displacement;
-     r.data[offset+1]=p.y+ny*displacement;r.data[offset+2]=0;}
+    const t=j/(COUNT-1),p=curvePoint(s,t),a=curvePoint(s,Math.max(0,t-.0125)),b=curvePoint(s,Math.min(1,t+.0125));
+    const dx=b.x-a.x,dy=b.y-a.y,len=Math.max(.00001,Math.hypot(dx,dy));
+    const normal=r.geometry.getAttribute('aNormal') as THREE.BufferAttribute;
+    for(let k=0;k<2;k++){const offset=j*6+k*3;r.data[offset]=p.x;
+     r.data[offset+1]=p.y;r.data[offset+2]=0;normal.setXY(j*2+k,-dy/len,dx/len);}
    }
-   r.geometry.getAttribute('position').needsUpdate=true;
+   r.geometry.getAttribute('position').needsUpdate=true;r.geometry.getAttribute('aNormal').needsUpdate=true;
    const elapsed=now-s.lastPluck,pulse=elapsed>=0&&elapsed<1600?elapsed/1000:-2;
    for(const mesh of r.meshes)mesh.visible=this.harpVisible;
    for(const mat of r.materials){
     mat.uniforms.uFX.value=['classic','electric','plasma','stardust','liquid','minimal'].indexOf(this.stringFX);
     mat.uniforms.uNormal.value.set(nx,ny);
     mat.uniforms.uColor.value.setHSL(s.color,s.locked?.50:.96,s.id===this.selectedId?.85:.67);
-    mat.uniforms.uEnergy.value=s.energy+(s.id===this.selectedId?.3:0);
+    mat.uniforms.uEnergy.value=s.energy+Math.min(1,elasticStretch(s)*2)+(s.id===this.selectedId?.3:0);
     mat.uniforms.uSound.value=this.audio.rms*2+this.audio.mid*.4;
     mat.uniforms.uExposure.value=this.config.exposure*this.config.brightness*1.45;
     mat.uniforms.uPulse.value=pulse;mat.uniforms.uPluck.value=s.lastPosition;
