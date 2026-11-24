@@ -30,9 +30,10 @@ function midiToFreq(midi: number): number {
   return Tone.Frequency(midi, 'midi').toFrequency();
 }
 
+export type PluckProfile={brightness:number;decay:number;pitchBend:number};
 interface Voice {
   readonly output: Tone.ToneAudioNode;
-  trigger(freq: number, velocity: number, at?: number): void;
+  trigger(freq: number, velocity: number, at?: number, profile?:PluckProfile): void;
   glideTo(freq: number): void;
   release(): void;
   setSustain(value: number): void;
@@ -102,13 +103,14 @@ class WorkletVoice implements Voice {
     return this.envelope;
   }
 
-  trigger(freq: number, velocity: number, at = Tone.now()): void {
+  trigger(freq: number, velocity: number, at = Tone.now(),profile?:PluckProfile): void {
     if (this.mode === 'message') {
-      this.node.port.postMessage({ type: 'pluck', frequency: freq });
+      this.node.port.postMessage({ type: 'pluck', frequency: freq, brightness:profile?.brightness, decay:profile?.decay });
     } else {
       const param = this.node.parameters.get('frequency')!;
       param.setValueAtTime(freq, at);
     }
+    this.envelope.attack=profile&&this.mode==='message' ? .004+.022*(1-profile.brightness) : this.mode==='message'?ENVELOPE_SHAPES.karplus.attack:ENVELOPE_SHAPES.wavetable.attack;
     this.envelope.triggerAttack(at, velocity);
   }
 
@@ -439,17 +441,17 @@ export class AudioEngine {
 
   /** Polyphonic one-shot pluck. Unlike noteOn/noteOff, does not mutate
    * the continuous Air-Synth held voice, so independent strings can ring. */
-  pluck(midi: number, velocity = 0.75, durationMs = 180): void {
-    this.pluckAt(midi, velocity, durationMs, Tone.now());
+  pluck(midi: number, velocity = 0.75, durationMs = 180,profile?:PluckProfile): void {
+    this.pluckAt(midi, velocity, durationMs, Tone.now(),profile);
   }
   /** Tone.Transport passes a timestamp on the audio clock for tight arpeggio timing. */
-  pluckAt(midi: number, velocity = 0.75, durationMs = 180, at = Tone.now()): void {
+  pluckAt(midi: number, velocity = 0.75, durationMs = 180, at = Tone.now(),profile?:PluckProfile): void {
     if (!this.started || this.switching || this.voices.length === 0) return;
     const voice = this.voices[this.nextVoiceIndex];
     this.nextVoiceIndex = (this.nextVoiceIndex + 1) % this.voices.length;
     const token = (this.generation.get(voice) ?? 0) + 1;
     this.generation.set(voice, token);
-    voice.trigger(midiToFreq(midi), Math.max(0.05, Math.min(1, velocity)), at);
+    voice.trigger(midiToFreq(midi+(profile?.pitchBend??0)), Math.max(0.05, Math.min(1, velocity)), at,profile);
     const holdMs=this.engineType==='pad'?Math.max(durationMs,1000):durationMs;
     const delayMs = Math.max(0, (at - Tone.immediate()) * 1000) + holdMs;
     setTimeout(() => { if (this.generation.get(voice) === token) voice.release(); }, delayMs);
