@@ -127,6 +127,8 @@ class WorkletVoice implements Voice {
     }
   }
 
+  damp():void {if(this.physical)this.node.port.postMessage({type:'damp'});else this.release();}
+
   release(): void {
     this.envelope.triggerRelease();
   }
@@ -271,6 +273,7 @@ export class AudioEngine {
   private voices: Voice[] = [];
   private nextVoiceIndex = 0;
   private stringVoices = new Map<number,{voice:Voice;token:number;until:number}>();
+  private voiceStrings=new Map<Voice,{id:number;token:number}>();
   private heldVoice: Voice | null = null;
   private sustain = DEFAULT_SUSTAIN;
   private switching = false;
@@ -379,6 +382,7 @@ export class AudioEngine {
         this.heldVoice = null;
         for (const old of this.voices) {this.generation.delete(old);old.dispose();}
         this.voices = next;
+        this.voiceStrings.clear();this.stringVoices.clear();
         this.engineType = type;
         this.nextVoiceIndex = 0;
       } catch (error) {
@@ -449,6 +453,7 @@ export class AudioEngine {
     const voice = this.voices[this.nextVoiceIndex];
     this.nextVoiceIndex = (this.nextVoiceIndex + 1) % this.voices.length;
     this.generation.set(voice, (this.generation.get(voice) ?? 0) + 1);
+    this.voiceStrings.delete(voice);
     voice.trigger(midiToFreq(midi), velocity);
     this.heldVoice = voice;
   }
@@ -465,6 +470,7 @@ export class AudioEngine {
     this.nextVoiceIndex = (this.nextVoiceIndex + 1) % this.voices.length;
     const token = (this.generation.get(voice) ?? 0) + 1;
     this.generation.set(voice, token);
+    if(profile?.stringId!==undefined)this.voiceStrings.set(voice,{id:profile.stringId,token});else this.voiceStrings.delete(voice);
     voice.trigger(midiToFreq(midi+(profile?.pitchBend??0)), Math.max(0.05, Math.min(1, velocity)), at,profile);
     if(this.engineType!=='physical'&&profile&&!profile.holdPitch&&Math.abs(profile.pitchBend)>.001){
       const bendDelay=Math.max(0,(at-Tone.immediate())*1000)+35;
@@ -474,6 +480,13 @@ export class AudioEngine {
     const delayMs = Math.max(0, (at - Tone.immediate()) * 1000) + holdMs;
     if(profile?.stringId!==undefined){if(this.stringVoices.size>=64)this.stringVoices.delete(this.stringVoices.keys().next().value!);this.stringVoices.set(profile.stringId,{voice,token,until:Tone.immediate()+delayMs/1000});}
     setTimeout(() => { if (this.generation.get(voice) === token) voice.release(); }, delayMs);
+  }
+  dampString(id:number):void{
+    for(const [voice,entry] of this.voiceStrings)if(entry.id===id&&this.generation.get(voice)===entry.token){
+      if(voice instanceof WorkletVoice)voice.damp();else voice.release();
+      this.voiceStrings.delete(voice);
+    }
+    this.stringVoices.delete(id);
   }
   bendString(id:number,midi:number):boolean {
     if(!this.started||this.switching||this.engineType!=='physical')return false;

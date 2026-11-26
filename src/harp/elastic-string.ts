@@ -6,7 +6,7 @@ const clamp=(x:number,a:number,b:number)=>Math.max(a,Math.min(b,x));
 const lerp=(a:Vec2,b:Vec2,t:number)=>({x:a.x+(b.x-a.x)*t,y:a.y+(b.y-a.y)*t});
 const dist=(a:Vec2,b:Vec2)=>Math.hypot(a.x-b.x,a.y-b.y);
 const tension=(s:LightString)=>normalizedTension(s.tension??DEFAULT_TENSION);
-const pullLimit=(s:LightString)=>Math.min(.36,dist(s.a,s.b)*(.58-.30*tension(s))*(.7+.6*(s.elasticity??.58)));
+const pullLimit=(s:LightString)=>Math.min(.36,dist(s.a,s.b)*(.56-.30*tension(s))*(.7+.6*(s.elasticity??.58)));
 type Grip={index:number;target:Vec2;speed:number;at:number;offset:Vec2};
 type State={p:Vec2[];prev:Vec2[];next:Vec2[];rest:Vec2[];a:Vec2;b:Vec2;grips:Map<string,Grip>;acc:number;strain:number;awake:boolean;revision:number};
 const states=new WeakMap<LightString,State>();let revision=0;
@@ -66,7 +66,7 @@ export function elasticMove(s:LightString,id:string,p:Vec2,now:number):void{
  const len=Math.max(.06,dist(s.a,s.b)),d=Math.hypot(dx,dy),relative=d/len;
  // Inverse nonlinear force approximation; resistance increases with strain.
  // Monotonic saturation avoids inversion on very large hand motions.
- const resistance=Math.sqrt(1+(1.5+2*tension(s))*relative*relative);
+ const resistance=Math.sqrt(1+(1.7+2.4*tension(s))*relative*relative);
  const scale=Math.min(1/resistance,pullLimit(s)/Math.max(1e-8,d));
  const x=clamp(base.x+dx*scale,0,1),y=clamp(base.y+dy*scale,0,1);
  const dt=(now-g.at)/1000;if(dt>0)g.speed=clamp(Math.hypot(x-g.target.x,y-g.target.y)/dt,0,4);
@@ -85,15 +85,28 @@ export function elasticRelease(s:LightString,id:string):ElasticRelease|null{
  if(d<.008||energy<.002)return null;
  return {position:g.index/N,point,energy,velocity:clamp(Math.sqrt(energy)*.85+g.speed*.045,.06,1),pitchBend,brightness:clamp(.32+Math.sqrt(energy)*.48+g.speed*.055+.12*t,.25,.98),durationMs:180+s.sustain*460*Math.sqrt(energy)};
 }
-export function elasticImpulse(s:LightString,t:number,amount:number):void{
+/** Contact damping preserves the geometry but absorbs motion. */
+export function elasticDamp(s:LightString):void{
+ const q=state(s);if(q.grips.size)return;
+ for(let i=1;i<N;i++){const p=q.p[i],r=q.rest[i];p.x=r.x+(p.x-r.x)*.22;p.y=r.y+(p.y-r.y)*.22;q.prev[i].x=p.x;q.prev[i].y=p.y;}
+ measure(q);q.revision=++revision;q.awake=true;
+}
+export function elasticDrop(s:LightString,id:string):void{
+ const q=state(s);if(!q.grips.delete(id))return;
+ if(q.grips.size)hold(q);else elasticDamp(s);
+}
+export function elasticImpulse(s:LightString,t:number,amount:number,direction=1):void{
  const q=state(s),idx=clamp(Math.round(t*N),1,N-1),len=Math.max(.06,dist(s.a,s.b));
  if(q.grips.size)return;
  const nx=-(s.b.y-s.a.y)/len,ny=(s.b.x-s.a.x)/len;
- for(let i=Math.max(1,idx-2);i<=Math.min(N-1,idx+2);i++){
-  const f=(1-Math.abs(i-idx)/3)*clamp(amount,0,1)*len*(.027-.012*tension(s))*(.4+1.2*(s.sensitivity??.55));
-  q.prev[i].x-=nx*f;q.prev[i].y-=ny*f;
+ // A fast sweep can cross between camera frames. Deposit the equivalent
+ // triangular displacement instantly, preserving existing node velocities.
+ const peak=clamp(amount,0,1)*len*(.065-.035*tension(s))*(.5+(s.sensitivity??.55)*.7)*(direction<0?-1:1);
+ for(let i=1;i<N;i++){
+  const f=peak*(i<=idx?i/idx:(N-i)/(N-idx)),dx=nx*f,dy=ny*f;
+  q.p[i].x+=dx;q.p[i].y+=dy;q.prev[i].x+=dx;q.prev[i].y+=dy;
  }
- q.awake=true;
+ measure(q);q.revision=++revision;q.awake=true;
 }
 /** Fixed-step damped wave, preallocated buffers, sleeping at rest.
  * Courant coefficient < 1; strain-dependent wave speed and fixed endpoints.

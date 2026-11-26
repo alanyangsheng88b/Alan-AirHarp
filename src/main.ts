@@ -53,7 +53,7 @@ class AirHarpApp {
   private continuousCreate = false;
   private pinchDown = new Map<string, boolean>();
   private lastDiagnosticsAt = 0;
-  private collider = new ContinuousStringCollider();
+  private collider = new ContinuousStringCollider(.14,95,140,.009,id=>this.audio.dampString(id));
   private stage!: LightStage;
   private mode: Mode = 'harp';
   private tool: Tool = 'play';
@@ -64,7 +64,7 @@ class AirHarpApp {
   private pinches = new Map<string,PinchState>();
   private creator = new SeamlessGestures();
   private handDrafts: StringDraft[] = [];
-  private handCollider = new ContinuousStringCollider(.09, 75, 250, .007);
+  private handCollider = new ContinuousStringCollider(.09, 75, 250, .007,id=>this.audio.dampString(id));
   private strikeCount = 0;
   private pullAudio=new WeakMap<LightString,{strain:number;at:number}>();
   private draft: {a:Vec2;b:Vec2} | null = null;
@@ -165,7 +165,7 @@ class AirHarpApp {
     const scaleOpts=Object.entries(SCALES).map(([k,v])=>option(k,v.label,k==='minorPentatonic')).join('');
     const engineOpts=(Object.entries(ENGINES) as [EngineType,string][]).map(([k,v])=>option(k,v,k==='physical')).join('');
     $('app').innerHTML=
-      '<div class="shell"><header class="topbar"><div class="brand"><div class="mark">A<span>✦</span></div><div><div class="eyebrow">ALAN INTERACTIVE LAB / V1.11 REALISTIC STRING DYNAMICS</div><h1>AIR<span>HARP</span></h1></div></div>'+
+      '<div class="shell"><header class="topbar"><div class="brand"><div class="mark">A<span>✦</span></div><div><div class="eyebrow">ALAN INTERACTIVE LAB / V1.12 ACOUSTIC REALISM</div><h1>AIR<span>HARP</span></h1></div></div>'+
       '<div class="top-actions"><div class="status-pill"><i id="live-dot"></i><span id="status-short">等待启动</span></div><button class="button ghost" id="help-button">使用帮助</button><button class="button primary" id="start-button">▶ 开始演奏</button></div></header>'+
       '<main class="layout"><section class="stage-panel"><div class="mode-tabs"><button id="mode-harp" class="active">◈ AIRHARP <small>光弦模式</small></button><button id="mode-synth">〰 AIR-SYNTH <small>手势合成器</small></button></div>'+
       '<div class="stage-wrap" id="stage-wrap"><video id="camera" muted autoplay playsinline></video><canvas id="light-canvas"></canvas><canvas id="hands-canvas"></canvas>'+
@@ -476,11 +476,11 @@ class AirHarpApp {
     $('camera-toggle').textContent='摄像头画面：隐藏';
     if(notify)this.status('摄像头已关闭，鼠标／触屏演奏仍可使用。');
   }
-  private strike(string:LightString,velocity:number,p:Vec2,release?:ElasticRelease):void{
-    const at=performance.now(),position=release?.position??closestCurve(string,p).t;
+  private strike(string:LightString,velocity:number,p:Vec2,release?:ElasticRelease,direction=1,hitPosition?:number):void{
+    const at=performance.now(),position=release?.position??hitPosition??closestCurve(string,p).t;
     p=curvePoint(string,position);
     this.strikeCount++;
-    this.model.strike(string.id,at,velocity,position,!release);
+    this.model.strike(string.id,at,velocity,position,!release,direction);
     this.stage.emitPluck(string,p,velocity,position,at);
     if(this.audioReady&&this.audio.audioState==='running'){
       const rootVelocity=Math.min(1,velocity*string.volume),duration=release?.durationMs??180*string.sustain;
@@ -565,7 +565,7 @@ class AirHarpApp {
       if(this.tool!=='play'||(e.buttons===0&&e.pointerType==='mouse'))return;
       for(const hit of this.collider.sample('pointer-'+e.pointerId,p,now,this.model.strings)){
         const string=this.model.strings.find(v=>v.id===hit.id);
-        if(string)this.strike(string,hit.velocity,hit.point);
+        if(string)this.strike(string,hit.velocity,hit.point,hit.release,hit.direction,hit.position);
       }
     });
     const end=(e:PointerEvent,cancel:boolean)=>{
@@ -616,7 +616,7 @@ class AirHarpApp {
       if(state.blocked.includes(id)||editing?.blocked.includes(id)||hand.pinched){this.handCollider.lost(id);continue;}
       for(const hit of this.handCollider.sample(id,hand.raw,now,this.model.strings.filter(s=>!editing?.movingIds.includes(s.id)))){
         const string=this.model.strings.find(s=>s.id===hit.id);
-        if(string)this.strike(string,hit.velocity,hit.point);
+        if(string)this.strike(string,hit.velocity,hit.point,hit.release,hit.direction,hit.position);
       }
     }
   }

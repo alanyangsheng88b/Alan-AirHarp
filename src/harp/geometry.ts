@@ -1,8 +1,8 @@
 import {DEFAULT_TENSION,normalizedTension,geometryMidi} from './music.ts';
-import {closestCurve,curvePoints,elasticImpulse,stepElastic} from './elastic-string.ts';
+import {closestCurve,curvePoints,elasticImpulse,stepElastic,elasticGrab,elasticMove,elasticRelease,elasticDrop,elasticDamp,elasticIsHeld,type ElasticRelease} from './elastic-string.ts';
 export type Vec2 = { x: number; y: number };
 export type LightString = { id: number; a: Vec2; b: Vec2; midi: number; color: number; energy: number; born: number; lastPluck: number; phase: number; volume: number; sustain: number; locked: boolean; lastPosition: number; tension?:number; manualMidi?:boolean; damping?:number; elasticity?:number; sensitivity?:number };
-export type Strike = { id: number; point: Vec2; speed: number; velocity: number; t: number; position: number };
+export type Strike = { id: number; point: Vec2; speed: number; velocity: number; t: number; position: number; direction?:number; release?:ElasticRelease };
 const clamp = (x: number, a: number, b: number) => Math.max(a, Math.min(b, x));
 const dot = (a: Vec2, b: Vec2) => a.x * b.x + a.y * b.y;
 const sub = (a: Vec2, b: Vec2): Vec2 => ({ x: a.x - b.x, y: a.y - b.y });
@@ -38,19 +38,58 @@ export class ContinuousStringCollider {
   private readonly minSpeed: number;
   private readonly cooldownMs: number;
   private maxGapMs:number; private minMovement:number;
-  constructor(minSpeed = 0.14, cooldownMs = 95,maxGapMs=140,minMovement=.009) { this.minSpeed = minSpeed; this.cooldownMs = cooldownMs;this.maxGapMs=maxGapMs;this.minMovement=minMovement; }
+  private contacts=new Map<string,{pointer:string;string:LightString;grip:string;side:number;anchor:Vec2;normal:Vec2;position:number;start:number}>();
+  private touched=new Set<string>();
+  constructor(minSpeed = 0.14, cooldownMs = 95,maxGapMs=140,minMovement=.009,private readonly onTouch?:(id:number)=>void) { this.minSpeed = minSpeed; this.cooldownMs = cooldownMs;this.maxGapMs=maxGapMs;this.minMovement=minMovement; }
   sample(pointerId: string, point: Vec2, now: number, strings: LightString[], enabled = true): Strike[] {
     if (!Number.isFinite(point.x) || !Number.isFinite(point.y)) return [];
     const before = this.previous.get(pointerId);
-    this.previous.set(pointerId, { point, at: now });
-    if (!enabled || !before) return [];
+    this.previous.set(pointerId, { point, at: now, direction:Math.sign(cross(sub(string.b,string.a),sub(point,before.point)))||1 });
+    if (!enabled || !before) {if(!enabled)this.clearContacts(pointerId);return [];}
     const dt = (now - before.at) / 1000;
-    if (dt < 0.006 || dt > this.maxGapMs/1000) return []; // reject discontinuities and tracking loss
+    if (dt < 0.006 || dt > this.maxGapMs/1000) {if(dt>this.maxGapMs/1000)this.clearContacts(pointerId);return [];} // reject discontinuities and tracking loss
     const d = distance(before.point, point);
     const speed = d / dt;
-    if (speed < this.minSpeed || d < this.minMovement) return [];
+    const moving=speed>=this.minSpeed&&d>=this.minMovement;
     const hits: Strike[] = [];
+    if(this.onTouch)for(const [key,c] of this.contacts)if(c.pointer===pointerId&&!strings.includes(c.string)){elasticDrop(c.string,c.grip);this.contacts.delete(key);}
     for (const string of strings) {
+      const key=pointerId+':'+string.id;
+      const contact=this.contacts.get(key);
+      const ready=now-(this.cooled.get(key)??-Infinity)>=this.cooldownMs&&now-(this.lastPluck.get(string.id)??-Infinity)>=70;
+      if(contact){
+        const signed=dot(sub(point,contact.anchor),contact.normal)*contact.side;
+        if(signed>.035||now-contact.start>1200||distance(point,contact.anchor)>.14){
+          elasticDrop(string,contact.grip);this.contacts.delete(key);continue;
+        }
+        elasticMove(string,contact.grip,point,now);
+        if(signed<-.014){
+          const release=elasticRelease(string,contact.grip);this.contacts.delete(key);
+          if(ready&&release){
+            this.cooled.set(key,now);this.lastPluck.set(string.id,now);
+            hits.push({id:string.id,point:release.point,position:release.position,speed,velocity:clamp(Math.max(release.velocity,.16+speed*.35),.12,1),t:now,release});
+          }
+        }
+        continue;
+      }
+      if(this.onTouch&&!elasticIsHeld(string)){
+        const near=closestCurve(string,point),old=closestCurve(string,before.point);
+        const len=Math.max(.0001,distance(string.a,string.b)),normal={x:-(string.b.y-string.a.y)/len,y:(string.b.x-string.a.x)/len};
+        const side0=dot(sub(before.point,near.point),normal),side1=dot(sub(point,near.point),normal);
+        if(near.distance>.03)this.touched.delete(key);
+        if(!moving&&near.distance<.012&&string.energy>.015&&!this.touched.has(key)){
+          this.touched.add(key);elasticDamp(string);this.onTouch(string.id);
+        }
+        if(moving&&ready&&near.t>.045&&near.t<.955&&near.distance<.024&&old.distance>.018&&Math.abs(side0)-Math.abs(side1)>.004&&side0*side1>0){
+          const grip='contact:'+key;
+          this.onTouch(string.id);elasticDamp(string);
+          const anchor=closestCurve(string,point).point;
+          if(elasticGrab(string,grip,near.t,point,now)){
+            this.contacts.set(key,{pointer:pointerId,string,grip,side:side0>0?1:-1,anchor,normal,position:near.t,start:now});continue;
+          }
+        }
+      }
+      if(!moving)continue;
       const points=curvePoints(string);
       let c: ReturnType<typeof sweptIntersection>=null;
       for(let i=0;i<points.length-1;i++){
@@ -61,17 +100,19 @@ export class ContinuousStringCollider {
         if(!c||distance(before.point,hit.point)<distance(before.point,c.point))c={...hit,position};
       }
       if (!c || c.depth / dt < this.minSpeed * 0.25) continue;
-      const key = pointerId + ':' + string.id;
-      if (now - (this.cooled.get(key) ?? -Infinity) < this.cooldownMs) continue;
-      if (now - (this.lastPluck.get(string.id) ?? -Infinity) < 70) continue;
+      if(!ready)continue;
       this.cooled.set(key, now);
       this.lastPluck.set(string.id, now);
       hits.push({ id: string.id, point: c.point, position: c.position, speed, velocity: clamp(0.2 + c.depth / dt * 0.6, 0.2, 1), t: now });
     }
     return hits.sort((a,b)=>distance(before.point,a.point)-distance(before.point,b.point));
   }
-  lost(pointerId: string): void { this.previous.delete(pointerId); }
-  reset(): void { this.previous.clear(); this.cooled.clear(); this.lastPluck.clear(); }
+  private clearContacts(pointerId?:string):void{
+    for(const [key,c] of this.contacts)if(pointerId===undefined||c.pointer===pointerId){elasticDrop(c.string,c.grip);this.contacts.delete(key);}
+    for(const key of this.touched)if(pointerId===undefined||key.startsWith(pointerId+':'))this.touched.delete(key);
+  }
+  lost(pointerId: string): void { this.previous.delete(pointerId);this.clearContacts(pointerId); }
+  reset(): void { this.clearContacts();this.previous.clear(); this.cooled.clear(); this.lastPluck.clear(); }
 }
 export class HarpModel {
   readonly strings: LightString[] = [];
@@ -107,9 +148,9 @@ export class HarpModel {
     }
     return candidate;
   }
-  strike(id: number, at: number, amount: number, position = .5, excite=true): void {
+  strike(id: number, at: number, amount: number, position = .5, excite=true,direction=1): void {
     const s = this.strings.find((v) => v.id === id);
-    if (s) { s.energy = Math.max(s.energy, Math.min(amount, 1)); s.lastPluck = at; s.lastPosition = position; if(excite)elasticImpulse(s,position,amount); }
+    if (s) { s.energy = Math.max(s.energy, Math.min(amount, 1)); s.lastPluck = at; s.lastPosition = position; if(excite)elasticImpulse(s,position,amount,direction); }
   }
   update(dtSeconds: number): void {
     for (const s of this.strings) { s.energy *= Math.exp(-3.2 * Math.max(0, dtSeconds) / Math.max(.1, s.sustain)); stepElastic(s,dtSeconds); }

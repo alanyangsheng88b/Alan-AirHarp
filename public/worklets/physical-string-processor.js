@@ -1,6 +1,6 @@
-/* Alan AirHarp V1.10 — original fractional-delay plucked-string model.
+/* Alan AirHarp V1.12 — original fractional-delay plucked-string model.
  * No reference-site assets/code. Frequency-dependent loop loss, pluck-position
- * comb excitation and instrument-specific resonant body. Audio-clock scheduling.
+ * modal excitation and instrument-specific resonant body. Audio-clock scheduling.
  */
 const SIZE=8192,MASK=SIZE-1;
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
@@ -15,11 +15,13 @@ const presets={
 };
 class PhysicalStringProcessor extends AudioWorkletProcessor{
  constructor(){
-  super();this.buf=new Float32Array(SIZE);this.noise=new Float32Array(SIZE);
+  super();this.buf=new Float32Array(SIZE);
   this.w=0;this.delay=0;this.target=0;this.lp=0;this.active=false;this.pending=null;
   this.body1=0;this.body2=0;this.bodyPrev1=0;this.bodyPrev2=0;this.bendEnd=0;
   this.port.onmessage=({data:d})=>{
-   if(!d||!Number.isFinite(d.frequency)||d.frequency<=0)return;
+   if(!d)return;
+   if(d.type==='damp'){if(this.active){this.loss*=Math.exp(-this.delay/(sampleRate*.018));this.maxAge=Math.min(this.maxAge,this.age+Math.round(sampleRate*.12));}return;}
+   if(!Number.isFinite(d.frequency)||d.frequency<=0)return;
    if(d.type==='pluck'){this.pending=d;}
    if(d.type==='setFrequency'&&this.active){this.target=this.getDelay(d.frequency);this.bendEnd=0;}
   };
@@ -38,10 +40,20 @@ class PhysicalStringProcessor extends AudioWorkletProcessor{
   this.bodyMix=p[2];this.c1=1.985*Math.cos(2*Math.PI*p[3]/sampleRate);
   this.c2=1.98*Math.cos(2*Math.PI*p[4]/sampleRate);
   this.buf.fill(0);this.lp=0;this.w=0;this.body1=this.body2=this.bodyPrev1=this.bodyPrev2=0;
-  const n=Math.ceil(this.delay)+2, notch=Math.max(1,Math.round(this.delay*position));
-  let smooth=0;
-  for(let j=0;j<n;j++){smooth+=this.bright*((Math.random()*2-1)-smooth);this.noise[j]=smooth;}
-  for(let j=0;j<n;j++){this.buf[(SIZE-n+j)&MASK]=.45*(this.noise[j]-this.noise[(j+n-notch)%n]);}
+  // Fixed-end modal excitation: bridge-velocity spectrum of a triangular
+  // displacement has sin(h*pi*x)/h weighting. Finite pick width and
+  // material/velocity-dependent loss soften the upper partials.
+  const period=this.delay+.5,n=Math.ceil(this.delay)+2;
+  const harmonics=Math.max(1,Math.min(28,Math.floor(.44*period)));
+  const fundamental=Math.max(.075,Math.sin(Math.PI*position));
+  const exponent=1.18+.95*(1-this.bright);
+  for(let h=1;h<=harmonics;h++){
+   const weight=Math.sin(Math.PI*h*position)/fundamental/Math.pow(h,exponent);
+   const amp=weight*(.22+.16*Math.sqrt(strength));
+   const step=2*Math.PI*h/period,cs=Math.cos(step),sn=Math.sin(step);
+   let x=Math.cos(-n*step),y=Math.sin(-n*step);
+   for(let j=0;j<n;j++){this.buf[(SIZE-n+j)&MASK]+=amp*y;const xx=x*cs-y*sn;y=y*cs+x*sn;x=xx;}
+  }
   this.active=true;this.age=0;this.maxAge=Math.ceil(sampleRate*Math.min(15,seconds*1.4));
  }
  process(_inputs,outputs){
