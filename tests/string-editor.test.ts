@@ -3,10 +3,10 @@ import { strict as assert } from 'node:assert';
 import { HarpModel } from '../src/harp/geometry.ts';
 import { StringEditor } from '../src/harp/string-editor.ts';
 const initial=()=>{const m=new HarpModel();m.defaultStrings(48,[0,2,4,5,7,9,11]);return m;};
-test('sixteen independent strings are supported with editable pitches and volumes',()=>{
+test('twenty-four independent strings are supported with editable pitches and volumes',()=>{
   const m=initial(),editor=new StringEditor(m);
-  for(let i=0;i<8;i++)assert.ok(m.add({x:.16,y:.12+i*.08},{x:.84,y:.12+i*.08},72+i,100));
-  assert.equal(m.strings.length,16);
+  for(let i=0;i<16;i++)assert.ok(m.add({x:.16,y:.12+i*.045},{x:.84,y:.12+i*.045},72+i,100));
+  assert.equal(m.strings.length,24);
   assert.equal(m.add({x:.16,y:.2},{x:.84,y:.2},60),null);
   const first=m.strings[0],second=m.strings[1];
   editor.perform(()=>editor.set(first.id,{midi:67,volume:.25,sustain:2,color:.83}));
