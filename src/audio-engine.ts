@@ -243,6 +243,19 @@ const workletModules: Record<'karplus' | 'wavetable' | 'physical', string> = {
 };
 
 export class AudioEngine {
+  private rhythmDrums: {kick:Tone.MembraneSynth;snare:Tone.NoiseSynth;hat:Tone.NoiseSynth}|null=null;
+  rhythmHit(kind:'kick'|'snare'|'hat'|'pluck',velocity:number,at:number):void {
+    if(!this.started)return;
+    if(kind==='pluck'){this.pluckAt(60,velocity*.55,100,at);return;}
+    if(!this.rhythmDrums){
+      const kick=new Tone.MembraneSynth({pitchDecay:.035,octaves:4,envelope:{attack:.001,decay:.13,sustain:0,release:.035}}).connect(this.voiceBus);
+      const snare=new Tone.NoiseSynth({noise:{type:'white'},envelope:{attack:.001,decay:.075,sustain:0,release:.02}}).connect(this.voiceBus);
+      const hat=new Tone.NoiseSynth({noise:{type:'white'},envelope:{attack:.001,decay:.025,sustain:0,release:.01}}).connect(this.voiceBus);
+      this.rhythmDrums={kick,snare,hat};
+    }
+    const v=Math.max(.01,Math.min(1,velocity))*.35;
+    try{if(kind==='kick')this.rhythmDrums.kick.triggerAttackRelease('C2',.09,at,v);else this.rhythmDrums[kind].triggerAttackRelease(kind==='hat'?.025:.06,at,v);}catch{/* Concurrent identical drum hits may share one voice. */}
+  }
   private started = false;
   private startPromise: Promise<void> | null = null;
   private recordingDestination: MediaStreamAudioDestinationNode | null = null;
