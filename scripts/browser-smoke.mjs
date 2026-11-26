@@ -36,7 +36,7 @@ try {
   report.startupButton=await page.locator('#start-button').textContent();
   const ready = await page.evaluate(()=>Boolean(window.__airHarpTest) && document.getElementById('status-short')?.textContent?.includes('声音已就绪'));
   if(ready){
-    for(const engine of ['superwave','pad','analog','karplus','wavetable']){
+    for(const engine of ['superwave','pad','analog','karplus','wavetable','physical']){
       console.log('[smoke] measure '+engine);
       let best = null;
       const attempts = [];
@@ -57,7 +57,7 @@ try {
       if(!best || best.peak<=0.00001 || best.rms<=0.00001)
         report.errors.push('Audio '+engine+' never produced measurable output in three retries');
     }
-    report.audio=report.levels.length===5?'five engine meter samples obtained':'incomplete audio samples';
+    report.audio=report.levels.length===6?'six engine meter samples obtained':'incomplete audio samples';
   } else {
     report.audio='Audio start not confirmed; engine metering skipped';
   }
@@ -124,5 +124,5 @@ try {
   await browser.close();
 }
 if(report.errors.length) console.log('Browser errors:',JSON.stringify(report.errors));
-if(report.levels.length!==5 || report.levels.some(x=>x.strikes!==1||x.peak<=0.00001||x.rms<=0.00001) || Number(report.stringsAfterCreate)<9 || Number(report.stringsAfterUndo)!==8 || Number(report.stringsAfterRedo)<9 || Number(report.stringsAfterSixteen)!==16 || !report.selectedString?.includes('#') || Number(report.stringMidiAfter)!==80 || Number(report.stringVolumeAfter)!==23) process.exitCode=1;
+if(report.levels.length!==6 || report.levels.some(x=>x.strikes!==1||x.peak<=0.00001||x.rms<=0.00001) || Number(report.stringsAfterCreate)<9 || Number(report.stringsAfterUndo)!==8 || Number(report.stringsAfterRedo)<9 || Number(report.stringsAfterSixteen)!==16 || !report.selectedString?.includes('#') || Number(report.stringMidiAfter)!==80 || Number(report.stringVolumeAfter)!==23) process.exitCode=1;
 console.log('Browser report:',JSON.stringify(report));
