@@ -11,10 +11,7 @@ const tau=2*Math.PI,clamp=(x:number,a:number,b:number)=>Math.min(b,Math.max(a,x)
 const colors=['#ffb657','#ff6952','#8be9d9'];
 const scales:Record<string,number[]>={chromatic:[0,1,2,3,4,5,6,7,8,9,10,11],major:[0,2,4,5,7,9,11],minor:[0,2,3,5,7,8,10],pentatonic:[0,2,4,7,9]};
 const name=(m:number)=>['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'][m%12]+(Math.floor(m/12)-1);
-export const meterBeats=(meter:string)=>meter==='3/4'?3:meter==='6/8'?3:4;
-export const evenly=(n:number)=>Array.from({length:n},(_,i)=>i/n);
-export const swingPhase=(p:number,steps:number,swing:number)=>{const k=Math.round(p*steps);return Math.abs(k/steps-p)<.00001&&k%2===1?Math.min(.99999,p+swing/steps):p;};
-export const occurrences=(phase:number,from:number,to:number)=>{const out:number[]=[];for(let n=Math.max(0,Math.ceil(from-phase-1e-9));n+phase<to-1e-9;n++)out.push(n+phase);return out;};
+import {meterBeats,evenly,swingPhase,occurrences} from './rhythm-clock.ts';
 const download=(data:Blob,filename:string)=>{const u=URL.createObjectURL(data),a=document.createElement('a');a.href=u;a.download=filename;a.click();setTimeout(()=>URL.revokeObjectURL(u),2000);};
 const esc=(s:string)=>s.replace(/[&<>"']/g,'');
 export class RhythmLab{
@@ -22,7 +19,9 @@ export class RhythmLab{
  private next=1;private playing=false;private active=false;private timer:number|null=null;private anchor=0;private offset=0;private scheduled=0;
  private selected:{kind:'node'|'note';id:number}|null=null;private grips=new Map<string,Grip>();private cursors=new Map<string,Vec2>();private pending=new Map<string,{at:number;point:Vec2}>();private blocked=new Set<string>();private recorder:MediaRecorder|null=null;private chunks:Blob[]=[];
  private root:HTMLDivElement;private canvas:HTMLCanvasElement;private ctx:CanvasRenderingContext2D;private controls:HTMLDivElement;private W=1;private H=1;private track=0;private theme='warm';
- constructor(stage:HTMLElement,private audio:AudioEngine,private unlock:()=>Promise<void>){
+ private audio:AudioEngine;private unlock:()=>Promise<void>;
+ constructor(stage:HTMLElement,audio:AudioEngine,unlock:()=>Promise<void>){
+  this.audio=audio;this.unlock=unlock;
   this.root=document.createElement('div');this.root.className='rhythm-lab rl-warm';this.root.hidden=true;
   this.root.innerHTML='<canvas aria-label="圆形节拍盘和钢琴卷帘"></canvas><div class="rhythm-controls"></div>';
   stage.append(this.root);this.canvas=this.root.querySelector('canvas')!;this.ctx=this.canvas.getContext('2d')!;this.controls=this.root.querySelector('div')!;
@@ -48,7 +47,7 @@ export class RhythmLab{
   this.controls.innerHTML='<div class="rl-row"><button id="rl-play">▶ 播放</button><button id="rl-stop">■ 停止</button><label>BPM <input id="rl-bpm" type="number" min="30" max="240"></label><label>拍号 <select id="rl-meter">'+options(['4/4','3/4','6/8'])+'</select></label><label>每拍 <select id="rl-density">'+options(['1','2','3','4','6','8'])+'</select></label><label>复节奏 <select id="rl-ratio">'+options(['single','3:2','4:3','5:4'])+'</select></label></div>'+
   '<div class="rl-row"><label>音阶 <select id="rl-scale">'+options(Object.keys(scales))+'</select></label><label>Swing <input type="range" id="rl-swing" min="0" max="45"></label><label><input id="rl-snap" type="checkbox">吸附</label><label><input id="rl-linked" type="checkbox">节奏联动</label><label><input id="rl-metro" type="checkbox">节拍器</label><label><input id="rl-loop" type="checkbox">循环</label></div>'+
   '<div class="rl-row"><label>轨道 <select id="rl-track">'+options(['0','1','2'])+'</select></label><label>鼓音色 <select id="rl-sound">'+options(['kick','snare','hat','pluck'])+'</select></label><label>预设 <select id="rl-preset">'+options(['基础','电子','Trap','复节奏','环境','琶音'])+'</select></label><button id="rl-addnode">＋顶点</button><button id="rl-addnote">＋音符</button><button id="rl-even">均分</button><button id="rl-mute">静音</button><button id="rl-delete">删除</button></div>'+
-  '<div class="rl-row"><span id="rl-selection">未选中</span><label>力度<input id="rl-velocity" type="range" min="5" max="100"></label><label>时值<input id="rl-length" type="range" min="1" max="100"></label><input id="rl-color" type="color" aria-label="颜色"><button id="rl-json">保存 JSON</button><label class="rl-load">读取 JSON<input id="rl-load" type="file" accept=".json,application/json"></label><button id="rl-midi">MIDI</button><button id="rl-record">录音</button><button id="rl-full">全屏</button><output id="rl-status"></output></div>';
+  '<div class="rl-row"><span id="rl-selection">未选中</span><label>力度<input id="rl-velocity" type="range" min="5" max="100"></label><label>时值<input id="rl-length" type="range" min="1" max="100"></label><input id="rl-color" type="color" aria-label="颜色"><button id="rl-json">保存 JSON</button><label class="rl-load">读取 JSON<input id="rl-load" type="file" accept=".json,application/json"></label><button id="rl-midi">MIDI</button><button id="rl-record">录音</button><button id="rl-theme">主题</button><button id="rl-full">全屏</button><output id="rl-status"></output></div>';
   this.syncControls();
  }
  private syncControls(){for(const k of ['bpm','meter','density','ratio','scale'] as const)this.el<HTMLInputElement>(k).value=String(this.p[k]);this.el<HTMLInputElement>('swing').value=String(this.p.swing*100);for(const k of ['snap','linked','metro','loop'] as const)this.el<HTMLInputElement>(k).checked=this.p[k];this.el<HTMLSelectElement>('sound').value=this.p.sounds[this.track];this.selectionUI();}
@@ -74,6 +73,7 @@ export class RhythmLab{
   on('color',()=>{const e=this.current();if(e)e.color=this.el<HTMLInputElement>('color').value;},'input');
   on('json',()=>download(new Blob([JSON.stringify(this.p,null,2)],{type:'application/json'}),'alan-rhythm.json'));
   on('load',()=>void this.load(),'change');on('midi',()=>this.midi());on('record',()=>void this.record());
+  on('theme',()=>this.setWarm(!this.root.classList.contains('rl-warm')));
   on('full',()=>{if(document.fullscreenElement)void document.exitFullscreen();else if(this.root.requestFullscreen)void this.root.requestFullscreen().catch(()=>this.message('全屏不可用'));else this.message('浏览器不支持全屏 API');});
  }
  private message(s:string){this.el('status').textContent=s;}
@@ -101,10 +101,10 @@ export class RhythmLab{
  }
  private layout(){const w=this.W,h=this.H,top=h*.53;return {cx:w*.5,cy:top*.53,r:Math.min(w*.39,top*.41),x:42,y:top+28,pw:Math.max(1,w-55),ph:Math.max(1,h-top-42)};}
  private nodePos(e:Event){const l=this.layout(),r=l.r*(1-e.track*.23)*(.78+.22*e.velocity),a=e.phase*tau-Math.PI/2;return{x:l.cx+r*Math.cos(a),y:l.cy+r*Math.sin(a)};}
- private notePos(e:Event){const l=this.layout();return{x:l.x+e.phase*l.pw,y:l.y+(84-e.midi)/37*l.ph};}
+ private notePos(e:Event){const l=this.layout();return{x:l.x+e.phase*l.pw,y:l.y+(84-e.midi)/36*l.ph};}
  private pointer(e:PointerEvent):Vec2{const r=this.canvas.getBoundingClientRect();return{x:(e.clientX-r.left)/r.width,y:(e.clientY-r.top)/r.height};}
  private grab(id:string,p:Vec2){const x=p.x*this.W,y=p.y*this.H;let best=26,hit:Grip|null=null;for(const kind of ['node','note'] as const)for(const e of kind==='node'?this.p.nodes:this.p.notes){if([...this.grips.values()].some(g=>g.id===e.id))continue;const q=kind==='node'?this.nodePos(e):this.notePos(e);const d=kind==='note'?Math.hypot(x-clamp(x,q.x,q.x+Math.max(9,e.length*this.layout().pw)),y-q.y):Math.hypot(x-q.x,y-q.y);if(d<best){best=d;hit={kind,id:e.id,before:{...e},start:p};}}if(hit){this.grips.set(id,hit);this.select(hit.kind,hit.id);}}
- private move(id:string,p:Vec2){const g=this.grips.get(id);if(!g)return;const e=(g.kind==='node'?this.p.nodes:this.p.notes).find(e=>e.id===g.id);if(!e)return;const l=this.layout(),x=p.x*this.W,y=p.y*this.H;if(g.kind==='node'){e.phase=this.phase(wrap((Math.atan2(y-l.cy,x-l.cx)+Math.PI/2)/tau));e.velocity=clamp((Math.hypot(x-l.cx,y-l.cy)/(l.r*(1-e.track*.23))-.78)/.22,.05,1);this.follow(e);}else{e.phase=this.phase(clamp((x-l.x)/l.pw,0,1-1/this.steps));const m=clamp(Math.round(84-(y-l.y)/l.ph*37),48,84);e.midi=this.p.snap?this.pitch(m):m;}this.selectionUI();}
+ private move(id:string,p:Vec2){const g=this.grips.get(id);if(!g)return;const e=(g.kind==='node'?this.p.nodes:this.p.notes).find(e=>e.id===g.id);if(!e)return;const l=this.layout(),x=p.x*this.W,y=p.y*this.H;if(g.kind==='node'){e.phase=this.phase(wrap((Math.atan2(y-l.cy,x-l.cx)+Math.PI/2)/tau));e.velocity=clamp((Math.hypot(x-l.cx,y-l.cy)/(l.r*(1-e.track*.23))-.78)/.22,.05,1);this.follow(e);}else{e.phase=this.phase(clamp((x-l.x)/l.pw,0,1-1/this.steps));const m=clamp(Math.round(84-(y-l.y)/l.ph*36),48,84);e.midi=this.p.snap?this.pitch(m):m;}this.selectionUI();}
  private release(id:string,cancel=false){const g=this.grips.get(id);if(g&&cancel){const e=(g.kind==='node'?this.p.nodes:this.p.notes).find(e=>e.id===g.id);if(e){Object.assign(e,g.before);if(g.kind==='node')this.follow(e);}}this.grips.delete(id);}
  hands(inputs:{id:string;point:Vec2;pinched:boolean}[],now:number){const seen=new Set<string>();const canvas=this.canvas.getBoundingClientRect(),parent=this.root.parentElement!.getBoundingClientRect();for(const h of inputs){const id='h'+h.id;seen.add(id);const p={x:(parent.left+h.point.x*parent.width-canvas.left)/Math.max(1,canvas.width),y:(parent.top+h.point.y*parent.height-canvas.top)/Math.max(1,canvas.height)};this.cursors.set(id,p);if(!h.pinched){this.release(id);this.pending.delete(id);this.blocked.delete(id);continue;}if(this.grips.has(id)){this.move(id,p);continue;}if(this.blocked.has(id))continue;const a=this.pending.get(id);if(!a){this.pending.set(id,{at:now,point:p});continue;}if(now-a.at>=70){this.grab(id,p);this.blocked.add(id);this.pending.delete(id);}}for(const id of [...this.cursors.keys()])if(!seen.has(id)){this.release(id,true);this.cursors.delete(id);this.pending.delete(id);this.blocked.delete(id);}}
  draw(){
@@ -118,7 +118,7 @@ export class RhythmLab{
    for(const e of nodes){const q=this.nodePos(e),hit=this.playing&&wrap(ph-swingPhase(e.phase,this.steps,this.p.swing))<.045/this.bar,sel=this.selected?.id===e.id;g.beginPath();g.arc(q.x,q.y,sel?9:hit?8:5+e.velocity*2,0,tau);g.fillStyle=e.muted?'#665d55':hit?'#fff9db':e.color;g.shadowColor=e.color;g.shadowBlur=hit?18:sel?9:0;g.fill();g.shadowBlur=0;}}
   line(l.cx,l.cy,l.cx+Math.cos(a)*l.r*1.1,l.cy+Math.sin(a)*l.r*1.1,'#fff2cf',2);g.textAlign='center';g.fillStyle=accent;g.font='700 '+Math.min(44,l.r*.44)+'px system-ui';g.fillText(this.p.ratio==='single'?String(this.p.density):this.p.ratio,l.cx,l.cy+8);g.font='12px system-ui';g.fillText(this.p.ratio==='single'?(this.steps/this.bar).toFixed(1)+' 音/秒':'每小节复节奏',l.cx,l.cy+30);g.textAlign='left';
   g.font='600 13px system-ui';g.fillStyle='#f5d9b9';g.fillText('同步旋律 · Piano Roll',12,l.y-10);
-  for(let i=0;i<=37;i++){const y=l.y+i*l.ph/37;if(i%12===0){g.fillStyle='#f5d9b9';g.font='10px system-ui';g.fillText(name(84-i),7,y+4);}line(l.x,y,l.x+l.pw,y,i%12===0?'#ffffff35':'#ffffff0e');}
+  for(let i=0;i<=36;i++){const y=l.y+i*l.ph/36;if(i%12===0){g.fillStyle='#f5d9b9';g.font='10px system-ui';g.fillText(name(84-i),7,y+4);}line(l.x,y,l.x+l.pw,y,i%12===0?'#ffffff35':'#ffffff0e');}
   for(let i=0;i<=this.steps;i++){const x=l.x+i*l.pw/this.steps;line(x,l.y,x,l.y+l.ph,i%this.p.density===0?'#ffffff33':'#ffffff15');}
   for(const e of this.p.notes){const q=this.notePos(e),hit=this.playing&&wrap(ph-swingPhase(e.phase,this.steps,this.p.swing))<e.length;g.fillStyle=e.muted?'#665d55':hit?'#fff4d3':e.color;g.fillRect(q.x,q.y-4,Math.max(9,Math.min(e.length*l.pw,l.x+l.pw-q.x)),8);if(this.selected?.id===e.id){g.strokeStyle='#fff';g.strokeRect(q.x-2,q.y-6,Math.max(9,Math.min(e.length*l.pw,l.x+l.pw-q.x))+4,12);}}
   line(l.x+ph*l.pw,l.y,l.x+ph*l.pw,l.y+l.ph,'#fff2cf',2);
