@@ -44,7 +44,7 @@ export class ContinuousStringCollider {
   sample(pointerId: string, point: Vec2, now: number, strings: LightString[], enabled = true): Strike[] {
     if (!Number.isFinite(point.x) || !Number.isFinite(point.y)) return [];
     const before = this.previous.get(pointerId);
-    this.previous.set(pointerId, { point, at: now, direction:Math.sign(cross(sub(string.b,string.a),sub(point,before.point)))||1 });
+    this.previous.set(pointerId, { point, at: now });
     if (!enabled || !before) {if(!enabled)this.clearContacts(pointerId);return [];}
     const dt = (now - before.at) / 1000;
     if (dt < 0.006 || dt > this.maxGapMs/1000) {if(dt>this.maxGapMs/1000)this.clearContacts(pointerId);return [];} // reject discontinuities and tracking loss
@@ -103,7 +103,7 @@ export class ContinuousStringCollider {
       if(!ready)continue;
       this.cooled.set(key, now);
       this.lastPluck.set(string.id, now);
-      hits.push({ id: string.id, point: c.point, position: c.position, speed, velocity: clamp(0.2 + c.depth / dt * 0.6, 0.2, 1), t: now });
+      hits.push({ id: string.id, point: c.point, position: c.position, speed, velocity: clamp(0.2 + c.depth / dt * 0.6, 0.2, 1), t: now, direction:Math.sign(cross(sub(string.b,string.a),sub(point,before.point)))||1 });
     }
     return hits.sort((a,b)=>distance(before.point,a.point)-distance(before.point,b.point));
   }
