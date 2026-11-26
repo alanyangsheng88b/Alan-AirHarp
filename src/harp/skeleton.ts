@@ -11,7 +11,7 @@ export function mapCameraPoint(raw:Vec2, video:HTMLVideoElement,rect:DOMRect,mir
   return {x,y};
 }
 export function drawHands(canvas:HTMLCanvasElement,video:HTMLVideoElement,hands:TrackedHand[],mirror:boolean):void {
-  const rect=canvas.getBoundingClientRect(),scale=Math.min(window.devicePixelRatio,2);
+  const rect=canvas.getBoundingClientRect(),scale=Math.min(window.devicePixelRatio,matchMedia('(pointer: coarse)').matches?1.25:2);
   const width=Math.round(rect.width*scale),height=Math.round(rect.height*scale);
   if(canvas.width!==width||canvas.height!==height){canvas.width=width;canvas.height=height;}
   const ctx=canvas.getContext('2d');if(!ctx)return;
@@ -20,7 +20,7 @@ export function drawHands(canvas:HTMLCanvasElement,video:HTMLVideoElement,hands:
     const pts=hand.landmarks.map(p=>mapCameraPoint(p,video,rect,mirror));
     ctx.strokeStyle=hand.hand==='right'?'rgba(90,230,255,.54)':'rgba(210,126,255,.55)';
     ctx.lineWidth=2*scale;
-    for(const [a,b] of JOINTS){ctx.beginPath();ctx.moveTo(pts[a].x*width,pts[a].y*height);ctx.lineTo(pts[b].x*width,pts[b].y*height);ctx.stroke();}
+    ctx.beginPath();for(const [a,b] of JOINTS){ctx.moveTo(pts[a].x*width,pts[a].y*height);ctx.lineTo(pts[b].x*width,pts[b].y*height);}ctx.stroke();
     for(let i=0;i<pts.length;i++){
       const p=pts[i];ctx.beginPath();ctx.arc(p.x*width,p.y*height,(i===4||i===8?4:2)*scale,0,Math.PI*2);
       ctx.fillStyle=i===4||i===8?'#b6ffff':'rgba(190,170,255,.65)';ctx.fill();

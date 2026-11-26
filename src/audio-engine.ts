@@ -32,7 +32,7 @@ function midiToFreq(midi: number): number {
 }
 
 export type Instrument = 'classical'|'steel'|'harp'|'guzheng'|'electric'|'light';
-export type PluckProfile={brightness:number;decay:number;pitchBend:number;position?:number;damping?:number;sustain?:number;instrument?:Instrument;stringId?:number};
+export type PluckProfile={brightness:number;decay:number;pitchBend:number;position?:number;damping?:number;sustain?:number;instrument?:Instrument;stringId?:number;holdPitch?:boolean};
 interface Voice {
   readonly output: Tone.ToneAudioNode;
   trigger(freq: number, velocity: number, at?: number, profile?:PluckProfile): void;
@@ -109,7 +109,7 @@ class WorkletVoice implements Voice {
 
   trigger(freq: number, velocity: number, at = Tone.now(),profile?:PluckProfile): void {
     if (this.mode === 'message') {
-      this.node.port.postMessage({ type: 'pluck', frequency: freq, brightness:profile?.brightness, decay:profile?.decay, position:profile?.position, ...(this.physical?{at,velocity,nominalFrequency:freq/Math.pow(2,(profile?.pitchBend??0)/12),damping:profile?.damping,sustain:profile?.sustain,instrument:profile?.instrument}: {}) });
+      this.node.port.postMessage({ type: 'pluck', frequency: freq, brightness:profile?.brightness, decay:profile?.decay, position:profile?.position, ...(this.physical?{at,velocity,nominalFrequency:freq/Math.pow(2,(profile?.pitchBend??0)/12),damping:profile?.damping,sustain:profile?.sustain,instrument:profile?.instrument,holdPitch:profile?.holdPitch}: {}) });
     } else {
       const param = this.node.parameters.get('frequency')!;
       param.setValueAtTime(freq, at);
@@ -270,6 +270,7 @@ export class AudioEngine {
   private engineType: EngineType = 'superwave';
   private voices: Voice[] = [];
   private nextVoiceIndex = 0;
+  private stringVoices = new Map<number,{voice:Voice;token:number;until:number}>();
   private heldVoice: Voice | null = null;
   private sustain = DEFAULT_SUSTAIN;
   private switching = false;
@@ -465,13 +466,20 @@ export class AudioEngine {
     const token = (this.generation.get(voice) ?? 0) + 1;
     this.generation.set(voice, token);
     voice.trigger(midiToFreq(midi+(profile?.pitchBend??0)), Math.max(0.05, Math.min(1, velocity)), at,profile);
-    if(this.engineType!=='physical'&&profile&&Math.abs(profile.pitchBend)>.001){
+    if(this.engineType!=='physical'&&profile&&!profile.holdPitch&&Math.abs(profile.pitchBend)>.001){
       const bendDelay=Math.max(0,(at-Tone.immediate())*1000)+35;
       setTimeout(()=>{if(this.generation.get(voice)===token)voice.glideTo(midiToFreq(midi));},bendDelay);
     }
     const holdMs=this.engineType==='physical'?Math.max(durationMs,1200*(profile?.sustain??1)):this.engineType==='pad'?Math.max(durationMs,1000):durationMs;
     const delayMs = Math.max(0, (at - Tone.immediate()) * 1000) + holdMs;
+    if(profile?.stringId!==undefined){if(this.stringVoices.size>=64)this.stringVoices.delete(this.stringVoices.keys().next().value!);this.stringVoices.set(profile.stringId,{voice,token,until:Tone.immediate()+delayMs/1000});}
     setTimeout(() => { if (this.generation.get(voice) === token) voice.release(); }, delayMs);
+  }
+  bendString(id:number,midi:number):boolean {
+    if(!this.started||this.switching||this.engineType!=='physical')return false;
+    const entry=this.stringVoices.get(id);
+    if(!entry||entry.until<=Tone.immediate()||this.generation.get(entry.voice)!==entry.token||!this.voices.includes(entry.voice)){this.stringVoices.delete(id);return false;}
+    entry.voice.glideTo(midiToFreq(midi));return true;
   }
   get audioState(): string { return Tone.getContext().state; }
   async resume(): Promise<boolean> {

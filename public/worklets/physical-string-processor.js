@@ -31,7 +31,7 @@ class PhysicalStringProcessor extends AudioWorkletProcessor{
   const position=clamp(finite(d.position,.5),.025,.975);
   this.delay=this.getDelay(d.frequency);this.target=this.delay;
   this.nominal=this.getDelay(finite(d.nominalFrequency,d.frequency));
-  this.bendEnd=currentFrame+Math.round(sampleRate*.045);
+  this.bendEnd=d.holdPitch?0:currentFrame+Math.round(sampleRate*.045);
   this.bright=clamp(p[0]*(.5+.5*strength)*(.75+.5*clamp(finite(d.brightness,.5),0,1)),.08,.99);
   const seconds=clamp(p[1]*(1.25-.95*damping)*clamp(finite(d.sustain,1),.2,3),.15,12);
   this.loss=Math.pow(.001,this.delay/(sampleRate*seconds));
@@ -64,7 +64,7 @@ class PhysicalStringProcessor extends AudioWorkletProcessor{
    const b2=this.c2*this.body2-.98*this.bodyPrev2+.012*v;
    this.bodyPrev1=this.body1;this.body1=b1;this.bodyPrev2=this.body2;this.body2=b2;
    const x=v*(1-this.bodyMix)+this.bodyMix*(b1*.55+b2*.45);
-   out[i]=Number.isFinite(x)?Math.tanh(x):0;
+   const fade=Math.min(1,Math.max(0,(this.maxAge-this.age)/(sampleRate*.025)));out[i]=Number.isFinite(x)?Math.tanh(x)*fade:0;
    if(++this.age>this.maxAge){this.active=false;}
   }
   return true;

@@ -6,7 +6,7 @@ import {curvePoints,elasticGrab,elasticMove,elasticRelease,stepElastic} from '..
 test('height and inverse length map monotonically to scale notes',()=>{
  const scale=[0,2,4,5,7,9,11],pitch=(y:number,l:number)=>geometryMidi({x:.1,y},{x:.1+l,y},48,scale);
  assert.ok(pitch(.2,.7)>pitch(.8,.7));assert.ok(pitch(.5,.3)>pitch(.5,.8));
- assert.equal(tensionPitch(.8),0);assert.ok(tensionPitch(0)<tensionPitch(.5));assert.ok(tensionPitch(1)>0);
+ assert.equal(tensionPitch(.85),0);assert.ok(tensionPitch(0)<tensionPitch(.5));assert.ok(tensionPitch(1)>0);
 });
 test('high tension restricts pull and accelerates rebound without moving endpoints',()=>{
  const measure=(t:number)=>{

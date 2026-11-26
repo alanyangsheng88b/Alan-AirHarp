@@ -86,3 +86,6 @@ body.airharp-immersive .stage-wrap,body.airharp-record .stage-wrap{width:100%;ma
 /* Preserve original camera colors and composite light on top when visible. */
 #camera.show ~ #light-canvas{mix-blend-mode:screen}
 .stage-wrap.synth .toolset{display:none}
+
+/* V1.11 compact controls, retain mobile touch targets */
+.control-panel .control-section{padding:10px 13px}.control-panel .section-tag{margin-bottom:8px;font-size:10px;letter-spacing:.6px}.control-panel .input-label{margin-bottom:7px}.control-panel .input-label select{margin-top:4px;padding:7px 8px}.control-panel .slider-label{margin-bottom:9px}.control-panel .slider-label>span{margin-bottom:5px}.control-panel .stage-range{margin:7px 0}.control-panel .panel-heading{padding:12px 14px}.control-panel .panel-heading h2{font-size:15px;margin:4px 0 0}.control-panel details summary{font-size:11px;padding:7px 0}.control-panel .button{padding:8px 10px}@media(pointer:coarse){.control-panel select{min-height:34px}.control-panel input[type=range]{height:18px}.control-panel .button{min-height:34px}}

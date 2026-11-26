@@ -1,7 +1,7 @@
-name: Verify AirHarp V1.3
+name: Verify AirHarp V1.11
 on:
   push:
-    branches: [feature/airharp-v1, feature/airharp-v1.2, feature/airharp-v1.3-cinematic-stage]
+    branches: [feature/airharp-v1, feature/airharp-v1.2, feature/airharp-v1.3-cinematic-stage, feature/airharp-v1.11-realistic-string-dynamics]
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
 permissions:
@@ -46,6 +46,7 @@ jobs:
         run: sudo apt-get update -qq && sudo apt-get install -y -qq fonts-noto-cjk
       - name: Install Playwright
         run: npm install --no-save --no-audit --no-fund playwright
+      - run: npx playwright install --with-deps chromium
       - name: Chromium interactive and audio smoke test (synthetic camera)
         run: |
           npm run preview -- --host 127.0.0.1 --port 4173 > /tmp/airharp-vite.log 2>&1 &

@@ -77,7 +77,7 @@ export class HarpModel {
   readonly strings: LightString[] = [];
   private nextId = 1;
   readonly maximum = 24;
-  damping=.45; elasticity=.65; sensitivity=.5;
+  damping=.45; elasticity=.58; sensitivity=.55;
   setPhysical(key:'damping'|'elasticity'|'sensitivity',value:number):void {this[key]=clamp(value,0,1);for(const s of this.strings)s[key]=this[key];}
   tension=DEFAULT_TENSION;
   setTension(value:number):void {this.tension=normalizedTension(value);for(const s of this.strings)s.tension=this.tension;}

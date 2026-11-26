@@ -9,7 +9,7 @@ import { LightStage, type StringFX } from './harp/visual';
 import { StageControls } from './harp/stage-controls';
 import { drawHands, mapCameraPoint } from './harp/skeleton';
 import { SeamlessGestures, pinchRatio, type GestureInput, type StringDraft } from './harp/seamless-gesture';
-import {closestCurve,curvePoint,curvePoints,elasticIsHeld,elasticStretch,type ElasticRelease} from './harp/elastic-string';
+import {closestCurve,curvePoint,curvePoints,elasticIsHeld,elasticStretch,strainPitchBend,type ElasticRelease} from './harp/elastic-string';
 import { CameraStringEditor } from './harp/camera-editor';
 import { StringEditor, type Endpoint } from './harp/string-editor';
 import { snapToScale, midiName, chordNotes, geometryMidi, tensionPitch, DEFAULT_TENSION, type ChordKind, type ArpDirection } from './harp/music';
@@ -78,6 +78,8 @@ class AirHarpApp {
   private octave = 3;
   private lastFrame = performance.now();
   private lastPaint = 0;
+  private readonly mobile = matchMedia('(max-width: 820px) and (pointer: coarse)').matches;
+  private lastMeter = 0;
   private readonly smokeMode = new URLSearchParams(location.search).has('smoke');
   private lastDetect = 0;
   private fps = 0;
@@ -163,7 +165,7 @@ class AirHarpApp {
     const scaleOpts=Object.entries(SCALES).map(([k,v])=>option(k,v.label,k==='minorPentatonic')).join('');
     const engineOpts=(Object.entries(ENGINES) as [EngineType,string][]).map(([k,v])=>option(k,v,k==='physical')).join('');
     $('app').innerHTML=
-      '<div class="shell"><header class="topbar"><div class="brand"><div class="mark">A<span>✦</span></div><div><div class="eyebrow">ALAN INTERACTIVE LAB / V1.10 PHYSICAL ACOUSTICS</div><h1>AIR<span>HARP</span></h1></div></div>'+
+      '<div class="shell"><header class="topbar"><div class="brand"><div class="mark">A<span>✦</span></div><div><div class="eyebrow">ALAN INTERACTIVE LAB / V1.11 REALISTIC STRING DYNAMICS</div><h1>AIR<span>HARP</span></h1></div></div>'+
       '<div class="top-actions"><div class="status-pill"><i id="live-dot"></i><span id="status-short">等待启动</span></div><button class="button ghost" id="help-button">使用帮助</button><button class="button primary" id="start-button">▶ 开始演奏</button></div></header>'+
       '<main class="layout"><section class="stage-panel"><div class="mode-tabs"><button id="mode-harp" class="active">◈ AIRHARP <small>光弦模式</small></button><button id="mode-synth">〰 AIR-SYNTH <small>手势合成器</small></button></div>'+
       '<div class="stage-wrap" id="stage-wrap"><video id="camera" muted autoplay playsinline></video><canvas id="light-canvas"></canvas><canvas id="hands-canvas"></canvas>'+
@@ -179,7 +181,7 @@ class AirHarpApp {
       '<label class="input-label">根音<select id="root">'+NOTE_NAMES.map((n)=>option(n,n,n==='C')).join('')+'</select></label>'+
       '<label class="input-label">八度<select id="octave">'+[2,3,4,5].map((n)=>option(String(n),String(n),n===3)).join('')+'</select></label></div></section>'+
       '<section class="control-section"><div class="section-tag">03 / 混音与效果器</div>'+
-      slider('string-tension','String Tension · 琴弦松紧度',DEFAULT_TENSION)+'<label class="input-label">物理音色<select id="instrument"><option value="classical">古典吉他</option><option value="steel">钢弦吉他</option><option value="harp">竖琴</option><option value="guzheng">古筝</option><option value="electric">电吉他</option><option value="light">电子光弦</option></select></label><label class="input-label">音高模式<select id="pitch-mode"><option value="scale">音阶吸附</option><option value="physical">物理长度</option><option value="free">自由高度</option></select></label><details><summary>高级物理与音频</summary>'+slider('damping','阻尼',.45)+slider('elasticity','弹性',.65)+slider('sensitivity','振动灵敏度',.5)+slider('distortion','失真干湿比',.12)+slider('eq','EQ 亮度',0)+slider('compression','压缩比',2/7)+'<output id="physical-debug"></output></details>'+slider('sustain','Sustain · 延音',.75)+slider('reverb','Reverb · 混响',.28)+slider('delay','Delay · 延迟',.22)+slider('chorus','Chorus · 合唱',.18)+slider('volume','Master · 总音量',.68)+
+      '<label class="input-label">琴弦物理预设<select id="string-material"><option value="harp" selected>竖琴弦</option><option value="nylon">尼龙弦</option><option value="steel">钢弦</option><option value="custom">自定义</option></select></label>'+slider('string-tension','String Tension · 琴弦松紧度',DEFAULT_TENSION)+'<label class="input-label">物理音色<select id="instrument"><option value="classical">古典吉他</option><option value="steel">钢弦吉他</option><option value="harp">竖琴</option><option value="guzheng">古筝</option><option value="electric">电吉他</option><option value="light">电子光弦</option></select></label><label class="input-label">音高模式<select id="pitch-mode"><option value="scale">音阶吸附</option><option value="physical">物理长度</option><option value="free">自由高度</option></select></label><details><summary>高级物理与音频</summary>'+slider('damping','阻尼',.45)+slider('elasticity','弹性',.58)+slider('sensitivity','振动灵敏度',.55)+slider('distortion','失真干湿比',.12)+slider('eq','EQ 亮度',0)+slider('compression','压缩比',2/7)+'<output id="physical-debug"></output></details>'+slider('sustain','Sustain · 延音',.75)+slider('reverb','Reverb · 混响',.28)+slider('delay','Delay · 延迟',.22)+slider('chorus','Chorus · 合唱',.18)+slider('volume','Master · 总音量',.68)+
       '<label class="input-label">滤波器类型<select id="filter"><option value="lowpass">Lowpass</option><option value="bandpass">Bandpass</option><option value="highpass">Highpass</option></select></label>'+
       slider('cutoff','Cutoff · 截止频率',.65)+slider('resonance','Resonance · 共振',.16)+slider('pan','Pan · 声像',.50)+'</section>'+
       '<section class="control-section"><div class="section-tag">04 / 摄像头与录制</div><div class="stack-buttons"><button id="camera-button" class="button outline">◉ 开启摄像头</button><button id="flip-camera" class="button outline">⇄ 切换前后摄像头</button><button id="mirror-toggle" class="button outline active">镜像：开</button><button id="camera-toggle" class="button outline">摄像头画面：隐藏</button></div>'+
@@ -251,10 +253,18 @@ class AirHarpApp {
     const wire=(id:string,fn:(n:number)=>void)=>{$<HTMLInputElement>(id).addEventListener('input',()=>{
       const v=Number($<HTMLInputElement>(id).value)/100;$('out-'+id).textContent=asPercent(v);fn(v);
     });};
-    wire('string-tension',v=>{this.model.setTension(v);this.updateArpNotes();this.updateSelected();});
+    wire('string-tension',v=>{selected('string-material').value='custom';this.model.setTension(v);this.updateArpNotes();this.updateSelected();});
     selected('instrument').addEventListener('change',()=>{this.instrument=selected('instrument').value as Instrument;});
     selected('pitch-mode').addEventListener('change',()=>{this.pitchMode=selected('pitch-mode').value as typeof this.pitchMode;this.updateArpNotes();this.updateSelected();});
-    for(const k of ['damping','elasticity','sensitivity'] as const)wire(k,v=>this.model.setPhysical(k,v));
+    for(const k of ['damping','elasticity','sensitivity'] as const)wire(k,v=>{selected('string-material').value='custom';this.model.setPhysical(k,v);});
+    selected('string-material').addEventListener('change',()=>{
+      const key=selected('string-material').value;
+      const p=key==='nylon'?[.68,.57,.76,.67]:key==='steel'?[.97,.31,.38,.48]:key==='harp'?[DEFAULT_TENSION,.45,.58,.55]:null;
+      if(!p)return;
+      const ids=['string-tension','damping','elasticity','sensitivity'] as const;
+      for(let i=0;i<ids.length;i++){$<HTMLInputElement>(ids[i]).value=String(Math.round(p[i]*100));$('out-'+ids[i]).textContent=asPercent(p[i]);}
+      this.model.setTension(p[0]);this.model.setPhysical('damping',p[1]);this.model.setPhysical('elasticity',p[2]);this.model.setPhysical('sensitivity',p[3]);this.updateArpNotes();this.updateSelected();
+    });
     wire('distortion',v=>this.audio.setDistortion(v));wire('eq',v=>this.audio.setEQ(v));wire('compression',v=>this.audio.setCompression(v));
     wire('sustain',v=>this.audio.setSustain(v));
     wire('reverb',v=>this.audio.setReverbMix(v));
@@ -475,8 +485,8 @@ class AirHarpApp {
     if(this.audioReady&&this.audio.audioState==='running'){
       const rootVelocity=Math.min(1,velocity*string.volume),duration=release?.durationMs??180*string.sustain;
       const tuning=tensionPitch(this.model.tension);
-      const bend=release?.pitchBend??Math.min(2.5,elasticStretch(string)*4);
-      const profile={brightness:release?.brightness??(.35+.36*this.model.tension),decay:Math.min(.9985,.990+.006*Math.min(1,string.sustain/2)+.002*this.model.tension),pitchBend:bend,position,damping:this.model.damping,sustain:string.sustain,instrument:this.instrument,stringId:string.id};
+      const bend=release?.pitchBend??strainPitchBend(string);
+      const profile={brightness:release?.brightness??Math.min(.95,.22+.28*this.model.tension+.35*velocity),decay:Math.min(.9985,.990+.006*Math.min(1,string.sustain/2)+.002*this.model.tension),pitchBend:bend,position,damping:this.model.damping,sustain:string.sustain,instrument:this.instrument,stringId:string.id};
       if(selected('play-mode').value==='chord'){
         const kind=selected('chord-type').value as ChordKind;
         const at=this.audio.currentEngine==='physical'?Tone.immediate()+.008:Tone.now();
@@ -623,7 +633,7 @@ class AirHarpApp {
     return {hand:id,score:1,landmarks};
   }
   private processHands(now:number):void{
-    const targetInterval = matchMedia('(max-width: 820px)').matches ? 55 : 32;
+    const targetInterval = this.mobile ? Math.max(38,Math.min(85,this.inferenceMs*1.7)) : Math.max(28,this.inferenceMs*1.35);
     if(document.hidden||this.smokeMode||!this.cameraEnabled||this.video.readyState<2||now-this.lastDetect<targetInterval)return;
     if(this.video.currentTime===this.lastVideoTime)return;
     this.lastVideoTime=this.video.currentTime;
@@ -722,7 +732,7 @@ class AirHarpApp {
   private readonly loop = (now:number):void=>{
     requestAnimationFrame(this.loop);
     if(document.hidden)return;
-    const targetFrameMs = this.smokeMode ? 68 : matchMedia('(max-width: 820px)').matches ? 33 : 16;
+    const targetFrameMs = this.smokeMode ? 68 : this.mobile ? 30 : 0;
     if(now-this.lastPaint<targetFrameMs)return;
     this.lastPaint=now;
     const dt=Math.min((now-this.lastFrame)/1000,.1);this.lastFrame=now;
@@ -732,20 +742,19 @@ class AirHarpApp {
     for(const s of this.model.strings){
       if(!elasticIsHeld(s)){this.pullAudio.delete(s);continue;}
       const strain=elasticStretch(s),previous=this.pullAudio.get(s)??{strain:0,at:-Infinity};
-      if(this.audioReady&&this.audio.audioState==='running'&&s.volume>0&&strain>.025&&Math.abs(strain-previous.strain)>.025&&now-previous.at>150){
-        this.audio.pluck(s.midi+tensionPitch(this.model.tension),Math.min(.16,.045+strain*.2)*s.volume,65,{brightness:.22,decay:.975,pitchBend:Math.min(2.5,strain*4),position:.5,damping:this.model.damping,sustain:.2,instrument:this.instrument,stringId:s.id});
+      if(this.audioReady&&this.audio.audioState==='running'&&s.volume>0&&Math.abs(strain-previous.strain)>.003&&now-previous.at>45){
+        const midi=s.midi+tensionPitch(this.model.tension),bend=strainPitchBend(s);
+        const gliding=this.audio.bendString(s.id,midi+bend);
+        if(!gliding&&strain>.025)this.audio.pluck(midi,Math.min(.16,.045+strain*.2)*s.volume,90,{brightness:.22,decay:.975,pitchBend:bend,position:.5,damping:this.model.damping,sustain:.35,instrument:this.instrument,stringId:s.id,holdPitch:true});
         this.pullAudio.set(s,{strain,at:now});
       }
     }
-    if(this.audioReady)this.stage.setAudio(this.audio.getVisualLevels());
+    if(this.audioReady&&now-this.lastMeter>=50){this.stage.setAudio(this.audio.getVisualLevels());const level=this.audio.getOutputLevels();$('peak').textContent=level.peak.toFixed(2);this.lastMeter=now;}
     this.stage.update(dt,now);
     drawHands(this.handsCanvas,this.video,this.hands,this.mirror);
     
-    $('fps').textContent=String(Math.round(this.fps));
-    $('hands').textContent=String(this.hands.length);
-    $('strings').textContent=String(this.model.strings.length);
-    if(this.audioReady){const level=this.audio.getOutputLevels();$('peak').textContent=level.peak.toFixed(2);}
     if(now-this.lastDiagnosticsAt>300){
+      $('fps').textContent=String(Math.round(this.fps));$('hands').textContent=String(this.hands.length);$('strings').textContent=String(this.model.strings.length);
       this.lastDiagnosticsAt=now;
       const levels=this.audio.getOutputLevels();
       const s=this.model.strings.find(v=>v.id===this.selectedString);$('physical-debug').textContent='RMS '+levels.rms.toFixed(3)+' · Peak '+levels.peak.toFixed(3)+(s?' · 张力 '+Math.round(this.model.tension*100)+'% · '+(440*Math.pow(2,(s.midi+tensionPitch(this.model.tension)-69)/12)).toFixed(1)+' Hz · 伸长 '+(elasticStretch(s)*100).toFixed(1)+'%':'');

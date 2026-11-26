@@ -44,3 +44,19 @@ test('large time step and out-of-range pulls stay finite and capped',()=>{
  assert.ok(curvePoints(s).every(p=>Number.isFinite(p.x+p.y)));
  assert.ok(elasticStretch(s)<=1.5);
 });
+
+test('immediate taut V with fixed endpoints, no curved lag',()=>{
+ const model=new HarpModel(),s=model.add({x:.1,y:.5},{x:.9,y:.5},60,0)!;
+ elasticGrab(s,'left',.5,{x:.5,y:.5},0);elasticMove(s,'left',{x:.5,y:.75},100);
+ const p=curvePoints(s),y=p[12].y;assert.ok(y>.69);assert.equal(p[0].y,.5);assert.equal(p[24].y,.5);
+ for(let i=0;i<=24;i++){const expected=.5+(y-.5)*(1-Math.abs(i-12)/12);assert.ok(Math.abs(p[i].y-expected)<1e-9);}
+ const release=elasticRelease(s,'left')!;assert.ok(release.pitchBend>0);
+});
+test('two independent grips produce a taut fixed-end polyline',()=>{
+ const model=new HarpModel(),s=model.add({x:.1,y:.5},{x:.9,y:.5},60,0)!;
+ assert.ok(elasticGrab(s,'left',.25,{x:.3,y:.5},0));assert.ok(elasticGrab(s,'right',.75,{x:.7,y:.5},0));
+ elasticMove(s,'left',{x:.3,y:.7},100);elasticMove(s,'right',{x:.7,y:.3},100);
+ const p=curvePoints(s);assert.ok(p[6].y>.65);assert.ok(p[18].y<.35);assert.ok(Math.abs(p[12].y-(p[6].y+p[18].y)/2)<1e-9);
+ assert.deepEqual(p[0],s.a);assert.deepEqual(p[24],s.b);elasticRelease(s,'left');elasticRelease(s,'right');
+ for(let i=0;i<240;i++)stepElastic(s,1/60);assert.ok(curvePoints(s).every(v=>Math.abs(v.y-.5)<.015));
+});

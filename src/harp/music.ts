@@ -27,7 +27,7 @@ export function arpIndex(step: number, length: number, direction: ArpDirection, 
   return pos < length ? pos : period - pos;
 }
 
-export const DEFAULT_TENSION=.8;
+export const DEFAULT_TENSION=.85;
 export const normalizedTension=(v:number)=>Number.isFinite(v)?Math.max(0,Math.min(1,v)):DEFAULT_TENSION;
 export function tensionPitch(tension:number):number {
  return 6*Math.log2((.32+.85*normalizedTension(tension))/(.32+.85*DEFAULT_TENSION));

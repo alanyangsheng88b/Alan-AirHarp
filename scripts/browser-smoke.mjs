@@ -21,10 +21,10 @@ try {
   await page.waitForTimeout(1500);
   const tension=page.locator('#string-tension');
    report.defaultTension=await tension.inputValue();
-   if(report.defaultTension!=='80')throw Error('Expected 80% tension');
+   if(report.defaultTension!=='85')throw Error('Expected 85% tension');
    await tension.evaluate(el=>{el.value='100';el.dispatchEvent(new Event('input',{bubbles:true}));});
    if(await page.locator('#out-string-tension').textContent()!=='100%')throw Error('Tension slider failed');
-   await tension.evaluate(el=>{el.value='80';el.dispatchEvent(new Event('input',{bubbles:true}));});
+   await tension.evaluate(el=>{el.value='85';el.dispatchEvent(new Event('input',{bubbles:true}));});
    console.log('[smoke] desktop screenshot');
   try { await page.screenshot({path:'screenshots/desktop.png',fullPage:false,timeout:10000});
     report.screenshots.push('desktop.png'); }

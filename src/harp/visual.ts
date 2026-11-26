@@ -4,7 +4,7 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { HarpModel, type Vec2, type LightString } from './geometry';
-import {curvePoint,curvePoints,elasticStretch} from './elastic-string';
+import {curvePoints,elasticStretch,elasticRevision} from './elastic-string';
 
 export type StageTheme='neon'|'cyber'|'cosmic'|'minimal';
 export type StringFX='classic'|'electric'|'plasma'|'stardust'|'liquid'|'minimal';
@@ -77,7 +77,7 @@ const particleVert=[
 ].join('\n');
 const particleFrag='varying float vAlpha;varying vec3 vColor;void main(){float r=length(gl_PointCoord-.5);gl_FragColor=vec4(vColor*1.55,exp(-r*r*19.)*vAlpha);}';
 const rippleFrag='uniform vec3 uColor;uniform float uAge;varying vec2 vUv;void main(){float d=length((vUv-.5)*2.);float ring=exp(-pow((d-uAge*.95)*21.,2.));gl_FragColor=vec4(uColor,ring*(1.-uAge)*.35);}';
-type Strand={geometry:THREE.BufferGeometry;data:Float32Array;meshes:THREE.Mesh[];materials:THREE.ShaderMaterial[]};
+type Strand={revision:number;geometry:THREE.BufferGeometry;data:Float32Array;meshes:THREE.Mesh[];materials:THREE.ShaderMaterial[]};
 type Ripple={mesh:THREE.Mesh;material:THREE.ShaderMaterial;started:number;duration:number};
 
 export class LightStage {
@@ -164,8 +164,8 @@ export class LightStage {
   if(!force&&q===this.quality)return;
   this.quality=q;
   const dpr=new URLSearchParams(location.search).has('smoke')?1:
-   Math.min(window.devicePixelRatio,this.mobile?1.4:2,q==='high'?2:q==='balanced'?1.4:1);
-  this.renderer.setPixelRatio(dpr);this.composer?.setPixelRatio(Math.max(.7,dpr*(q==='high'?1:.8)));this.resize();
+   Math.min(window.devicePixelRatio,this.mobile?1.15:2,q==='high'?2:q==='balanced'?1.2:1);
+  this.renderer.setPixelRatio(dpr);this.composer?.setPixelRatio(Math.max(.55,dpr*(q==='high'?1:this.mobile?.6:.8)));this.resize();
  }
  setConfig(patch:Partial<StageConfig>):void{
   this.config={...this.config,...patch};
@@ -204,7 +204,7 @@ export class LightStage {
    const mesh=new THREE.Mesh(geometry,material);mesh.frustumCulled=false;this.scene.add(mesh);
    meshes.push(mesh);materials.push(material);
   }
-  return {geometry,data,meshes,materials};
+  return {revision:-1,geometry,data,meshes,materials};
  }
  emitPluck(s:LightString,p:Vec2,velocity:number,_position:number,now=performance.now()):void{
   if(this.stringFX!=='minimal')this.emitSparks(p,velocity,s.color);
@@ -241,10 +241,10 @@ export class LightStage {
   if(++this.frames%30===0){
    const total=this.sampleDt.reduce((a,b)=>a+b,0);
    this.averageFps=total?this.sampleDt.length/total:0;
-   if(this.config.quality==='auto'&&this.sampleDt.length>=120&&now-this.lastQualityChange>10000){
-    if(this.averageFps<(this.mobile?23:42)&&this.quality!=='power'){
+   if(this.config.quality==='auto'&&this.sampleDt.length>=60&&now-this.lastQualityChange>4000){
+    if(this.averageFps<(this.mobile?27:42)&&this.quality!=='power'){
      this.quality='power';this.applyQuality(true);this.lastQualityChange=now;
-    }else if(this.averageFps>(this.mobile?33:56)&&this.quality==='power'){
+    }else if(this.averageFps>(this.mobile?34:56)&&this.quality==='power'){
      this.quality='balanced';this.applyQuality(true);this.lastQualityChange=now;
     }
    }
@@ -272,16 +272,19 @@ export class LightStage {
   for(const s of this.model.strings){
    let r=this.stage.get(s.id);if(!r){r=this.createVisual(s);this.stage.set(s.id,r);}
    const dx=s.b.x-s.a.x,dy=s.b.y-s.a.y,len=Math.max(.001,Math.hypot(dx,dy)),nx=-dy/len,ny=dx/len;
-   for(let j=0;j<COUNT;j++){
-    const t=j/(COUNT-1),p=curvePoint(s,t),a=curvePoint(s,Math.max(0,t-.0125)),b=curvePoint(s,Math.min(1,t+.0125));
-    const dx=b.x-a.x,dy=b.y-a.y,len=Math.max(.00001,Math.hypot(dx,dy));
-    const normal=r.geometry.getAttribute('aNormal') as THREE.BufferAttribute;
-    for(let k=0;k<2;k++){const offset=j*6+k*3;r.data[offset]=p.x;
-     r.data[offset+1]=p.y;r.data[offset+2]=0;normal.setXY(j*2+k,-dy/len,dx/len);}
+   const rev=elasticRevision(s);
+   if(r.revision!==rev){
+    const points=curvePoints(s),n=points.length-1,normal=r.geometry.getAttribute('aNormal') as THREE.BufferAttribute;
+    for(let j=0;j<COUNT;j++){
+     const u=j/(COUNT-1)*n,i=Math.min(n-1,Math.floor(u)),t=u-i,a=points[i],b=points[i+1];
+     const x=a.x+(b.x-a.x)*t,y=a.y+(b.y-a.y)*t;
+     const dx=b.x-a.x,dy=b.y-a.y,len=Math.max(.00001,Math.hypot(dx,dy));
+     for(let k=0;k<2;k++){const offset=j*6+k*3;r.data[offset]=x;r.data[offset+1]=y;r.data[offset+2]=0;normal.setXY(j*2+k,-dy/len,dx/len);}
+    }
+    r.geometry.getAttribute('position').needsUpdate=true;r.geometry.getAttribute('aNormal').needsUpdate=true;r.revision=rev;
    }
-   r.geometry.getAttribute('position').needsUpdate=true;r.geometry.getAttribute('aNormal').needsUpdate=true;
    const elapsed=now-s.lastPluck,pulse=elapsed>=0&&elapsed<1600?elapsed/1000:-2;
-   for(const mesh of r.meshes)mesh.visible=this.harpVisible;
+   for(let k=0;k<r.meshes.length;k++)r.meshes[k].visible=this.harpVisible&&(k!==2||this.quality!=='power');
    for(const mat of r.materials){
     mat.uniforms.uFX.value=['classic','electric','plasma','stardust','liquid','minimal'].indexOf(this.stringFX);
     mat.uniforms.uNormal.value.set(nx,ny);
