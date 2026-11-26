@@ -1,0 +1,4 @@
+import {test} from 'node:test';import assert from 'node:assert/strict';import {meterBeats,evenly,occurrences,swingPhase} from '../src/rhythm-clock.ts';
+test('polyrhythm 3:2 and 4:3 share one bar',()=>{assert.deepEqual(evenly(3),[0,1/3,2/3]);assert.deepEqual(evenly(2),[0,.5]);assert.deepEqual(evenly(4),[0,.25,.5,.75]);});
+test('half-open lookahead windows do not repeat events',()=>{assert.deepEqual(occurrences(.25,0,.25),[]);assert.deepEqual(occurrences(.25,.25,1.25),[.25]);assert.deepEqual(occurrences(.25,1.25,2.26),[1.25,2.25]);});
+test('swing leaves downbeats and shifts offbeats',()=>{assert.equal(swingPhase(0,8,.3),0);assert.equal(swingPhase(.25,8,.3),.25);assert.equal(swingPhase(.125,8,.3),.1625);assert.equal(meterBeats('3/4'),3);assert.equal(meterBeats('6/8'),3);});
