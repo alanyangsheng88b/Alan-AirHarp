@@ -40,7 +40,8 @@ export class ContinuousStringCollider {
   private maxGapMs:number; private minMovement:number;
   private contacts=new Map<string,{pointer:string;string:LightString;grip:string;side:number;anchor:Vec2;normal:Vec2;position:number;start:number}>();
   private touched=new Set<string>();
-  constructor(minSpeed = 0.14, cooldownMs = 95,maxGapMs=140,minMovement=.009,private readonly onTouch?:(id:number)=>void) { this.minSpeed = minSpeed; this.cooldownMs = cooldownMs;this.maxGapMs=maxGapMs;this.minMovement=minMovement; }
+  private readonly onTouch?: (id:number)=>void;
+  constructor(minSpeed = 0.14, cooldownMs = 95,maxGapMs=140,minMovement=.009,onTouch?:(id:number)=>void) { this.minSpeed = minSpeed; this.cooldownMs = cooldownMs;this.maxGapMs=maxGapMs;this.minMovement=minMovement;this.onTouch=onTouch; }
   sample(pointerId: string, point: Vec2, now: number, strings: LightString[], enabled = true): Strike[] {
     if (!Number.isFinite(point.x) || !Number.isFinite(point.y)) return [];
     const before = this.previous.get(pointerId);
