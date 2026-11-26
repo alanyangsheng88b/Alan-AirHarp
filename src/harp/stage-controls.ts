@@ -3,7 +3,7 @@ import { DEFAULT_STAGE, type StageConfig, type StageQuality, type StageTheme, ty
 type StageDisplay='standard'|'immersive'|'record';
 const STORAGE='alan-airharp-v13-stage';
 const clamp=(x:number,a:number,b:number)=>Math.min(b,Math.max(a,x));
-const themes:Record<StageTheme,string>={neon:'Neon Void · 霓虹虚空',cyber:'Cyber Stage · 赛博舞台',cosmic:'Cosmic Harp · 星云竖琴',minimal:'Minimal Studio · 极简摄影棚'};
+const themes:Record<StageTheme,string>={neon:'Neon Void · 霓虹虚空',cyber:'Cyber Stage · 赛博舞台',cosmic:'Cosmic Harp · 星云竖琴',minimal:'Minimal Studio · 极简摄影棚',paper:'Paper Strings · 纸面手绘'};
 const levels:Record<StageQuality,string>={auto:'自动适配',high:'高画质',balanced:'均衡',power:'省电'};
 const slider=(id:string,label:string,v:number,max=2)=>
  '<label class="stage-range">'+label+' <output id="visual-out-'+id+'">'+Math.round(v*100)+'%</output>'+

@@ -6,14 +6,14 @@ import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { HarpModel, type Vec2, type LightString } from './geometry';
 import {curvePoints,elasticStretch,elasticRevision} from './elastic-string';
 
-export type StageTheme='neon'|'cyber'|'cosmic'|'minimal';
+export type StageTheme='neon'|'cyber'|'cosmic'|'minimal'|'paper';
 export type StringFX='classic'|'electric'|'plasma'|'stardust'|'liquid'|'minimal';
 export type StageQuality='auto'|'high'|'balanced'|'power';
 export type StageConfig={theme:StageTheme;quality:StageQuality;bloom:boolean;intensity:number;radius:number;threshold:number;exposure:number;particles:number;brightness:number;vibration:number;ripple:boolean;musicReactive:boolean};
 export type AudioVisual={rms:number;peak:number;low:number;mid:number;high:number};
 export const DEFAULT_STAGE:StageConfig={theme:'neon',quality:'auto',bloom:true,intensity:.78,radius:.48,threshold:.2,exposure:1,particles:.75,brightness:.85,vibration:.85,ripple:true,musicReactive:true};
 const clamp=(n:number,a:number,b:number)=>Math.max(a,Math.min(b,n));
-const themeId:Record<StageTheme,number>={neon:0,cyber:1,cosmic:2,minimal:3};
+const themeId:Record<StageTheme,number>={neon:0,cyber:1,cosmic:2,minimal:3,paper:3};
 const COUNT=80,PARTICLES=512;
 const lineVertex=[
 'attribute float aT;attribute float aSide;attribute vec2 aNormal;uniform float uWidth;',

@@ -8,13 +8,13 @@ const dist=(a:Vec2,b:Vec2)=>Math.hypot(a.x-b.x,a.y-b.y);
 const tension=(s:LightString)=>normalizedTension(s.tension??DEFAULT_TENSION);
 const pullLimit=(s:LightString)=>Math.min(.36,dist(s.a,s.b)*(.56-.30*tension(s))*(.7+.6*(s.elasticity??.58)));
 type Grip={index:number;target:Vec2;speed:number;at:number;offset:Vec2};
-type State={p:Vec2[];prev:Vec2[];next:Vec2[];rest:Vec2[];a:Vec2;b:Vec2;grips:Map<string,Grip>;acc:number;strain:number;awake:boolean;revision:number};
+type State={p:Vec2[];prev:Vec2[];next:Vec2[];rest:Vec2[];a:Vec2;b:Vec2;grips:Map<string,Grip>;acc:number;strain:number;awake:boolean;revision:number;modal:{time:number;amp:number;position:number;direction:number}|null};
 const states=new WeakMap<LightString,State>();let revision=0;
 function state(s:LightString):State{
  let q=states.get(s);
  if(!q||q.a.x!==s.a.x||q.a.y!==s.a.y||q.b.x!==s.b.x||q.b.y!==s.b.y){
   const rest=Array.from({length:N+1},(_,i)=>lerp(s.a,s.b,i/N));
-  q={p:rest.map(v=>({...v})),prev:rest.map(v=>({...v})),next:rest.map(v=>({...v})),rest,a:{...s.a},b:{...s.b},grips:new Map(),acc:0,strain:0,awake:false,revision:++revision};states.set(s,q);
+  q={p:rest.map(v=>({...v})),prev:rest.map(v=>({...v})),next:rest.map(v=>({...v})),rest,a:{...s.a},b:{...s.b},grips:new Map(),acc:0,strain:0,awake:false,revision:++revision,modal:null};states.set(s,q);
  }
  return q;
 }
@@ -53,7 +53,7 @@ function hold(q:State):void{
   for(let i=i0;i<=i1;i++){const u=(i-i0)/(i1-i0);const x=a.x+(b.x-a.x)*u,y=a.y+(b.y-a.y)*u;q.p[i].x=q.prev[i].x=x;q.p[i].y=q.prev[i].y=y;}
   i0=i1;a=b;
  }
- q.acc=0;q.awake=true;measure(q);q.revision=++revision;
+ q.acc=0;q.awake=true;q.modal=null;measure(q);q.revision=++revision;
 }
 export function elasticGrab(s:LightString,id:string,t:number,p:Vec2,now:number):boolean{
  const q=state(s),index=clamp(Math.round(t*N),1,N-1);
@@ -83,11 +83,13 @@ export function elasticRelease(s:LightString,id:string):ElasticRelease|null{
  q.grips.delete(id);q.awake=true;q.acc=0;
  if(q.grips.size)hold(q);
  if(d<.008||energy<.002)return null;
+ if(s.physics==='classic'&&!q.grips.size)q.modal={time:0,amp:Math.min(1,Math.sqrt(energy)),position:g.index/N,direction:Math.sign((point.y-q.rest[g.index].y)*(s.b.x-s.a.x)-(point.x-q.rest[g.index].x)*(s.b.y-s.a.y))||1};
  return {position:g.index/N,point,energy,velocity:clamp(Math.sqrt(energy)*.85+g.speed*.045,.06,1),pitchBend,brightness:clamp(.32+Math.sqrt(energy)*.48+g.speed*.055+.12*t,.25,.98),durationMs:180+s.sustain*460*Math.sqrt(energy)};
 }
 /** Contact damping preserves the geometry but absorbs motion. */
 export function elasticDamp(s:LightString):void{
  const q=state(s);if(q.grips.size)return;
+ if(q.modal){q.modal=null;}
  for(let i=1;i<N;i++){const p=q.p[i],r=q.rest[i];p.x=r.x+(p.x-r.x)*.22;p.y=r.y+(p.y-r.y)*.22;q.prev[i].x=p.x;q.prev[i].y=p.y;}
  measure(q);q.revision=++revision;q.awake=true;
 }
@@ -98,6 +100,8 @@ export function elasticDrop(s:LightString,id:string):void{
 export function elasticImpulse(s:LightString,t:number,amount:number,direction=1):void{
  const q=state(s),idx=clamp(Math.round(t*N),1,N-1),len=Math.max(.06,dist(s.a,s.b));
  if(q.grips.size)return;
+ if(s.physics==='classic'||s.physics==='hybrid'){q.modal={time:0,amp:Math.min(1,amount+(q.modal?.amp??0)*.35),position:t,direction};q.awake=true;return;}
+ q.modal=null;
  const nx=-(s.b.y-s.a.y)/len,ny=(s.b.x-s.a.x)/len;
  // A fast sweep can cross between camera frames. Deposit the equivalent
  // triangular displacement instantly, preserving existing node velocities.
@@ -113,6 +117,13 @@ export function elasticImpulse(s:LightString,t:number,amount:number,direction=1)
  * Visual frequencies are intentionally below acoustic frequencies. */
 export function stepElastic(s:LightString,dt:number):void{
  const q=state(s);if(q.grips.size||!q.awake)return;
+ if(q.modal){
+  const m=q.modal;m.time+=clamp(Number.isFinite(dt)?dt:0,0,.1);const len=Math.max(.0001,dist(q.a,q.b)),nx=-(q.b.y-q.a.y)/len,ny=(q.b.x-q.a.x)/len;
+  const decay=Math.exp(-3.2*m.time/Math.max(.15,s.sustain)),freq=3+Math.max(0,s.midi-45)*.08;
+  for(let i=1;i<N;i++){const t=i/N,base=q.rest[i],v=(Math.sin(Math.PI*t)*Math.sin(m.time*2*Math.PI*freq+s.phase)+.3*Math.sin(3*Math.PI*t)*Math.sin(m.time*24+s.phase))*m.amp*.019*decay*m.direction;q.p[i].x=q.prev[i].x=base.x+nx*v;q.p[i].y=q.prev[i].y=base.y+ny*v;}
+  if(decay*m.amp<.001){for(let i=1;i<N;i++){q.p[i].x=q.prev[i].x=q.rest[i].x;q.p[i].y=q.prev[i].y=q.rest[i].y;}q.modal=null;q.awake=false;}
+  measure(q);q.revision=++revision;return;
+ }
  q.acc+=clamp(Number.isFinite(dt)?dt:0,0,.1);
  const len=Math.max(.06,dist(s.a,s.b)),t=tension(s),limit=Math.min(.48,len*(.8-.36*t));
  const drag=Math.exp(-H*(3.5+2.2*t)*(.4+1.4*(s.damping??.45))/Math.max(.15,s.sustain));
