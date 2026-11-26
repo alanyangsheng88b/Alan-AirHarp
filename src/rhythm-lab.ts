@@ -92,7 +92,7 @@ export class RhythmLab{
  stop(){this.pause();this.offset=0;this.scheduled=0;}
  private schedule(){
   if(!this.playing||this.audio.audioState!=='running')return;
-  const now=Tone.immediate(),pos=this.position();if(!this.p.loop&&pos>=1){this.stop();return;}
+  const pos=this.position();if(!this.p.loop&&pos>=1){this.stop();return;}
   const from=Math.max(0,this.scheduled,pos+.005/this.bar),to=Math.min(this.p.loop?Infinity:1,pos+.09/this.bar);if(to<=from)return;
   const fire=(e:Event,kind:'node'|'note')=>{if(e.muted)return;const phase=swingPhase(e.phase,this.steps,this.p.swing);for(const n of occurrences(phase,from,to)){const at=this.anchor+(n-this.offset)*this.bar;if(kind==='node')this.audio.rhythmHit(this.p.sounds[e.track]||'hat',e.velocity,at);else this.audio.pluckAt(e.midi,e.velocity,Math.max(25,e.length*this.bar*1000),at);}};
   for(const n of this.p.nodes)fire(n,'node');for(const n of this.p.notes)fire(n,'note');
