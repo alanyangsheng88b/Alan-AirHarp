@@ -1,6 +1,6 @@
 import * as Tone from 'tone';
 
-export type EngineType = 'superwave' | 'karplus' | 'wavetable' | 'pad' | 'analog';
+export type EngineType = 'superwave' | 'karplus' | 'wavetable' | 'pad' | 'analog' | 'physical';
 export type FilterType = 'lowpass' | 'bandpass' | 'highpass';
 
 const VOICE_COUNT = 16; // at least 8 overlapping light-string plucks
@@ -24,13 +24,15 @@ const ENVELOPE_SHAPES: Record<EngineType, { attack: number; decay: number; relea
   wavetable: { attack: 0.02, decay: 0.15, release: 0.32 },
   pad: { attack: 0.9, decay: 0.6, release: 1.8 },
   analog: { attack: 0.06, decay: 0.25, release: 0.6 },
+  physical: { attack: .003, decay: .08, release: 1.6 },
 };
 
 function midiToFreq(midi: number): number {
   return Tone.Frequency(midi, 'midi').toFrequency();
 }
 
-export type PluckProfile={brightness:number;decay:number;pitchBend:number;position?:number};
+export type Instrument = 'classical'|'steel'|'harp'|'guzheng'|'electric'|'light';
+export type PluckProfile={brightness:number;decay:number;pitchBend:number;position?:number;damping?:number;sustain?:number;instrument?:Instrument;stringId?:number};
 interface Voice {
   readonly output: Tone.ToneAudioNode;
   trigger(freq: number, velocity: number, at?: number, profile?:PluckProfile): void;
@@ -80,9 +82,11 @@ class WorkletVoice implements Voice {
   private node: AudioWorkletNode;
   private envelope: Tone.AmplitudeEnvelope;
   private mode: 'message' | 'param';
+  private physical: boolean;
 
-  constructor(processorName: 'ks-processor' | 'wavetable-processor', mode: 'message' | 'param', shape: EngineType, sustain: number) {
+  constructor(processorName: 'ks-processor' | 'wavetable-processor' | 'physical-string-processor', mode: 'message' | 'param', shape: EngineType, sustain: number) {
     this.mode = mode;
+    this.physical = shape === 'physical';
     this.envelope = new Tone.AmplitudeEnvelope({ ...ENVELOPE_SHAPES[shape], sustain });
     // Tone.getContext().rawContext is NOT a native BaseAudioContext — Tone
     // builds it via the `standardized-audio-context` ponyfill, which fails
@@ -105,12 +109,12 @@ class WorkletVoice implements Voice {
 
   trigger(freq: number, velocity: number, at = Tone.now(),profile?:PluckProfile): void {
     if (this.mode === 'message') {
-      this.node.port.postMessage({ type: 'pluck', frequency: freq, brightness:profile?.brightness, decay:profile?.decay, position:profile?.position });
+      this.node.port.postMessage({ type: 'pluck', frequency: freq, brightness:profile?.brightness, decay:profile?.decay, position:profile?.position, ...(this.physical?{at,velocity,nominalFrequency:freq/Math.pow(2,(profile?.pitchBend??0)/12),damping:profile?.damping,sustain:profile?.sustain,instrument:profile?.instrument}: {}) });
     } else {
       const param = this.node.parameters.get('frequency')!;
       param.setValueAtTime(freq, at);
     }
-    this.envelope.attack=profile&&this.mode==='message' ? .004+.022*(1-profile.brightness) : this.mode==='message'?ENVELOPE_SHAPES.karplus.attack:ENVELOPE_SHAPES.wavetable.attack;
+    this.envelope.attack=this.physical ? .003 : profile&&this.mode==='message' ? .004+.022*(1-profile.brightness) : this.mode==='message'?ENVELOPE_SHAPES.karplus.attack:ENVELOPE_SHAPES.wavetable.attack;
     this.envelope.triggerAttack(at, velocity);
   }
 
@@ -230,7 +234,8 @@ class AnalogVoice implements Voice {
 // themselves for why they aren't TypeScript run through the bundler).
 // import.meta.env.BASE_URL carries the /air-synth/ GitHub Pages subpath in
 // production and '/' in dev, so this resolves correctly in both.
-const workletModules: Record<'karplus' | 'wavetable', string> = {
+const workletModules: Record<'karplus' | 'wavetable' | 'physical', string> = {
+  physical: `${import.meta.env.BASE_URL}worklets/physical-string-processor.js`,
   karplus: `${import.meta.env.BASE_URL}worklets/karplus-strong-processor.js`,
   wavetable: `${import.meta.env.BASE_URL}worklets/wavetable-processor.js`,
 };
@@ -255,6 +260,9 @@ export class AudioEngine {
   private panner!: Tone.Panner;
   private masterGain!: Tone.Gain;
   private outputBus!: Tone.Gain;
+  private limiter!: Tone.Limiter;
+  private compressor!: Tone.Compressor;
+  private eq!: Tone.EQ3;
   private backingGain!: Tone.Gain;
   private backingPlayer: Tone.Player | null = null;
   private backingObjectUrl: string | null = null;
@@ -322,12 +330,15 @@ export class AudioEngine {
     this.backingGain = new Tone.Gain(DEFAULT_BACKING_VOLUME);
     this.masterGain.connect(this.outputBus);
     this.backingGain.connect(this.outputBus);
-    this.outputBus.toDestination();
+    this.eq=new Tone.EQ3();
+    this.compressor=new Tone.Compressor({threshold:-18,ratio:3,attack:.005,release:.15});
+    this.limiter=new Tone.Limiter(-1);
+    this.outputBus.chain(this.eq,this.compressor,this.limiter,Tone.Destination);
     this.waveform = new Tone.Waveform(512);
-    this.outputBus.connect(this.waveform);
+    this.limiter.connect(this.waveform);
     // Post-FX bus: includes backing track and all five Air-Synth engines.
     this.spectrum = new Tone.FFT(512);
-    this.outputBus.connect(this.spectrum);
+    this.limiter.connect(this.spectrum);
 
     // Tone.Reverb generates its impulse response asynchronously in the
     // background; without waiting for it, the reverb send is briefly just
@@ -359,9 +370,9 @@ export class AudioEngine {
       this.switching = true;
       let next: Voice[] = [];
       try {
-        if (type === 'karplus' || type === 'wavetable') await this.ensureWorkletLoaded(type);
+        if (type === 'karplus' || type === 'wavetable' || type === 'physical') await this.ensureWorkletLoaded(type);
         if (type !== this.requestedEngine) return;
-        next = Array.from({length: VOICE_COUNT}, () => this.createVoice(type));
+        next = Array.from({length: type==='physical'?24:VOICE_COUNT}, () => this.createVoice(type));
         for (const v of next) v.output.connect(this.voiceBus);
         this.heldVoice?.release();
         this.heldVoice = null;
@@ -384,7 +395,7 @@ export class AudioEngine {
     return this.engineType;
   }
 
-  private async ensureWorkletLoaded(type: 'karplus' | 'wavetable'): Promise<void> {
+  private async ensureWorkletLoaded(type: 'karplus' | 'wavetable' | 'physical'): Promise<void> {
     if (this.workletsLoaded.has(type)) return;
     // Tone.Context.addAudioWorkletModule() caches a single shared promise
     // per context regardless of which URL was requested — loading a second,
@@ -419,6 +430,8 @@ export class AudioEngine {
     switch (type) {
       case 'superwave':
         return new SuperwaveVoice(this.sustain);
+      case 'physical':
+        return new WorkletVoice('physical-string-processor','message','physical',this.sustain);
       case 'karplus':
         return new WorkletVoice('ks-processor', 'message', 'karplus', this.sustain);
       case 'wavetable':
@@ -442,7 +455,7 @@ export class AudioEngine {
   /** Polyphonic one-shot pluck. Unlike noteOn/noteOff, does not mutate
    * the continuous Air-Synth held voice, so independent strings can ring. */
   pluck(midi: number, velocity = 0.75, durationMs = 180,profile?:PluckProfile): void {
-    this.pluckAt(midi, velocity, durationMs, Tone.now(),profile);
+    this.pluckAt(midi, velocity, durationMs, this.engineType==='physical'?Tone.immediate()+.008:Tone.now(),profile);
   }
   /** Tone.Transport passes a timestamp on the audio clock for tight arpeggio timing. */
   pluckAt(midi: number, velocity = 0.75, durationMs = 180, at = Tone.now(),profile?:PluckProfile): void {
@@ -452,11 +465,11 @@ export class AudioEngine {
     const token = (this.generation.get(voice) ?? 0) + 1;
     this.generation.set(voice, token);
     voice.trigger(midiToFreq(midi+(profile?.pitchBend??0)), Math.max(0.05, Math.min(1, velocity)), at,profile);
-    if(profile&&Math.abs(profile.pitchBend)>.001){
+    if(this.engineType!=='physical'&&profile&&Math.abs(profile.pitchBend)>.001){
       const bendDelay=Math.max(0,(at-Tone.immediate())*1000)+35;
       setTimeout(()=>{if(this.generation.get(voice)===token)voice.glideTo(midiToFreq(midi));},bendDelay);
     }
-    const holdMs=this.engineType==='pad'?Math.max(durationMs,1000):durationMs;
+    const holdMs=this.engineType==='physical'?Math.max(durationMs,1200*(profile?.sustain??1)):this.engineType==='pad'?Math.max(durationMs,1000):durationMs;
     const delayMs = Math.max(0, (at - Tone.immediate()) * 1000) + holdMs;
     setTimeout(() => { if (this.generation.get(voice) === token) voice.release(); }, delayMs);
   }
@@ -548,6 +561,9 @@ export class AudioEngine {
     for (const voice of this.voices) voice.setSustain(value);
   }
 
+  setDistortion(value:number):void {if(this.started)this.saturator.wet.rampTo(value,PARAM_RAMP_SECONDS);}
+  setEQ(value:number):void {if(this.started){this.eq.low.rampTo(-value*6,PARAM_RAMP_SECONDS);this.eq.high.rampTo(value*6,PARAM_RAMP_SECONDS);}}
+  setCompression(value:number):void {if(this.started)this.compressor.ratio.rampTo(1+value*7,PARAM_RAMP_SECONDS);}
   setPan(pan: number): void {
     if (!this.started) return;
     this.panner.pan.rampTo(pan, PARAM_RAMP_SECONDS);
@@ -561,7 +577,7 @@ export class AudioEngine {
   getRecordingDestinationStream(): MediaStream {
     if (!this.recordingDestination) {
       this.recordingDestination = Tone.getContext().createMediaStreamDestination();
-      this.outputBus.connect(this.recordingDestination);
+      this.limiter.connect(this.recordingDestination);
     }
     return this.recordingDestination.stream;
   }

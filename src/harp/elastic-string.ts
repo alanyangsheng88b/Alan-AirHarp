@@ -3,7 +3,7 @@ export type ElasticRelease={position:number;point:Vec2;velocity:number;energy:nu
 import {DEFAULT_TENSION,normalizedTension} from './music.ts';
 const N=24, H=1/240;
 const tension=(s:LightString)=>normalizedTension(s.tension??DEFAULT_TENSION);
-const pullLimit=(s:LightString)=>Math.min(.36,dist(s.a,s.b)*(.60-.34*tension(s)));
+const pullLimit=(s:LightString)=>Math.min(.36,dist(s.a,s.b)*(.60-.34*tension(s))*(.7+.6*(s.elasticity??.5)));
 export const elasticIsHeld=(s:LightString)=>state(s).grips.size>0;
 const clamp=(x:number,a:number,b:number)=>Math.max(a,Math.min(b,x));
 const lerp=(a:Vec2,b:Vec2,t:number)=>({x:a.x+(b.x-a.x)*t,y:a.y+(b.y-a.y)*t});
@@ -64,7 +64,7 @@ export function elasticImpulse(s:LightString,t:number,amount:number):void{
  const nx=-(s.b.y-s.a.y)/len,ny=(s.b.x-s.a.x)/len;
  for(let i=Math.max(1,idx-2);i<=Math.min(N-1,idx+2);i++){
   if([...q.grips.values()].some(g=>g.index===i))continue;
-  const f=(1-Math.abs(i-idx)/3)*clamp(amount,0,1)*len*(.027-.012*tension(s));
+  const f=(1-Math.abs(i-idx)/3)*clamp(amount,0,1)*len*(.027-.012*tension(s))*(.4+1.2*(s.sensitivity??.5));
   q.prev[i]={x:q.prev[i].x-nx*f,y:q.prev[i].y-ny*f};
  }
 }
@@ -75,9 +75,9 @@ export function stepElastic(s:LightString,dt:number):void{
  const q=state(s);q.acc+=clamp(Number.isFinite(dt)?dt:0,0,.1);
  const len=Math.max(.06,dist(s.a,s.b)),limit=Math.min(.48,len*(.8-.36*tension(s)));
  while(q.acc+1e-9>=H){
-  q.acc-=H;const t=tension(s),drag=Math.exp(-H*(3.5+2.2*t)/Math.max(.15,s.sustain));
+  q.acc-=H;const t=tension(s),drag=Math.exp(-H*(3.5+2.2*t)*(.4+1.4*(s.damping??.45))/Math.max(.15,s.sustain));
   // Explicit damped wave: coefficient remains below the CFL limit.
-  const wave=clamp(.17+.67*t+elasticStretch(s)*.08,.17,.91);
+  const wave=clamp(.17+.67*t+elasticStretch(s)*.08+.08*((s.elasticity??.65)-.65),.17,.91);
   const pins=new Map<number,Vec2>();
   for(const g of q.grips.values()){
    const base=lerp(s.a,s.b,g.index/N),dx=g.target.x-base.x,dy=g.target.y-base.y;

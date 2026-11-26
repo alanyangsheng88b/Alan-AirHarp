@@ -16,6 +16,7 @@ export const ENGINE_LABELS: Record<EngineType, string> = {
   wavetable: 'Wavetable',
   pad: 'Pad',
   analog: 'Analog',
+  physical: 'Physical String',
 };
 const FILTER_LABELS: Record<FilterType, string> = {
   lowpass: 'Lowpass',
