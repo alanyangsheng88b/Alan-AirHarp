@@ -11,3 +11,7 @@ export function euclidean(n:number,k:number,rotation=0):boolean[]{
 }
 export const METERS=['2/4','3/4','4/4','5/4','7/4','6/8','7/8','9/8','12/8'];
 export const rhythmGroups=(meter:string):number[]=>({'5/4':[3,2],'7/4':[4,3],'7/8':[2,2,3],'6/8':[3,3],'9/8':[3,3,3],'12/8':[3,3,3,3]} as Record<string,number[]>)[meter]??Array.from({length:Number(meter.split('/')[0])},()=>1);
+
+/** Track cycle in master bars: 12 steps against 16 gives a 3/4-bar loop. */
+export function trackOccurrences(phase:number,from:number,to:number,trackSteps:number,masterSteps:number){const cycle=Math.max(1,Math.min(64,trackSteps))/Math.max(1,masterSteps);return occurrences(phase,from/cycle,to/cycle).map(x=>x*cycle);}
+export function trackPhase(masterPosition:number,trackSteps:number,masterSteps:number){const cycle=Math.max(1,Math.min(64,trackSteps))/Math.max(1,masterSteps);return ((masterPosition/cycle)%1+1)%1;}
