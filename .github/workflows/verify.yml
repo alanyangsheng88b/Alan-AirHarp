@@ -1,7 +1,8 @@
-name: Verify ALAN Sound Lab V1.20
+name: Verify ALAN Sound Lab V1.21
 on:
   push:
-    branches: [feature/airharp-v1, feature/airharp-v1.2, feature/airharp-v1.3-cinematic-stage, feature/airharp-v1.11-realistic-string-dynamics, feature/airharp-v1.12-acoustic-realism, feature/airharp-v1.13-ball-physics-themes, feature/airharp-v1.14-rhythm-melody-lab, feature/airharp-v1.15-interactive-sound-design, feature/airharp-v1.16-visual-sound-studio, feature/airharp-v1.17-alan-sound-lab, feature/airharp-v1.18-rhythm-gesture-studio, feature/airharp-v1.19-unified-audio-visualizer, feature/airharp-v1.20-unified-music-studio]
+    branches: [feature/airharp-v1, feature/airharp-v1.2, feature/airharp-v1.3-cinematic-stage, feature/airharp-v1.11-realistic-string-dynamics, feature/airharp-v1.12-acoustic-realism, feature/airharp-v1.13-ball-physics-themes, feature/airharp-v1.14-rhythm-melody-lab, feature/airharp-v1.15-interactive-sound-design, feature/airharp-v1.16-visual-sound-studio, feature/airharp-v1.17-alan-sound-lab, feature/airharp-v1.18-rhythm-gesture-studio, feature/airharp-v1.19-unified-audio-visualizer, feature/airharp-v1.20-unified-music-studio, feature/airharp-v1.21-physical-hybrid-studio]
+  workflow_dispatch:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
 permissions:
@@ -12,7 +13,7 @@ concurrency:
 jobs:
   unit-and-build:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -20,12 +21,18 @@ jobs:
           node-version: 22
           cache: npm
       - name: Install frozen dependencies
-        run: npm ci --no-audit --no-fund
+        id: install
+        run: |
+          set -o pipefail
+          node --version | tee environment.log
+          npm --version | tee -a environment.log
+          npm ci --no-audit --no-fund 2>&1 | tee install.log
       - name: Node regression and model tests
         run: |
           set -o pipefail
           npm test 2>&1 | tee unit-test.log
       - name: TypeScript and production build
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: |
           set -o pipefail
           npm run build 2>&1 | tee production-build.log
@@ -33,15 +40,17 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: v20-unit-build-diagnostics
+          name: v21-unit-build-diagnostics
           path: |
+            environment.log
+            install.log
             unit-test.log
             production-build.log
           if-no-files-found: warn
       - name: Save production build
         uses: actions/upload-artifact@v4
         with:
-          name: airharp-v16-site-dist
+          name: airharp-v21-site-dist
           path: dist/
   chromium-browser:
     needs: unit-and-build
@@ -74,10 +83,11 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: airharp-v16-browser-evidence
+          name: airharp-v21-browser-evidence
           path: |
             screenshots/*.png
             screenshots/browser-report.json
+            /tmp/airharp-vite.log
           if-no-files-found: warn
 # Real iPhone Safari and Mac Safari camera/audio tests are NOT covered by CI.
 # They remain manual device acceptance requirements; passing CI is insufficient.
