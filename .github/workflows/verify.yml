@@ -1,7 +1,7 @@
-name: Verify AirHarp V1.15
+name: Verify AirHarp V1.16
 on:
   push:
-    branches: [feature/airharp-v1, feature/airharp-v1.2, feature/airharp-v1.3-cinematic-stage, feature/airharp-v1.11-realistic-string-dynamics, feature/airharp-v1.12-acoustic-realism, feature/airharp-v1.13-ball-physics-themes, feature/airharp-v1.14-rhythm-melody-lab, feature/airharp-v1.15-interactive-sound-design]
+    branches: [feature/airharp-v1, feature/airharp-v1.2, feature/airharp-v1.3-cinematic-stage, feature/airharp-v1.11-realistic-string-dynamics, feature/airharp-v1.12-acoustic-realism, feature/airharp-v1.13-ball-physics-themes, feature/airharp-v1.14-rhythm-melody-lab, feature/airharp-v1.15-interactive-sound-design, feature/airharp-v1.16-visual-sound-studio]
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
 permissions:
@@ -28,7 +28,7 @@ jobs:
       - name: Save production build
         uses: actions/upload-artifact@v4
         with:
-          name: airharp-v15-site-dist
+          name: airharp-v16-site-dist
           path: dist/
   chromium-browser:
     needs: unit-and-build
@@ -57,7 +57,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: airharp-v15-browser-evidence
+          name: airharp-v16-browser-evidence
           path: |
             screenshots/*.png
             screenshots/browser-report.json
