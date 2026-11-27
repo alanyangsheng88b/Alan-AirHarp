@@ -1,7 +1,7 @@
-name: Verify ALAN Sound Lab V1.19
+name: Verify ALAN Sound Lab V1.20
 on:
   push:
-    branches: [feature/airharp-v1, feature/airharp-v1.2, feature/airharp-v1.3-cinematic-stage, feature/airharp-v1.11-realistic-string-dynamics, feature/airharp-v1.12-acoustic-realism, feature/airharp-v1.13-ball-physics-themes, feature/airharp-v1.14-rhythm-melody-lab, feature/airharp-v1.15-interactive-sound-design, feature/airharp-v1.16-visual-sound-studio, feature/airharp-v1.17-alan-sound-lab, feature/airharp-v1.18-rhythm-gesture-studio, feature/airharp-v1.19-unified-audio-visualizer]
+    branches: [feature/airharp-v1, feature/airharp-v1.2, feature/airharp-v1.3-cinematic-stage, feature/airharp-v1.11-realistic-string-dynamics, feature/airharp-v1.12-acoustic-realism, feature/airharp-v1.13-ball-physics-themes, feature/airharp-v1.14-rhythm-melody-lab, feature/airharp-v1.15-interactive-sound-design, feature/airharp-v1.16-visual-sound-studio, feature/airharp-v1.17-alan-sound-lab, feature/airharp-v1.18-rhythm-gesture-studio, feature/airharp-v1.19-unified-audio-visualizer, feature/airharp-v1.20-unified-music-studio]
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
 permissions:

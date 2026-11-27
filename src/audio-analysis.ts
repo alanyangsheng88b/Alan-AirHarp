@@ -16,3 +16,31 @@ export class Ring<T>{private values:(T|undefined)[];private head=0;length=0;read
 
 // Suppress harmonic labels if the local spectral peak is not actually present.
 export function harmonicPeaks(s:Float32Array,rate:number,f0:number){const step=rate/((s.length-1)*2),out:{hz:number;db:number;harmonic:number}[]=[];for(let h=1;h<=12;h++){const target=f0*h;if(target>rate/2)break;const center=Math.round(target/step),radius=Math.max(1,Math.ceil(target*.015/step));let best=-1;for(let i=Math.max(1,center-radius);i<=Math.min(s.length-2,center+radius);i++)if(s[i]>=s[i-1]&&s[i]>=s[i+1]&&(best<0||s[i]>s[best]))best=i;if(best<0||s[best]<-90)continue;const peak=s[best],den=s[best-1]-2*peak+s[best+1],delta=den?Math.max(-.5,Math.min(.5,.5*(s[best-1]-s[best+1])/den)):0;const hz=(best+delta)*step;if(Math.abs(hz-target)>Math.max(step,target*.015))continue;out.push({hz,db:peak-.25*(s[best-1]-s[best+1])*delta,harmonic:h});}return out;}
+
+/** Pearson correlation on overlapping, DC-removed real samples. Positive lag means B follows A. */
+export function signalCorrelation(a:Float32Array,b:Float32Array,lag=0,stride=1):number|null {
+ const start=Math.max(0,-lag),end=Math.min(a.length,b.length-lag);
+ let sx=0,sy=0,xx=0,yy=0,xy=0,n=0;
+ for(let i=start;i<end;i+=stride){const x=a[i],y=b[i+lag];sx+=x;sy+=y;xx+=x*x;yy+=y*y;xy+=x*y;n++;}
+ if(n<32)return null;
+ const vx=xx-sx*sx/n,vy=yy-sy*sy/n;
+ if(vx/n<1e-8||vy/n<1e-8)return null;
+ return Math.max(-1,Math.min(1,(xy-sx*sy/n)/Math.sqrt(vx*vy)));
+}
+/** Bounded integer-sample estimate, using normalized absolute correlation and ambiguity rejection.
+ * Confidence is a heuristic score, not a probability. Periodic signals may be indeterminate. */
+export function estimateDelay(a:Float32Array,b:Float32Array,rate:number,maxMs=20){
+ const limit=Math.min(Math.floor(Math.min(a.length,b.length)/4),Math.floor(rate*Math.max(0,maxMs)/1000),2048);
+ const stride=Math.max(1,Math.floor(Math.min(a.length,b.length)/1024));
+ const scores=new Float32Array(2*limit+1);let best=-1,lag=0,correlation=0;
+ for(let i=-limit;i<=limit;i++){const c=signalCorrelation(a,b,i,stride);if(c===null)continue;const v=Math.abs(c);scores[i+limit]=v;if(v>best){best=v;lag=i;correlation=c;}}
+ if(best<.45)return null;
+ let second=0;for(let i=-limit;i<=limit;i++)if(Math.abs(i-lag)>Math.max(2,Math.floor(rate*.0005)))second=Math.max(second,scores[i+limit]);
+ const confidence=Math.max(0,Math.min(1,(best-second)*3))*best;
+ return {samples:lag,ms:lag/rate*1000,correlation,confidence,ambiguous:confidence<.25||Math.abs(lag)===limit&&limit>0};
+}
+export function alignedWaveforms(a:Float32Array,b:Float32Array,lag:number){
+ const shift=Math.max(-Math.floor(Math.min(a.length,b.length)/2),Math.min(Math.floor(Math.min(a.length,b.length)/2),Math.round(lag)));
+ const start=Math.max(0,-shift),end=Math.min(a.length,b.length-shift);
+ return {a:a.subarray(start,end),b:b.subarray(start+shift,end+shift)};
+}
