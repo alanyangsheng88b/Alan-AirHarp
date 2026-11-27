@@ -426,7 +426,7 @@ class AirHarpApp {
     this.updateSelected();this.updateArpNotes();
   }
   private setMode(mode:Mode):void{
-    this.rhythm.setActive(mode==='rhythm');$('mode-rhythm').classList.toggle('active',mode==='rhythm');$('stage-wrap').classList.toggle('rhythm-mode',mode==='rhythm');
+    this.soundDesign?.lost();this.rhythm.setActive(mode==='rhythm');$('mode-rhythm').classList.toggle('active',mode==='rhythm');$('stage-wrap').classList.toggle('rhythm-mode',mode==='rhythm');
     this.ballMode=false;this.ballDrag=null;$('mode-ball').classList.remove('active');$('ball-tools').hidden=true;
     if(this.mode==='synth')this.audio.noteOff();
     this.setTool('play');this.mode=mode;if(mode!=='synth')this.audio.setMuted($('mute-button').classList.contains('active'));this.stage.setHarpVisible(mode==='harp');this.collider.reset();this.pinches.clear();this.creator.reset();this.cameraEditor.reset();this.anchors=[];this.editHighlights=[];this.smoothing.reset();this.draft=null;
@@ -670,10 +670,11 @@ class AirHarpApp {
     try{
       this.hands=this.tracker.detect(this.video,now).hands;
       this.inferenceMs=performance.now()-start;
-    }catch(err){this.setTool('play');this.smoothing.reset();this.status('手部跟踪暂时不可用：'+String(err),true);return;}
-    const left=this.hands.find(h=>h.hand==='left'&&h.landmarks.length>=21);
-    if(this.soundDesign.reservesLeft&&left){const rect=$('stage-wrap').getBoundingClientRect();const lm=left.landmarks;this.soundDesign.gesture(mapCameraPoint(lm[8],this.video,rect,this.mirror).y,pinchRatio(lm,this.video.videoWidth||rect.width,this.video.videoHeight||rect.height),now);}else this.soundDesign.lost();
-    const performanceHands=this.soundDesign.reservesLeft?this.hands.filter(h=>h.hand!=='left'):this.hands;
+    }catch(err){this.soundDesign.lost();this.setTool('play');this.smoothing.reset();this.status('手部跟踪暂时不可用：'+String(err),true);return;}
+    const captureRect=$('stage-wrap').getBoundingClientRect();
+    const capturePoints=this.hands.filter(h=>h.landmarks.length>=21).map(h=>{const lm=h.landmarks,a=mapCameraPoint(lm[8],this.video,captureRect,this.mirror),b=mapCameraPoint(lm[4],this.video,captureRect,this.mirror);return {id:h.hand,x:(a.x+b.x)/2,y:(a.y+b.y)/2,ratio:pinchRatio(lm,this.video.videoWidth||captureRect.width,this.video.videoHeight||captureRect.height)};});
+    const reserved=this.soundDesign.captureHands(capturePoints,now);
+    const performanceHands=this.hands.filter(h=>!reserved.has(h.hand));
     if(this.mode==='rhythm'){
       const rect=$('stage-wrap').getBoundingClientRect();const threshold=Number($<HTMLInputElement>('pinch-sensitivity').value)/100;const seen=new Set<string>();
       const inputs=performanceHands.filter(h=>h.landmarks.length>=21).map(h=>{const id=h.hand;seen.add(id);const lm=h.landmarks,ratio=pinchRatio(lm,this.video.videoWidth||rect.width,this.video.videoHeight||rect.height),pinched=ratio<(this.pinchDown.get(id)?threshold+.11:threshold);this.pinchDown.set(id,pinched);const a=mapCameraPoint(lm[8],this.video,rect,this.mirror),b=mapCameraPoint(lm[4],this.video,rect,this.mirror);return {id,pinched,point:this.smoothing.sample('rhythm-'+id,pinched?{x:(a.x+b.x)/2,y:(a.y+b.y)/2}:a,now)};});for(const id of ['left','right'])if(!seen.has(id)){this.pinchDown.delete(id);this.smoothing.lost('rhythm-'+id);}this.rhythm.hands(inputs,now);return;

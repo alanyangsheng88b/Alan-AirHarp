@@ -6,3 +6,5 @@
 .sd-quick-row{display:grid;grid-template-columns:minmax(0,1fr) 24px;align-items:center;gap:4px}.sd-param-reset{padding:4px!important}.sd-monitor.sd-dark{--sd-bg:#202532;--sd-text:#e7eaf2;--sd-line:#444d60}
 
 .sd-monitor [data-pitch]{display:block;padding:3px 0;font-size:11px}.sd-lab canvas[data-graph=xy]{cursor:crosshair;max-height:130px}.sd-lab canvas:focus-visible{outline:2px solid #5688cf}
+
+.sd-hand-zone{position:absolute;z-index:9;pointer-events:none;border:1.5px dashed #82c7e8;background:#142d4355;border-radius:9px;color:#e5f6ff;display:grid;place-items:center;text-align:center}.sd-hand-zone[hidden],.sd-hand-zone i[hidden]{display:none}.sd-hand-zone b{font-size:10px;max-width:100%;overflow-wrap:anywhere;text-shadow:0 1px 4px #000}.sd-hand-zone i{position:absolute;width:12px;height:12px;background:#f9c76e;border:2px solid white;border-radius:50%;transform:translate(-50%,-50%)}.sd-hand-zone.captured{border-style:solid;border-color:#f9c76e;background:#4d402855}
