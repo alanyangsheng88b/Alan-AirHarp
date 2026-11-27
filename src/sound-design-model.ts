@@ -1,6 +1,6 @@
 export type Wave = 'sine'|'triangle'|'square'|'sawtooth'|'pulse'|'noise'|'stack';
 export type FilterKind = 'lowpass'|'highpass'|'bandpass'|'notch';
-export type Patch = {enabled:boolean;wave:Wave;mix:number;octave:number;detune:number;width:number;layer:number;attack:number;decay:number;sustain:number;release:number;filter:FilterKind;cutoff:number;q:number;env:number;filterDecay:number;velocity:number;delayOn:boolean;time:number;feedback:number;tone:number;wet:number;ping:boolean;sync:string;bpm:number};
+export type Patch = {enabled:boolean;wave:Wave;mix:number;octave:number;detune:number;width:number;layer:number;attack:number;decay:number;sustain:number;release:number;filter:FilterKind;cutoff:number;q:number;env:number;filterDecay:number;velocity:number;delayOn:boolean;time:number;feedback:number;tone:number;wet:number;ping:boolean;sync:string;bpm:number;lfoRate:number;lfoDepth:number};
 export const clamp=(x:number,a:number,b:number)=>Math.max(a,Math.min(b,x));
 export const presets:Record<string,Partial<Patch>>={
  Pluck:{wave:'sawtooth',attack:.002,decay:.3,sustain:.05,release:.184,cutoff:800,env:3.2,filterDecay:.184},
@@ -10,8 +10,8 @@ export const presets:Record<string,Partial<Patch>>={
  Pad:{wave:'stack',attack:.65,decay:.8,sustain:.7,release:1.5,cutoff:1800,env:.5,layer:.7},
  Bass:{wave:'square',octave:-1,attack:.008,decay:.18,sustain:.55,release:.15,cutoff:450,env:2}
 };
-export const defaults:Patch={enabled:false,wave:'sawtooth',mix:.35,octave:0,detune:0,width:.5,layer:.25,attack:.002,decay:.3,sustain:.05,release:.184,filter:'lowpass',cutoff:800,q:.7,env:3.2,filterDecay:.184,velocity:0,delayOn:false,time:.375,feedback:.45,tone:2600,wet:.22,ping:true,sync:'free',bpm:120};
-export const bounds:Partial<Record<keyof Patch,[number,number,number]>>={mix:[0,1,.01],octave:[-2,2,1],detune:[-100,100,1],width:[.05,.95,.01],layer:[0,1,.01],attack:[.002,2,.001],decay:[.005,3,.005],sustain:[0,1,.01],release:[.005,4,.005],cutoff:[20,18000,1],q:[.1,12,.1],env:[-4,4,.1],filterDecay:[.005,3,.005],velocity:[0,1,.01],time:[.01,2,.001],feedback:[0,.78,.01],tone:[100,16000,10],wet:[0,1,.01],bpm:[30,240,1]};
+export const defaults:Patch={enabled:false,wave:'sawtooth',mix:.35,octave:0,detune:0,width:.5,layer:.25,attack:.002,decay:.3,sustain:.05,release:.184,filter:'lowpass',cutoff:800,q:.7,env:3.2,filterDecay:.184,velocity:0,delayOn:false,time:.375,feedback:.45,tone:2600,wet:.22,ping:true,sync:'free',bpm:120,lfoRate:4,lfoDepth:0};
+export const bounds:Partial<Record<keyof Patch,[number,number,number]>>={mix:[0,1,.01],octave:[-2,2,1],detune:[-100,100,1],width:[.05,.95,.01],layer:[0,1,.01],attack:[.002,2,.001],decay:[.005,3,.005],sustain:[0,1,.01],release:[.005,4,.005],cutoff:[20,18000,1],q:[.1,12,.1],env:[-4,4,.1],filterDecay:[.005,3,.005],velocity:[0,1,.01],time:[.01,2,.001],feedback:[0,.78,.01],tone:[100,16000,10],wet:[0,1,.01],bpm:[30,240,1],lfoRate:[.1,20,.1],lfoDepth:[0,100,1]};
 export const divisions:Record<string,number>={'4n':1,'8n':.5,'8d':.75,'8t':1/3,'16n':.25,'16d':.375,'16t':1/6};
 export function delaySeconds(p:Patch){return clamp(p.sync==='free'?p.time:60/p.bpm*(divisions[p.sync]??1),.01,2);}
 export function sanitize(value:unknown):Patch {
@@ -30,3 +30,23 @@ export function envelopeAt(p:Patch,t:number,hold:number){
 }
 export function echoGain(p:Patch,n:number){return n===0?1:p.wet*Math.pow(p.feedback,n-1);}
 export function pulseCoefficients(width:number){const real=new Float32Array(65),imag=new Float32Array(65);for(let n=1;n<real.length;n++){real[n]=2*Math.sin(2*Math.PI*n*width)/(Math.PI*n);imag[n]=2*(1-Math.cos(2*Math.PI*n*width))/(Math.PI*n);}return {real,imag};}
+
+export type AutomationPoint={phase:number;key:'cutoff'|'q'|'mix'|'feedback'|'wet'|'detune';value:number};
+export type SoundProject={patch:Patch;tracks:(Patch|null)[];gesture:'off'|AutomationPoint['key'];automation:AutomationPoint[]};
+export function sanitizeProject(value:unknown):SoundProject{
+ const s=value&&typeof value==='object'?value as Record<string,unknown>:{};
+ const tracks=Array.isArray(s.tracks)?s.tracks:[];
+ const keys=['cutoff','q','mix','feedback','wet','detune'];
+ const automation:AutomationPoint[]=[];
+ if(Array.isArray(s.automation))for(const a of s.automation.slice(0,2048)){
+  if(a&&keys.includes(a.key)&&Number.isFinite(a.phase)&&Number.isFinite(a.value)){const key=a.key as AutomationPoint['key'],b=bounds[key]!;automation.push({key,phase:clamp(a.phase,0,.999999),value:clamp(a.value,b[0],b[1])});}
+ }
+ return {patch:sanitize(s.patch),tracks:Array.from({length:3},(_,i)=>tracks[i]?sanitize(tracks[i]):null),gesture:keys.includes(String(s.gesture))?s.gesture as SoundProject['gesture']:'off',automation};
+}
+export function automationValue(points:AutomationPoint[],key:AutomationPoint['key'],phase:number):number|undefined{
+ const lane=points.filter(p=>p.key===key).sort((a,b)=>a.phase-b.phase);
+ if(!lane.length)return undefined;
+ const next=lane.find(p=>p.phase>=phase)??{...lane[0],phase:lane[0].phase+1};
+ const prev=[...lane].reverse().find(p=>p.phase<=phase)??{...lane[lane.length-1],phase:lane[lane.length-1].phase-1};
+ return next.phase===prev.phase?prev.value:prev.value+(next.value-prev.value)*(phase-prev.phase)/(next.phase-prev.phase);
+}

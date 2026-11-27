@@ -109,7 +109,7 @@ class AirHarpApp {
     this.handsCanvas=$<HTMLCanvasElement>('hands-canvas');
     this.stage=new LightStage(this.canvas,this.model);
     this.overlayCanvas=$<HTMLCanvasElement>('ball-canvas');
-    this.rhythm=new RhythmLab($('stage-wrap'),this.audio,async()=>{if(!this.audioReady)await this.activate(false);else if(this.audio.audioState!=='running')await this.resumeAudio();});
+    this.rhythm=new RhythmLab($('stage-wrap'),this.audio,async()=>{if(!this.audioReady)await this.activate(false);else if(this.audio.audioState!=='running')await this.resumeAudio();},()=>this.soundDesign.getProject(),data=>this.soundDesign.loadProject(data));
     new StageControls($('control-body'),$('stage-wrap'),this.stage);
     this.bindCameraFX();
     const fx=document.createElement('section');fx.className='control-section';fx.innerHTML='<div class="section-tag">琴弦特效</div><label class="input-label">特效<select id="string-fx"><option value="classic">Classic Neon · 经典霓虹</option><option value="electric">Electric · 电流</option><option value="plasma">Plasma · 等离子</option><option value="stardust">Stardust · 星尘</option><option value="liquid">Liquid Light · 液态</option><option value="minimal">Minimal · 极简</option></select></label>';$('control-body').append(fx);selected('string-fx').addEventListener('change',()=>this.stage.setStringFX(selected('string-fx').value as StringFX));
@@ -144,6 +144,7 @@ class AirHarpApp {
           debug('measured '+type);
           return { engine: type, peak, rms, strikes };
         },
+        soundSamples: () => {const s=this.audio.getSoundDesignSamples();return s?{layer:s.layer,left:s.left,right:s.right}:null;},
         stageStats: () => this.stage.getStats(),
         projectPoint: (p:Vec2) => this.stage.projectPoint(p),
         replay: (frames: {at:number;hands:{x:number;y:number;pinched:boolean;id:'left'|'right'}[]}[]) => {
@@ -766,7 +767,7 @@ class AirHarpApp {
   private readonly loop = (now:number):void=>{
     requestAnimationFrame(this.loop);
     this.soundDesign.draw(now);
-    if(this.mode==='rhythm')this.soundDesign.setBpm(this.rhythm.bpm);
+    if(this.mode==='rhythm'){this.soundDesign.setBpm(this.rhythm.bpm);this.soundDesign.tick(this.rhythm.playbackPhase,this.rhythm.isPlaying,now);}
     if(document.hidden)return;
     const targetFrameMs = this.smokeMode ? 68 : this.mobile ? 30 : 0;
     if(now-this.lastPaint<targetFrameMs)return;

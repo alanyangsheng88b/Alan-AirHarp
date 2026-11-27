@@ -246,9 +246,9 @@ const workletModules: Record<'karplus' | 'wavetable' | 'physical', string> = {
 
 export class AudioEngine {
   private rhythmDrums: {kick:Tone.MembraneSynth;snare:Tone.NoiseSynth;hat:Tone.NoiseSynth}|null=null;
-  rhythmHit(kind:'kick'|'snare'|'hat'|'pluck',velocity:number,at:number):void {
+  rhythmHit(kind:'kick'|'snare'|'hat'|'pluck',velocity:number,at:number,track?:number):void {
     if(!this.started)return;
-    if(kind==='pluck'){this.pluckAt(60,velocity*.55,100,at);return;}
+    if(kind==='pluck'){this.pluckAt(60,velocity*.55,100,at,undefined,track);return;}
     if(!this.rhythmDrums){
       const kick=new Tone.MembraneSynth({pitchDecay:.035,octaves:4,envelope:{attack:.001,decay:.13,sustain:0,release:.035}}).connect(this.voiceBus);
       const snare=new Tone.NoiseSynth({noise:{type:'white'},envelope:{attack:.001,decay:.075,sustain:0,release:.02}}).connect(this.voiceBus);
@@ -261,6 +261,13 @@ export class AudioEngine {
   private soundDesign:SoundDesignEngine|null=null;
   private soundPatch:Patch={...defaults};
   private legacyDelayMix=DEFAULT_DELAY_MIX;
+  private soundTracks:(Patch|null)[]=[null,null,null];
+  setSoundTracks(tracks:(Patch|null)[]):void{this.soundTracks=Array.from({length:3},(_,i)=>tracks[i]?sanitize(tracks[i]):null);}
+  private designPhaser:Tone.Phaser|null=null;
+  private designPhaserSend:Tone.Gain|null=null;
+  setSoundPhaser(mix:number):void{if(!this.started)return;if(!this.designPhaser&&mix>0){this.designPhaser=new Tone.Phaser({frequency:.6,octaves:3,baseFrequency:350,wet:1});this.designPhaserSend=new Tone.Gain(0);this.filter.chain(this.designPhaserSend,this.designPhaser,this.panner);}this.designPhaserSend?.gain.rampTo(Math.max(0,Math.min(.6,mix)),PARAM_RAMP_SECONDS);}
+  setSoundEQ(low:number,mid:number,high:number):void{if(this.started){this.eq.low.rampTo(low,PARAM_RAMP_SECONDS);this.eq.mid.rampTo(mid,PARAM_RAMP_SECONDS);this.eq.high.rampTo(high,PARAM_RAMP_SECONDS);}}
+  setSoundCompressor(threshold:number,ratio:number):void{if(this.started){this.compressor.threshold.rampTo(threshold,PARAM_RAMP_SECONDS);this.compressor.ratio.rampTo(ratio,PARAM_RAMP_SECONDS);}}
   setSoundDesign(p:Patch):void {this.soundPatch=sanitize(p);if(this.soundDesign){this.soundDesign.apply(this.soundPatch);this.delaySend.gain.rampTo(this.soundPatch.delayOn?0:this.legacyDelayMix,PARAM_RAMP_SECONDS);}}
   getSoundDesignSamples(){return this.soundDesign?.samples??null;}
   private started = false;
@@ -487,7 +494,7 @@ export class AudioEngine {
     this.pluckAt(midi, velocity, durationMs, this.engineType==='physical'?Tone.immediate()+.008:Tone.now(),profile);
   }
   /** Tone.Transport passes a timestamp on the audio clock for tight arpeggio timing. */
-  pluckAt(midi: number, velocity = 0.75, durationMs = 180, at = Tone.now(),profile?:PluckProfile): void {
+  pluckAt(midi: number, velocity = 0.75, durationMs = 180, at = Tone.now(),profile?:PluckProfile,track?:number): void {
     if (!this.started || this.switching || this.voices.length === 0) return;
     const voice = this.voices[this.nextVoiceIndex];
     this.nextVoiceIndex = (this.nextVoiceIndex + 1) % this.voices.length;
@@ -495,7 +502,7 @@ export class AudioEngine {
     this.generation.set(voice, token);
     if(profile?.stringId!==undefined)this.voiceStrings.set(voice,{id:profile.stringId,token});else this.voiceStrings.delete(voice);
     voice.trigger(midiToFreq(midi+(profile?.pitchBend??0)), Math.max(0.05, Math.min(1, velocity)), at,profile);
-    this.soundDesign?.trigger(midiToFreq(midi+(profile?.pitchBend??0)),velocity,at,durationMs/1000);
+    this.soundDesign?.trigger(midiToFreq(midi+(profile?.pitchBend??0)),velocity,at,durationMs/1000,track===undefined?undefined:this.soundTracks[track]??undefined);
     if(this.engineType!=='physical'&&profile&&!profile.holdPitch&&Math.abs(profile.pitchBend)>.001){
       const bendDelay=Math.max(0,(at-Tone.immediate())*1000)+35;
       setTimeout(()=>{if(this.generation.get(voice)===token)voice.glideTo(midiToFreq(midi));},bendDelay);

@@ -19,9 +19,9 @@ export class RhythmLab{
  private next=1;private playing=false;private active=false;private timer:number|null=null;private anchor=0;private offset=0;private scheduled=0;
  private selected:{kind:'node'|'note';id:number}|null=null;private grips=new Map<string,Grip>();private cursors=new Map<string,Vec2>();private pending=new Map<string,{at:number;point:Vec2}>();private blocked=new Set<string>();private recorder:MediaRecorder|null=null;private chunks:Blob[]=[];
  private root:HTMLDivElement;private canvas:HTMLCanvasElement;private ctx:CanvasRenderingContext2D;private controls:HTMLDivElement;private W=1;private H=1;private track=0;private theme='warm';
- private audio:AudioEngine;private unlock:()=>Promise<void>;
- constructor(stage:HTMLElement,audio:AudioEngine,unlock:()=>Promise<void>){
-  this.audio=audio;this.unlock=unlock;
+ private audio:AudioEngine;private unlock:()=>Promise<void>;private saveSound:()=>unknown;private loadSound:(data:unknown)=>void;
+ constructor(stage:HTMLElement,audio:AudioEngine,unlock:()=>Promise<void>,saveSound:()=>unknown=()=>null,loadSound:(data:unknown)=>void=()=>{}){
+  this.audio=audio;this.unlock=unlock;this.saveSound=saveSound;this.loadSound=loadSound;
   this.root=document.createElement('div');this.root.className='rhythm-lab rl-warm';this.root.hidden=true;
   this.root.innerHTML='<canvas aria-label="圆形节拍盘和钢琴卷帘"></canvas><div class="rhythm-controls"></div>';
   stage.append(this.root);this.canvas=this.root.querySelector('canvas')!;this.ctx=this.canvas.getContext('2d')!;this.controls=this.root.querySelector('div')!;
@@ -71,7 +71,7 @@ export class RhythmLab{
   on('velocity',()=>{const e=this.current();if(e)e.velocity=Number(this.el<HTMLInputElement>('velocity').value)/100;},'input');
   on('length',()=>{const e=this.current();if(e)e.length=Number(this.el<HTMLInputElement>('length').value)/100;},'input');
   on('color',()=>{const e=this.current();if(e)e.color=this.el<HTMLInputElement>('color').value;},'input');
-  on('json',()=>download(new Blob([JSON.stringify(this.p,null,2)],{type:'application/json'}),'alan-rhythm.json'));
+  on('json',()=>download(new Blob([JSON.stringify({...this.p,soundDesign:this.saveSound()},null,2)],{type:'application/json'}),'alan-rhythm.json'));
   on('load',()=>void this.load(),'change');on('midi',()=>this.midi());on('record',()=>void this.record());
   on('theme',()=>this.setWarm(!this.root.classList.contains('rl-warm')));
   on('full',()=>{if(document.fullscreenElement)void document.exitFullscreen();else if(this.root.requestFullscreen)void this.root.requestFullscreen().catch(()=>this.message('全屏不可用'));else this.message('浏览器不支持全屏 API');});
@@ -87,6 +87,8 @@ export class RhythmLab{
  setTheme(theme:string){if(this.theme!==theme){this.theme=theme;this.root.dataset.theme=theme;}}
  setWarm(warm:boolean){this.root.classList.toggle('rl-warm',warm);}
  get bpm(){return this.p.bpm;}
+ get playbackPhase(){return wrap(this.position());}
+ get isPlaying(){return this.playing;}
  private position(){return this.playing?this.offset+(Tone.immediate()-this.anchor)/this.bar:this.offset;}
  private async toggle(){if(this.playing){this.pause();return;}try{await this.unlock();if(!this.active||this.audio.audioState!=='running')return;this.anchor=Tone.immediate()+.04;this.scheduled=this.offset;this.playing=true;this.timer=window.setInterval(()=>this.schedule(),20);this.schedule();this.el('play').textContent='Ⅱ 暂停';}catch(e){this.message(String(e));}}
  pause(){if(this.playing)this.offset=Math.max(0,this.position());this.playing=false;if(this.timer!==null)window.clearInterval(this.timer);this.timer=null;this.el('play').textContent='▶ 播放';}
@@ -95,7 +97,7 @@ export class RhythmLab{
   if(!this.playing||this.audio.audioState!=='running')return;
   const pos=this.position();if(!this.p.loop&&pos>=1){this.stop();return;}
   const from=Math.max(0,this.scheduled,pos+.005/this.bar),to=Math.min(this.p.loop?Infinity:1,pos+.09/this.bar);if(to<=from)return;
-  const fire=(e:Event,kind:'node'|'note')=>{if(e.muted)return;const phase=swingPhase(e.phase,this.steps,this.p.swing);for(const n of occurrences(phase,from,to)){const at=this.anchor+(n-this.offset)*this.bar;if(kind==='node')this.audio.rhythmHit(this.p.sounds[e.track]||'hat',e.velocity,at);else this.audio.pluckAt(e.midi,e.velocity,Math.max(25,e.length*this.bar*1000),at);}};
+  const fire=(e:Event,kind:'node'|'note')=>{if(e.muted)return;const phase=swingPhase(e.phase,this.steps,this.p.swing);for(const n of occurrences(phase,from,to)){const at=this.anchor+(n-this.offset)*this.bar;if(kind==='node')this.audio.rhythmHit(this.p.sounds[e.track]||'hat',e.velocity,at,e.track);else this.audio.pluckAt(e.midi,e.velocity,Math.max(25,e.length*this.bar*1000),at,undefined,e.track);}};
   for(const n of this.p.nodes)fire(n,'node');for(const n of this.p.notes)fire(n,'note');
   if(this.p.metro)for(const p of evenly(meterBeats(this.p.meter)))for(const n of occurrences(p,from,to))this.audio.rhythmHit('kick',p===0?.65:.28,this.anchor+(n-this.offset)*this.bar);
   this.scheduled=to;
@@ -125,7 +127,7 @@ export class RhythmLab{
   line(l.x+ph*l.pw,l.y,l.x+ph*l.pw,l.y+l.ph,'#fff2cf',2);
   for(const [id,p] of this.cursors){g.strokeStyle=this.grips.has(id)?'#fff':'#8be9d9';g.lineWidth=2;g.beginPath();g.arc(p.x*w,p.y*h,8,0,tau);g.stroke();}
  }
- private async load(){const f=this.el<HTMLInputElement>('load').files?.[0];if(!f)return;try{const p=JSON.parse(await f.text()) as Project;const valid=(e:Event)=>Number.isInteger(e.id)&&Number.isFinite(e.phase)&&e.phase>=0&&e.phase<1&&Number.isFinite(e.midi)&&e.midi>=48&&e.midi<=84&&Number.isFinite(e.velocity)&&e.velocity>=0&&e.velocity<=1&&Number.isFinite(e.length)&&e.length>0&&e.length<=1&&Number.isInteger(e.track)&&e.track>=0&&e.track<3&&/^#[0-9a-f]{6}$/i.test(e.color);if(!p||!Number.isFinite(p.bpm)||p.bpm<30||p.bpm>240||!['4/4','3/4','6/8'].includes(p.meter)||![1,2,3,4,6,8].includes(p.density)||!['single','3:2','4:3','5:4'].includes(p.ratio)||!Object.keys(scales).includes(p.scale)||!Array.isArray(p.nodes)||!Array.isArray(p.notes)||p.nodes.length>96||p.notes.length>128||![...p.nodes,...p.notes].every(valid)||new Set([...p.nodes,...p.notes].map(e=>e.id)).size!==p.nodes.length+p.notes.length||!Array.isArray(p.sounds)||p.sounds.length!==3||!p.sounds.every(s=>['kick','snare','hat','pluck'].includes(s))||!Number.isFinite(p.swing)||p.swing<0||p.swing>.45)throw Error('无效音乐工程');this.stop();this.p=p;this.next=Math.max(0,...p.nodes.map(e=>e.id),...p.notes.map(e=>e.id))+1;this.selected=null;this.grips.clear();this.syncControls();}catch(e){this.message(esc(String(e)));}}
+ private async load(){const f=this.el<HTMLInputElement>('load').files?.[0];if(!f)return;try{const p=JSON.parse(await f.text()) as Project;const valid=(e:Event)=>Number.isInteger(e.id)&&Number.isFinite(e.phase)&&e.phase>=0&&e.phase<1&&Number.isFinite(e.midi)&&e.midi>=48&&e.midi<=84&&Number.isFinite(e.velocity)&&e.velocity>=0&&e.velocity<=1&&Number.isFinite(e.length)&&e.length>0&&e.length<=1&&Number.isInteger(e.track)&&e.track>=0&&e.track<3&&/^#[0-9a-f]{6}$/i.test(e.color);if(!p||!Number.isFinite(p.bpm)||p.bpm<30||p.bpm>240||!['4/4','3/4','6/8'].includes(p.meter)||![1,2,3,4,6,8].includes(p.density)||!['single','3:2','4:3','5:4'].includes(p.ratio)||!Object.keys(scales).includes(p.scale)||!Array.isArray(p.nodes)||!Array.isArray(p.notes)||p.nodes.length>96||p.notes.length>128||![...p.nodes,...p.notes].every(valid)||new Set([...p.nodes,...p.notes].map(e=>e.id)).size!==p.nodes.length+p.notes.length||!Array.isArray(p.sounds)||p.sounds.length!==3||!p.sounds.every(s=>['kick','snare','hat','pluck'].includes(s))||!Number.isFinite(p.swing)||p.swing<0||p.swing>.45)throw Error('无效音乐工程');this.stop();this.p=p;const sound=(p as Project&{soundDesign?:unknown}).soundDesign;if(sound!==undefined)this.loadSound(sound);this.next=Math.max(0,...p.nodes.map(e=>e.id),...p.notes.map(e=>e.id))+1;this.selected=null;this.grips.clear();this.syncControls();}catch(e){this.message(esc(String(e)));}}
  private midi(){
   const tempo=Math.round(60000000/this.p.bpm),events:{t:number;b:number[]}[]=[{t:0,b:[255,81,3,tempo>>16,(tempo>>8)&255,tempo&255]},{t:0,b:[255,88,4,Number(this.p.meter.split('/')[0]),this.p.meter==='6/8'?3:2,24,8]}],end=Math.round(meterBeats(this.p.meter)*480);
   const add=(e:Event,ch:number,m:number)=>{if(e.muted)return;const t=Math.round(swingPhase(e.phase,this.steps,this.p.swing)*end);events.push({t,b:[144+ch,m,Math.max(1,Math.round(e.velocity*127))]},{t:Math.min(end,Math.max(t+1,t+Math.round(e.length*end))),b:[128+ch,m,0]});};
