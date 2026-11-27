@@ -1,10 +1,11 @@
+import {TRACK_COUNT} from './track-fx-model';
 import type {AudioEngine} from './audio-engine';
 import {HannFFT,Ring,levels,db,triggerIndex,frequencyAt,frequencyPosition,binDb,pitchEstimate,noteFor} from './audio-analysis';
 import './audio-visualizer.css';
 type Frame={sourceA:string;sourceB:string;time:number;rate:number;a:Float32Array;b:Float32Array;fa:Float32Array;fb:Float32Array;peakA:Float32Array;peakB:Float32Array;avgA:Float32Array;avgB:Float32Array;left:number;right:number};
 const blue='#468ad0',orange='#f5a34d',mint='#36c5ad';
 const options=(values:[string,string][])=>values.map(([k,v])=>'<option value="'+k+'">'+v+'</option>').join('');
-const points:[string,string][]=[['voice','演奏总线 · 全局效果前'],['performance','演奏总线 · 效果及音量后（不含伴奏）'],['mix','母线混音 · 含伴奏'],['prelimit','限幅前 · EQ/压缩后'],['postlimit','限幅后 · 最终混音'],['distortion','失真后'],['filter','滤波后'],['eq','母线 EQ 后'],['track0pre','轨道 1 · 效果前'],['track0post','轨道 1 · 效果后'],['track1pre','轨道 2 · 效果前'],['track1post','轨道 2 · 效果后'],['track2pre','轨道 3 · 效果前'],['track2post','轨道 3 · 效果后']];
+const points:[string,string][]=[['voice','演奏总线 · 全局效果前'],['performance','演奏总线 · 效果及音量后（不含伴奏）'],['mix','母线混音 · 含伴奏'],['prelimit','限幅前 · EQ/压缩后'],['postlimit','限幅后 · 最终混音'],['distortion','失真后'],['filter','滤波后'],['eq','母线 EQ 后'],...Array.from({length:TRACK_COUNT},(_,i):[string,string][]=>[['track'+i+'pre','轨道 '+(i+1)+' · 效果前'],['track'+i+'post','轨道 '+(i+1)+' · 效果后']]).flat()];
 const bands:[number,string][]=[[60,'超低频 · 震动与重量'],[250,'低频 · 厚度与力度'],[500,'中低频 · 温暖与浑厚'],[2000,'中频 · 主体与存在感'],[4000,'中高频 · 清晰度'],[10000,'高频 · 明亮与细节'],[Infinity,'超高频 · 空气感']];
 export class UnifiedAudioVisualizer {
  private root:HTMLDetailsElement;private canvases:HTMLCanvasElement[];private history=new Ring<Frame>(200);private fft=new HannFFT(4096);private inputA=new Float32Array(4096);private inputB=new Float32Array(4096);private peakA=new Float32Array(2049).fill(-160);private peakB=new Float32Array(2049).fill(-160);private avgA=new Float32Array(2049).fill(-160);private avgB=new Float32Array(2049).fill(-160);private last=0;private frozen=false;private cursor=440;private lastKey='';private scopeCursor=.5;private histCanvas=document.createElement('canvas');private histKey='';private histTime=-1;
