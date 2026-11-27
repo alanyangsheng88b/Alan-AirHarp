@@ -1,4 +1,4 @@
-import {sanitizeTrackFxList,type TrackFx} from './track-fx-model';
+import {sanitizeTrackFxList,type TrackFx} from './track-fx-model.ts';
 export type Wave = 'sine'|'triangle'|'square'|'sawtooth'|'pulse'|'noise'|'stack';
 export type FilterKind = 'lowpass'|'highpass'|'bandpass'|'notch';
 export type Patch = {enabled:boolean;wave:Wave;mix:number;octave:number;detune:number;width:number;layer:number;attack:number;decay:number;sustain:number;release:number;filter:FilterKind;cutoff:number;q:number;env:number;filterDecay:number;velocity:number;delayOn:boolean;time:number;feedback:number;tone:number;wet:number;ping:boolean;sync:string;bpm:number;lfoRate:number;lfoDepth:number};

@@ -1,13 +1,13 @@
 import * as Tone from 'tone';
-import {fxDelay,rackKey,sanitizeTrackFx,type TrackFx,type FxKind} from './track-fx-model';
+import {fxDelay,rackKey,sanitizeTrackFx,type TrackFx} from './track-fx-model';
 type Factory=ReturnType<typeof Tone.getContext>;
 type Graph={entry:GainNode;fade:GainNode;nodes:AudioNode[];osc:OscillatorNode[];updates:((p:TrackFx,bpm:number)=>void)[];key:string;timer?:number};
 const ramp=(p:AudioParam,v:number,t:number)=>{p.cancelScheduledValues(t);p.setTargetAtTime(v,t,.025);};
 export class TrackRack{
  readonly input:GainNode;private output:GainNode;private pre:AnalyserNode;private post:AnalyserNode;
  private a=new Float32Array(1024);private b=new Float32Array(1024);
- private current:Graph|null=null;private retired:Graph[]=[];private impulse:AudioBuffer|null=null;
- constructor(private ctx:Factory,bus:Tone.Gain){this.input=ctx.createGain();this.output=ctx.createGain();this.pre=ctx.createAnalyser();this.post=ctx.createAnalyser();this.pre.fftSize=1024;this.post.fftSize=1024;this.input.connect(this.pre);this.output.connect(this.post);Tone.connect(this.output,bus);this.apply(sanitizeTrackFx(null),120);}
+ private ctx:Factory;private current:Graph|null=null;private retired:Graph[]=[];private impulse:AudioBuffer|null=null;
+ constructor(ctx:Factory,bus:Tone.Gain){this.ctx=ctx;this.input=ctx.createGain();this.output=ctx.createGain();this.pre=ctx.createAnalyser();this.post=ctx.createAnalyser();this.pre.fftSize=1024;this.post.fftSize=1024;this.input.connect(this.pre);this.output.connect(this.post);Tone.connect(this.output,bus);this.apply(sanitizeTrackFx(null),120);}
  private ir(){if(this.impulse)return this.impulse;const n=Math.floor(this.ctx.sampleRate*1.7),b=this.ctx.createBuffer(2,n,this.ctx.sampleRate);let seed=1234567;for(let c=0;c<2;c++){const a=b.getChannelData(c);for(let i=0;i<n;i++){seed=(Math.imul(seed,1664525)+1013904223)>>>0;a[i]=(seed/4294967296*2-1)*Math.pow(1-i/n,3)*.35;}}this.impulse=b;return b;}
  private build(p:TrackFx,bpm:number):Graph{
   const ctx=this.ctx,t=Tone.immediate(),entry=ctx.createGain(),fade=ctx.createGain(),nodes:AudioNode[]=[entry,fade],osc:OscillatorNode[]=[],updates:Graph['updates']=[];
