@@ -145,6 +145,7 @@ class AirHarpApp {
           return { engine: type, peak, rms, strikes };
         },
         soundSamples: () => {const s=this.audio.getSoundDesignSamples();return s?{layer:s.layer,left:s.left,right:s.right}:null;},
+        soundState: () => ({audio:this.audio.audioState,ready:this.audioReady,switching:this.audio.isSwitchingEngine,patch:this.soundDesign.getProject().patch}),
         stageStats: () => this.stage.getStats(),
         projectPoint: (p:Vec2) => this.stage.projectPoint(p),
         replay: (frames: {at:number;hands:{x:number;y:number;pinched:boolean;id:'left'|'right'}[]}[]) => {

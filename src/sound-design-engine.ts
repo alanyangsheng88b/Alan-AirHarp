@@ -8,6 +8,7 @@ export class SoundDesignEngine {
  private patch:Patch={...defaults};
  private voices:LayerVoice[]=[];
  private held:LayerVoice|null=null;
+ private auditionVoice:LayerVoice|null=null;private auditionAt=0;private auditionTimer:number|undefined;
  private noise:AudioBuffer|null=null;
  private input=this.ctx.createGain();
  private taps=[this.ctx.createDelay(2),this.ctx.createDelay(2)];
@@ -52,7 +53,7 @@ export class SoundDesignEngine {
   }
   this.response.type=p.filter;this.response.frequency.value=Math.min(p.cutoff,this.ctx.sampleRate*.48);this.response.Q.value=p.q;
  }
- trigger(hz:number,velocity:number,at:number,duration:number|null,override?:Patch){
+ trigger(hz:number,velocity:number,at:number,duration:number|null,override?:Patch,preview=false){
   const p=override??this.patch;if(!p.enabled||p.mix<=0)return;
   const t=Math.max(Tone.immediate()+.003,at),v=clamp(velocity,.01,1);
   const f=clamp(hz*Math.pow(2,p.octave),20,12000);
@@ -81,7 +82,7 @@ export class SoundDesignEngine {
   this.voices=this.voices.filter(x=>x.end>Tone.immediate());
   if(this.voices.length>=12){const oldest=this.voices.shift();oldest?.kill();}
   let killed=false, timer:number|undefined;
-  const cleanup=()=>{if(killed)return;killed=true;for(const n of nodes)n.disconnect();this.voices=this.voices.filter(x=>x!==voice);if(this.held===voice)this.held=null;};
+  const cleanup=()=>{if(killed)return;killed=true;for(const n of nodes)n.disconnect();this.voices=this.voices.filter(x=>x!==voice);if(this.held===voice)this.held=null;if(this.auditionVoice===voice)this.auditionVoice=null;};
   const voice:LayerVoice={end:Infinity,global:!override,update:next=>{const n=Tone.immediate();smooth(mix.gain,next.enabled?next.mix*.48:0,n);smooth(filter.Q,next.q,n);if(next.cutoff!==p.cutoff)smooth(filter.frequency,Math.min(next.cutoff,this.ctx.sampleRate*.45),n);smooth(lfo.frequency,next.lfoRate,n);smooth(lfoGain.gain,next.lfoDepth,n);},glide:freq=>glides.forEach(g=>g(freq)),kill:()=>{if(timer!==undefined)clearTimeout(timer);for(const s of stops)try{s(Tone.immediate()+.005);}catch{}cleanup();},release:time=>{
    if(killed||voice.end!==Infinity)return;
    const rel=Math.max(t+.001,time),level=v*.45*envelopeAt(p,rel-t,rel-t);
@@ -91,8 +92,10 @@ export class SoundDesignEngine {
    this.last={at:t,hold:rel-t,patch:p};
   }};
   this.voices.push(voice);this.last={at:t,hold:duration??Infinity,patch:p};
-  if(duration===null){this.held?.release(t);this.held=voice;}else voice.release(t+Math.max(.025,duration));
+  if(preview){this.stopAudition();this.auditionVoice=voice;this.auditionAt=t;this.auditionTimer=window.setTimeout(()=>this.stopAudition(),5000);}else if(duration===null){this.held?.release(t);this.held=voice;}else voice.release(t+Math.max(.025,duration));
+  return voice;
  }
+ stopAudition(){if(this.auditionTimer!==undefined)window.clearTimeout(this.auditionTimer);this.auditionTimer=undefined;this.auditionVoice?.release(Math.max(Tone.immediate(),this.auditionAt+.30));this.auditionVoice=null;}
  release(){this.held?.release(Tone.immediate());this.held=null;}
  glide(hz:number){this.held?.glide(hz);}
  get envelope(){return this.last?envelopeAt(this.last.patch,Tone.immediate()-this.last.at,this.last.hold):0;}
