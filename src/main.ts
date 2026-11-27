@@ -45,7 +45,7 @@ class AirHarpApp {
   private model = new HarpModel();
   private balls=new BallStage();
   private ballMode=false;
-  private ballDrag:number|null=null;
+  private ballDrag:number|null=null;private ballPointerStart:Vec2|null=null;private ballHand:{id:string;start:Vec2;at:number;last:Vec2;moved:boolean}|null=null;private ballHandBlocked=new Set<string>();
   private overlayCanvas!:HTMLCanvasElement;
   private editor = new StringEditor(this.model);
   private cameraEditor = new CameraStringEditor(this.editor);
@@ -197,9 +197,9 @@ class AirHarpApp {
     const scaleOpts=Object.entries(SCALES).map(([k,v])=>option(k,v.label,k==='minorPentatonic')).join('');
     const engineOpts=(Object.entries(ENGINES) as [EngineType,string][]).map(([k,v])=>option(k,v,k==='physical')).join('');
     $('app').innerHTML=
-      '<div class="shell"><header class="topbar"><div class="brand"><div class="mark">A<span>✦</span></div><div><div class="eyebrow">ALAN INTERACTIVE LAB / V1.17 ALAN SOUND LAB</div><h1>AIR<span>HARP</span></h1></div></div>'+
+      '<div class="shell"><header class="topbar"><div class="brand"><div class="mark">A<span>✦</span></div><div><div class="eyebrow">ALAN SOUND LAB / V1.18</div><h1>大A<span>声音实验室</span></h1></div></div>'+
       '<div class="top-actions"><div class="status-pill"><i id="live-dot"></i><span id="status-short">等待启动</span></div><button class="button ghost" id="help-button">使用帮助</button><button class="button primary" id="start-button">▶ 开始演奏</button></div></header>'+
-      '<main class="layout"><section class="stage-panel"><div class="mode-tabs"><button id="mode-harp" class="active">◈ AIRHARP <small>光弦模式</small></button><button id="mode-synth">〰 AIR-SYNTH <small>手势合成器</small></button><button id="mode-ball">● 弹球 <small>Ball Strings</small></button><button id="mode-rhythm">♫ 节拍音乐 <small>Rhythm & Melody</small></button></div>'+
+      '<main class="layout"><section class="stage-panel"><div class="mode-tabs"><button id="mode-harp" class="active">◈ 空中琴弦</button><button id="mode-synth">〰 手势合成</button><button id="mode-ball">● 弹球演奏</button><button id="mode-rhythm">♫ 节拍音乐</button></div>'+
       '<div class="stage-wrap" id="stage-wrap"><video id="camera" muted autoplay playsinline></video><canvas id="light-canvas"></canvas><canvas id="ball-canvas"></canvas><canvas id="hands-canvas"></canvas>'+
       '<div class="stage-heading"><div class="stage-kicker">INTERACTIVE LIGHT STRINGS</div><strong id="stage-title">用指尖触碰光的频率</strong><p id="stage-subtitle">左手锚定 · 右手拉弦 · 松开固定 · 食指划过即演奏</p></div>'+
       '<div class="metrics"><span><b id="fps">--</b> FPS</span><span><b id="hands">0</b> HANDS</span><span><b id="strings">0</b> STRINGS</span><span><b id="peak">--</b> PEAK</span></div>'+
@@ -446,7 +446,7 @@ class AirHarpApp {
   }
   private setMode(mode:Mode):void{
     this.soundDesign?.lost();this.rhythm.setActive(mode==='rhythm');$('mode-rhythm').classList.toggle('active',mode==='rhythm');$('stage-wrap').classList.toggle('rhythm-mode',mode==='rhythm');
-    this.ballMode=false;this.ballDrag=null;$('mode-ball').classList.remove('active');$('ball-tools').hidden=true;
+    this.ballMode=false;this.ballDrag=null;this.ballPointerStart=null;this.ballHand=null;this.ballHandBlocked.clear();$('mode-ball').classList.remove('active');$('ball-tools').hidden=true;
     if(this.mode==='synth')this.audio.noteOff();
     this.setTool('play');this.mode=mode;if(mode!=='synth')this.audio.setMuted($('mute-button').classList.contains('active'));this.stage.setHarpVisible(mode==='harp');this.collider.reset();this.pinches.clear();this.creator.reset();this.cameraEditor.reset();this.anchors=[];this.editHighlights=[];this.smoothing.reset();this.draft=null;
     if(mode!=='harp')this.arp.stop();
@@ -564,7 +564,7 @@ class AirHarpApp {
     el.addEventListener('pointerdown',(e:PointerEvent)=>{
       if(this.mode!=='harp'||this.pointerDraft)return;
       const p=asPoint(e,el);
-      if(this.ballMode&&this.tool==='play'&&distance(p,this.balls.emitter)<.09){this.ballDrag=e.pointerId;el.setPointerCapture(e.pointerId);return;}
+      if(this.ballMode&&this.tool==='play'&&distance(p,this.balls.emitter)<.09){this.ballDrag=e.pointerId;this.ballPointerStart={...p};el.setPointerCapture(e.pointerId);return;}
       if(this.smokeMode)(window as unknown as {__airHarpPointerEvents?:string[]}).__airHarpPointerEvents?.push('down '+this.tool+' '+e.pointerId+' '+p.x.toFixed(2)+','+p.y.toFixed(2));
       if(this.tool==='erase'){
         const candidate=this.model.nearest(p);
@@ -600,7 +600,7 @@ class AirHarpApp {
     el.addEventListener('pointermove',(e:PointerEvent)=>{
       if(this.mode!=='harp')return;
       const p=asPoint(e,el),now=performance.now();
-      if(this.ballDrag===e.pointerId){this.balls.moveEmitter(p);return;}
+      if(this.ballDrag===e.pointerId){if(this.ballPointerStart&&distance(p,this.ballPointerStart)>.018)this.balls.moveEmitter(p);return;}
       if(this.pointerDraft && this.pointerDraft.pointerId===e.pointerId){
         if(this.tool==='move'&&this.pointerDraft.target!==null){
           this.editor.move(this.pointerDraft.target,
@@ -616,7 +616,7 @@ class AirHarpApp {
       }
     });
     const end=(e:PointerEvent,cancel:boolean)=>{
-      if(this.ballDrag===e.pointerId)this.ballDrag=null;
+      if(this.ballDrag===e.pointerId){if(!cancel&&this.ballPointerStart&&distance(asPoint(e,el),this.ballPointerStart)<.018){if(!this.audioReady)void this.activate(false);this.balls.spawn();}this.ballDrag=null;this.ballPointerStart=null;}
       if(this.smokeMode)(window as unknown as {__airHarpPointerEvents?:string[]}).__airHarpPointerEvents?.push('up '+this.tool+' '+e.pointerId+' cancel='+cancel);
       if(this.pointerDraft?.pointerId===e.pointerId){
         if(this.tool==='create'&&!cancel)this.commitDraft(this.pointerDraft.a,asPoint(e,el),'鼠标／触屏');
@@ -649,10 +649,18 @@ class AirHarpApp {
       const grip=this.smoothing.sample('grip-'+h.hand,pinchPoint,now);
       return {id:h.hand,point:pinched?grip:point,raw,pinched};
     });
-    const editing=this.pointerDraft?null:this.cameraEditor.update(inputs,now);
+    let editInputs=inputs;
+    if(this.ballMode){
+      for(const h of inputs)if(!h.pinched)this.ballHandBlocked.delete(h.id);
+      const grip=this.ballHand;
+      if(grip){const h=inputs.find(v=>v.id===grip.id);if(!h){if(now-grip.at>220){this.ballHand=null;this.ballHandBlocked.add(grip.id);}}else if(!h.pinched){if(!grip.moved&&now-grip.at>=70&&now-grip.at<700){if(!this.audioReady)void this.activate(false);this.balls.spawn();}this.ballHand=null;}else{if(distance(h.point,grip.start)>.025)grip.moved=true;if(grip.moved&&now-grip.at>=70)this.balls.moveEmitter(h.point);grip.last=h.point;}}
+      if(!this.ballHand&&!this.ballDrag){const h=inputs.find(v=>v.pinched&&!this.ballHandBlocked.has(v.id)&&distance(v.point,this.balls.emitter)<.065);if(h){this.ballHand={id:h.id,start:{...h.point},last:{...h.point},at:now,moved:false};this.ballHandBlocked.add(h.id);}}
+      editInputs=inputs.filter(h=>h.id!==this.ballHand?.id&&!this.ballHandBlocked.has(h.id));
+    }
+    const editing=this.pointerDraft?null:this.cameraEditor.update(editInputs,now);
     this.editHighlights=editing?.highlights??[];
     if(editing?.active||this.pointerDraft)this.creator.reset();
-    const state=this.creator.update(editing?.active||this.pointerDraft?[]:inputs,now,stable);
+    const state=this.creator.update(editing?.active||this.pointerDraft||this.ballHand?[]:editInputs,now,stable);
     this.creationPhase=editing?.phase||state.phase;this.handDrafts=state.drafts;this.anchors=state.anchors;
     if(editing?.committed){this.updateArpNotes();this.updateSelected();}
     for(const release of editing?.releases??[]){const s=this.model.strings.find(s=>s.id===release.id);if(s)this.strike(s,release.velocity,release.point,release);}
@@ -661,7 +669,7 @@ class AirHarpApp {
     for(const id of ['left','right'] as const){
       const hand=inputs.find(h=>h.id===id);
       if(!hand){this.handCollider.lost(id);this.smoothing.lost('hand-'+id);this.smoothing.lost('grip-'+id);this.pinchDown.delete(id);continue;}
-      if(state.blocked.includes(id)||editing?.blocked.includes(id)||hand.pinched){this.handCollider.lost(id);continue;}
+      if(this.ballHand?.id===id||this.ballHandBlocked.has(id)||state.blocked.includes(id)||editing?.blocked.includes(id)||hand.pinched){this.handCollider.lost(id);continue;}
       for(const hit of this.handCollider.sample(id,hand.raw,now,this.model.strings.filter(s=>!editing?.movingIds.includes(s.id)))){
         const string=this.model.strings.find(s=>s.id===hit.id);
         if(string)this.strike(string,hit.velocity,hit.point,hit.release,hit.direction,hit.position);
@@ -682,7 +690,7 @@ class AirHarpApp {
   }
   private processHands(now:number):void{
     const targetInterval = this.mobile ? Math.max(38,Math.min(85,this.inferenceMs*1.7)) : Math.max(28,this.inferenceMs*1.35);
-    if(this.ballMode||document.hidden||this.smokeMode||!this.cameraEnabled||this.video.readyState<2||now-this.lastDetect<targetInterval)return;
+    if(document.hidden||this.smokeMode||!this.cameraEnabled||this.video.readyState<2||now-this.lastDetect<targetInterval)return;
     if(this.video.currentTime===this.lastVideoTime)return;
     this.lastVideoTime=this.video.currentTime;
     this.lastDetect=now;
