@@ -18,7 +18,7 @@ export class SoundDesignEngine {
  private cross=[this.ctx.createGain(),this.ctx.createGain()];
  private wet=this.ctx.createGain();
  private synthGain=this.ctx.createGain();
- private response=this.ctx.createBiquadFilter();
+ private response=this.ctx.createBiquadFilter();private delayPre=this.ctx.createAnalyser();private delayPost=this.ctx.createAnalyser();private delayA=new Float32Array(512);private delayB=new Float32Array(512);
  private pre=this.ctx.createAnalyser();private post=this.ctx.createAnalyser();
  private left=this.ctx.createAnalyser();private right=this.ctx.createAnalyser();private layerAnalyser=this.ctx.createAnalyser();
  private wavePre=new Float32Array(1024);private wavePost=new Float32Array(1024);
@@ -30,7 +30,7 @@ export class SoundDesignEngine {
  constructor(bus:Tone.Gain,filter:Tone.Filter,returnBus:Tone.Panner,output:Tone.Limiter){
   this.input.gain.value=0;this.wet.gain.value=0;this.synthGain.gain.value=1;
   Tone.connect(this.synthGain,bus);Tone.connect(filter,this.input);Tone.connect(this.wet,returnBus);
-  this.input.connect(this.taps[0]);
+  this.input.connect(this.taps[0]);this.delayPre.fftSize=512;this.delayPost.fftSize=512;this.input.connect(this.delayPre);this.wet.connect(this.delayPost);
   for(let i=0;i<2;i++){
    this.taps[i].delayTime.value=.375;this.tones[i].type='lowpass';this.tones[i].frequency.value=2600;this.tones[i].Q.value=.0001;
    this.self[i].gain.value=0;this.cross[i].gain.value=0;
@@ -100,6 +100,7 @@ export class SoundDesignEngine {
  glide(hz:number){this.held?.glide(hz);}
  get envelope(){return this.last?envelopeAt(this.last.patch,Tone.immediate()-this.last.at,this.last.hold):0;}
  get responseCurve(){this.response.getFrequencyResponse(this.frequencies,this.magnitudes,this.phases);return this.magnitudes;}
+ delaySamples(){this.delayPre.getFloatTimeDomainData(this.delayA);this.delayPost.getFloatTimeDomainData(this.delayB);return {pre:this.delayA,post:this.delayB};}
  get samples(){
   this.pre.getFloatTimeDomainData(this.wavePre);this.post.getFloatTimeDomainData(this.wavePost);this.pre.getFloatFrequencyData(this.dbPre);this.post.getFloatFrequencyData(this.dbPost);this.left.getFloatTimeDomainData(this.l);this.right.getFloatTimeDomainData(this.r);this.layerAnalyser.getFloatTimeDomainData(this.layerSamples);
   const meter=(s:Float32Array)=>{let peak=0,sum=0;for(const n of s){peak=Math.max(peak,Math.abs(n));sum+=n*n;}return {peak,rms:Math.sqrt(sum/s.length)};};

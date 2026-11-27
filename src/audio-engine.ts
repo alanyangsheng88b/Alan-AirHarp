@@ -274,13 +274,17 @@ export class AudioEngine {
   setSoundTracks(tracks:(Patch|null)[]):void{this.soundTracks=Array.from({length:3},(_,i)=>tracks[i]?sanitize(tracks[i]):null);}
   private designPhaser:Tone.Phaser|null=null;
   private designPhaserSend:Tone.Gain|null=null;
-  setSoundPhaser(mix:number):void{if(!this.started)return;if(!this.designPhaser&&mix>0){this.designPhaser=new Tone.Phaser({frequency:.6,octaves:3,baseFrequency:350,wet:1});this.designPhaserSend=new Tone.Gain(0);this.filter.chain(this.designPhaserSend,this.designPhaser,this.panner);}this.designPhaserSend?.gain.rampTo(Math.max(0,Math.min(.6,mix)),PARAM_RAMP_SECONDS);}
+  setSoundPhaser(mix:number):void{if(!this.started)return;if(!this.designPhaser&&mix>0){this.designPhaser=new Tone.Phaser({frequency:.6,octaves:3,baseFrequency:350,wet:1});this.designPhaserSend=new Tone.Gain(0);this.filter.chain(this.designPhaserSend,this.designPhaser,this.panner);this.tapGlobal('phaser',this.designPhaserSend,this.designPhaser);}this.designPhaserSend?.gain.rampTo(Math.max(0,Math.min(.6,mix)),PARAM_RAMP_SECONDS);}
   setSoundEQ(low:number,mid:number,high:number):void{if(this.started){this.eq.low.rampTo(low,PARAM_RAMP_SECONDS);this.eq.mid.rampTo(mid,PARAM_RAMP_SECONDS);this.eq.high.rampTo(high,PARAM_RAMP_SECONDS);}}
   setSoundCompressor(threshold:number,ratio:number):void{if(this.started){this.compressor.threshold.rampTo(threshold,PARAM_RAMP_SECONDS);this.compressor.ratio.rampTo(ratio,PARAM_RAMP_SECONDS);}}
   setSoundDesign(p:Patch):void {this.soundPatch=sanitize(p);if(this.soundDesign){this.soundDesign.apply(this.soundPatch);this.delaySend.gain.rampTo(this.soundPatch.delayOn?0:this.legacyDelayMix,PARAM_RAMP_SECONDS);}}
   getSoundDesignSamples(){return this.soundDesign?.samples??null;}
   get modulationClock(){return this.started&&this.audioState==='running'?Tone.immediate():null;}
   get modulationEnvelope(){return this.soundDesign?.envelope??0;}
+  get effectiveSoundPatch(){return {...this.soundPatch};}
+  private globalTaps=new Map<string,{pre:AnalyserNode;post:AnalyserNode;a:Float32Array<ArrayBuffer>;b:Float32Array<ArrayBuffer>}>();
+  private tapGlobal(key:string,pre:Tone.ToneAudioNode,post:Tone.ToneAudioNode){if(this.globalTaps.has(key))return;const ctx=Tone.getContext(),a=ctx.createAnalyser(),b=ctx.createAnalyser();a.fftSize=512;b.fftSize=512;Tone.connect(pre,a);Tone.connect(post,b);this.globalTaps.set(key,{pre:a,post:b,a:new Float32Array(512),b:new Float32Array(512)});}
+  getGlobalEffectSamples(key:string){if(key==='delay'&&this.soundPatch.delayOn)return this.soundDesign?.delaySamples()??null;const t=this.globalTaps.get(key);if(!t)return null;t.pre.getFloatTimeDomainData(t.a);t.post.getFloatTimeDomainData(t.b);return {pre:t.a,post:t.b,reduction:key==='compressor'?this.compressorReduction:undefined};}
   get compressorReduction(){return this.started?this.compressor.reduction:0;}
   getTrackEffectSamples(track:number,kind:import('./track-fx-model').FxKind){return this.trackRacks[track]?.effectSamples(kind)??null;}
   auditionSound(hold=false,midi=69):boolean {if(!this.started||this.audioState!=='running')return false;if(this.soundPatch.enabled&&this.soundPatch.mix>0){return Boolean(this.soundDesign?.trigger(midiToFreq(midi),.75,Tone.immediate()+.02,hold?null:.65,undefined,hold));}if(this.switching||!this.voices.length)return false;this.pluck(midi,.65,350);return true;}
@@ -381,6 +385,7 @@ export class AudioEngine {
     this.compressor=new Tone.Compressor({threshold:-18,ratio:3,attack:.005,release:.15});
     this.limiter=new Tone.Limiter(-1);
     this.outputBus.chain(this.eq,this.compressor,this.limiter,Tone.Destination);
+    this.tapGlobal('eq',this.outputBus,this.eq);this.tapGlobal('distortion',this.voiceBus,this.saturator);this.tapGlobal('compressor',this.eq,this.compressor);this.tapGlobal('delay',this.delaySend,this.delay);this.tapGlobal('reverb',this.reverbSend,this.reverb);this.tapGlobal('chorus',this.chorusSend,this.chorus);
     this.waveform = new Tone.Waveform(512);
     this.limiter.connect(this.waveform);
     // Post-FX bus: includes backing track and all five Air-Synth engines.

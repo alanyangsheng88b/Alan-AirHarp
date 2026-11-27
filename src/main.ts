@@ -148,6 +148,8 @@ class AirHarpApp {
         soundSamples: () => {const s=this.audio.getSoundDesignSamples();return s?{layer:s.layer,left:s.left,right:s.right}:null;},
         trackSamples: () => this.audio.getTrackSamples(),
         fullProject: () => this.soundDesign.exportStudio(),
+        effectivePatch: () => this.audio.effectiveSoundPatch,
+        fxSignal: (track:number,kind:import('./track-fx-model').FxKind) => {const s=this.audio.getTrackEffectSamples(track,kind);return s?{pre:Math.max(...Array.from(s.pre,Math.abs)),post:Math.max(...Array.from(s.post,Math.abs))}:null;},
         soundState: () => ({audio:this.audio.audioState,ready:this.audioReady,switching:this.audio.isSwitchingEngine,patch:this.soundDesign.getProject().patch}),
         stageStats: () => this.stage.getStats(),
         projectPoint: (p:Vec2) => this.stage.projectPoint(p),
