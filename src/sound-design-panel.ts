@@ -135,7 +135,7 @@ export class SoundDesignPanel{
  private setTheme(dark:boolean){
   document.documentElement.dataset.alanTheme=dark?'dark':'light';
   this.root.classList.toggle('sd-dark',dark);this.monitor?.classList.toggle('sd-dark',dark);
-  for(const el of Array.from(document.querySelectorAll<HTMLButtonElement>('[data-alan-theme], [data-act="theme"]'))){el.textContent=dark?'☀ 亮调':'☾ 暗调';el.setAttribute('aria-label',dark?'切换亮调':'切换暗调');}
+  for(const el of Array.from(document.querySelectorAll<HTMLButtonElement>('button[data-alan-theme], button[data-act="theme"]'))){el.textContent=dark?'☀ 亮调':'☾ 暗调';el.setAttribute('aria-label',dark?'切换亮调':'切换暗调');}
   try{localStorage.setItem('alan-ui-theme',dark?'dark':'light');}catch{}
  }
  private installLibrary(){
