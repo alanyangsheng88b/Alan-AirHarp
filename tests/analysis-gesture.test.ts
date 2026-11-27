@@ -1,0 +1,7 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {AnalysisGestureCapture,analysisZone,type GesturePoint} from '../src/studio-gesture.ts';
+const p=(ratio:number,x=analysisZone.x+.1,y=analysisZone.y+.1):GesturePoint=>({id:'right',x,y,ratio});
+test('analysis zone requires an open hand and a new stable pinch',()=>{const g=new AnalysisGestureCapture();assert.equal(g.update(p(.2),0,true).reserved,false);g.update(p(.6),10,true);assert.equal(g.update(p(.2),20,true).reserved,true);assert.equal(g.update(p(.2),119,true).active,false);const a=g.update(p(.35),120,true);assert.equal(a.active,true);assert.ok(Math.abs(a.x-.5)<1e-6);});
+test('leaving zone or disabling never transfers captured pinch into instrument',()=>{const g=new AnalysisGestureCapture();g.update(p(.6),0,true);g.update(p(.2),10,true);assert.equal(g.update(p(.2,.5),110,true).reserved,true);assert.equal(g.update(p(.2),200,true).active,false);assert.equal(g.update(p(.6),210,true).reserved,false);g.update(p(.2),220,true);assert.equal(g.update(p(.2),330,false).reserved,true);assert.equal(g.update(p(.2),350,true).active,false);});
+test('pinch started outside and tracking reacquisition cannot hijack instrument',()=>{const g=new AnalysisGestureCapture();g.update(p(.6),0,true);assert.equal(g.update(p(.2,.5),10,true).reserved,false);assert.equal(g.update(p(.2),120,true).reserved,false);g.update(undefined,130,true);assert.equal(g.update(p(.2),140,true).reserved,false);});
