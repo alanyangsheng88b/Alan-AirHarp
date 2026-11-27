@@ -15,7 +15,7 @@ const tau=2*Math.PI,clamp=(x:number,a:number,b:number)=>Math.min(b,Math.max(a,x)
 const colors=['#ffb657','#ff6952','#8be9d9','#e3c06a','#7dd5ec','#df85ab','#d9ad7c','#c8a0ff','#80aaff','#f2a9ce'];
 const scales:Record<string,number[]>={chromatic:[0,1,2,3,4,5,6,7,8,9,10,11],major:[0,2,4,5,7,9,11],minor:[0,2,3,5,7,8,10],pentatonic:[0,2,4,7,9]};
 const name=(m:number)=>['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'][m%12]+(Math.floor(m/12)-1);
-import {meterBeats,evenly,swingPhase,occurrences,euclidean,METERS,rhythmGroups,trackOccurrences,trackPhase} from './rhythm-clock.ts';
+import {meterBeats,evenly,swingPhase,occurrences,euclidean,METERS,rhythmGroups,trackOccurrences,trackPhase,commonCycleBars} from './rhythm-clock.ts';
 const download=(data:Blob,filename:string)=>{const u=URL.createObjectURL(data),a=document.createElement('a');a.href=u;a.download=filename;a.click();setTimeout(()=>URL.revokeObjectURL(u),2000);};
 const esc=(s:string)=>s.replace(/[&<>"']/g,'');
 export class RhythmLab{
@@ -155,10 +155,21 @@ export class RhythmLab{
  private async load(){const f=this.el<HTMLInputElement>('load').files?.[0];if(!f)return;try{const data=JSON.parse(await f.text());this.restoreProject(data);if(data.soundDesign!==undefined)this.loadSound(data.soundDesign);}catch(e){this.message(esc(String(e)));}}
 
  private midi(){
-  const tempo=Math.round(60000000/this.p.bpm),events:{t:number;b:number[]}[]=[{t:0,b:[255,81,3,tempo>>16,(tempo>>8)&255,tempo&255]},{t:0,b:[255,88,4,Number(this.p.meter.split('/')[0]),this.p.meter.endsWith('/8')?3:2,24,8]}],end=Math.round(meterBeats(this.p.meter)*480);
-  const add=(e:Event,ch:number,m:number)=>{if(e.muted)return;const steps=this.trackSteps(e.track);for(const at of trackOccurrences(swingPhase(e.phase,steps,this.p.swing),0,1,steps,this.steps)){const t=Math.round(at*end);events.push({t,b:[144+ch,m,Math.max(1,Math.round(e.velocity*127))]},{t:Math.min(end,Math.max(t+1,t+Math.round(e.length*end*steps/this.steps))),b:[128+ch,m,0]});}};
-  for(const n of this.p.notes)add(n,n.track,n.midi);for(const n of this.p.nodes){const s=this.p.sounds[n.track];add(n,s==='pluck'?3:9,s==='kick'?36:s==='snare'?38:s==='hat'?42:60);}
-  events.sort((a,b)=>a.t-b.t||a.b[0]-b.b[0]);const bytes:number[]=[];const vlq=(n:number)=>{const v=[n&127];while((n>>=7)>0)v.unshift((n&127)|128);return v;};let last=0;for(const e of events){bytes.push(...vlq(e.t-last),...e.b);last=e.t;}bytes.push(...vlq(Math.max(0,end-last)),255,47,0);const len=bytes.length;download(new Blob([new Uint8Array([77,84,104,100,0,0,0,6,0,0,0,1,1,224,77,84,114,107,(len>>>24)&255,(len>>>16)&255,(len>>>8)&255,len&255,...bytes])],{type:'audio/midi'}),'alan-rhythm.mid');
+  try{
+   const all=[...this.p.nodes,...this.p.notes],solo=this.p.mix?.some(m=>m.solo);
+   const audible=(e:Event)=>!e.muted&&!this.p.mix?.[e.track]?.mute&&(!solo||!!this.p.mix?.[e.track]?.solo)&&e.velocity*(e.gain??1)*(this.p.mix?.[e.track]?.volume??1)>0&&(e.probability??1)>0;
+   const bars=commonCycleBars(this.steps,[...new Set(all.filter(audible).map(e=>this.trackSteps(e.track)))]);
+   const tempo=Math.round(60000000/this.p.bpm),barTicks=Math.round(meterBeats(this.p.meter)*480),end=barTicks*bars;
+   const events:{t:number;b:number[]}[]=[{t:0,b:[255,81,3,tempo>>16,(tempo>>8)&255,tempo&255]},{t:0,b:[255,88,4,Number(this.p.meter.split('/')[0]),Math.log2(Number(this.p.meter.split('/')[1])),24,8]}];
+   const drum:Partial<Record<Sound,number>>={kick:36,snare:38,hat:42,clap:39,open:46,tom:45,rim:37,bell:56};
+   let seed=2020;const random=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};
+   const add=(e:Event,kind:'node'|'note')=>{if(!audible(e))return;const mix=this.p.mix?.[e.track],steps=this.trackSteps(e.track),cycle=steps/this.steps,bar=this.bar*cycle,sound=e.sound??this.p.sounds[e.track]??'hat',percussion=kind==='node'&&drum[sound]!==undefined,ch=percussion?9:e.track>=9?e.track+1:e.track,m=percussion?drum[sound]!:e.midi,phase=wrap(swingPhase(e.phase,steps,this.p.swing)+(e.micro??0)/1000/bar),repeats=e.ratchet??1,velocity=Math.max(1,Math.min(127,Math.round(e.velocity*(e.gain??1)*(mix?.volume??1)*127)));
+    for(let j=0;j<repeats;j++)for(const at of trackOccurrences(wrap(phase+j/steps/repeats),0,bars,steps,this.steps)){if(random()>(e.probability??1))continue;const t=Math.min(end-1,Math.round(at*barTicks));events.push({t,b:[144+ch,m,velocity]},{t:Math.min(end,t+Math.max(1,Math.round(e.length*barTicks*cycle))),b:[128+ch,m,0]});if(events.length>200000)throw Error('MIDI 事件过多，请减少节点或循环长度');}
+   };
+   for(const n of this.p.notes)add(n,'note');for(const n of this.p.nodes)add(n,'node');
+   events.sort((a,b)=>a.t-b.t||a.b[0]-b.b[0]);const bytes:number[]=[];const vlq=(n:number)=>{const v=[n&127];while((n>>=7)>0)v.unshift((n&127)|128);return v;};let last=0;for(const e of events){bytes.push(...vlq(e.t-last),...e.b);last=e.t;}bytes.push(...vlq(Math.max(0,end-last)),255,47,0);const len=bytes.length;download(new Blob([new Uint8Array([77,84,104,100,0,0,0,6,0,0,0,1,1,224,77,84,114,107,(len>>>24)&255,(len>>>16)&255,(len>>>8)&255,len&255,...bytes])],{type:'audio/midi'}),'alan-rhythm-'+bars+'bars.mid');
+   this.message('已导出完整循环 '+bars+' 小节 · 概率固定随机种子 · MIDI 不包含 DSP 音色');
+  }catch(e){this.message(String(e));}
  }
  private async record(){if(this.recorder?.state==='recording'){this.recorder.stop();return;}try{await this.unlock();if(typeof MediaRecorder==='undefined')throw Error('浏览器不支持录音');const stream=this.audio.getRecordingDestinationStream();this.chunks=[];const r=new MediaRecorder(stream);this.recorder=r;r.ondataavailable=e=>{if(e.data.size)this.chunks.push(e.data);};r.onstop=()=>{download(new Blob(this.chunks,{type:r.mimeType}),'alan-rhythm.'+(r.mimeType.includes('mp4')?'m4a':r.mimeType.includes('ogg')?'ogg':'webm'));this.el('record').textContent='录音';};r.start();this.el('record').textContent='停止录音';}catch(e){this.message(String(e));}}
 }

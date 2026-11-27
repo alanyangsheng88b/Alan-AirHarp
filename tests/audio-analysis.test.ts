@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {HannFFT,levels,db,triggerIndex,frequencyAt,frequencyPosition,binDb,pitchEstimate,noteFor,Ring,harmonicPeaks,signalCorrelation,estimateDelay,alignedWaveforms} from '../src/audio-analysis.ts';
+import {HannFFT,levels,db,triggerIndex,frequencyAt,frequencyPosition,binDb,pitchEstimate,noteFor,Ring,harmonicPeaks,signalCorrelation,estimateDelay,alignedWaveforms,toneComparison} from '../src/audio-analysis.ts';
 const rate=48000,n=4096;
 const sine=(hz:number,amp:number)=>Float32Array.from({length:n},(_,i)=>amp*Math.sin(2*Math.PI*hz*i/rate));
 test('Hann coherent amplitude, RMS, peak, harmonic bins',()=>{const a=sine(750,.5),fft=new HannFFT(n),spec=fft.run(a);assert.ok(Math.abs(spec[64]-db(.5))<.001);assert.ok(Math.abs(levels(a).rms-.5/Math.sqrt(2))<1e-6);assert.ok(Math.abs(levels(a).pp-1)<1e-6);assert.ok(Math.abs(binDb(spec,750,rate)-db(.5))<.001);const combined=Float32Array.from(a,(x,i)=>x+.1*Math.sin(2*Math.PI*1500*i/rate));const s=fft.run(combined);assert.ok(Math.abs(s[128]+20)<.01);});
@@ -19,4 +19,10 @@ test('delay estimator identifies both directions and polarity on broadband data'
 test('delay estimator rejects silence and flags periodic ambiguity',()=>{
  assert.equal(estimateDelay(new Float32Array(n),new Float32Array(n),rate),null);
  const a=sine(1000,.2);assert.ok(estimateDelay(a,a,rate)?.ambiguous);
+});
+
+test('observed phase and gain on synthetic reference tones',()=>{
+ const a=sine(750,.4),b=Float32Array.from(a,(_,i)=>.2*Math.sin(2*Math.PI*750*i/rate+Math.PI/3));
+ const x=toneComparison(a,b,rate,750);assert.ok(x);assert.ok(Math.abs(x.gainDb+6.0206)<.01);assert.ok(Math.abs(x.phaseDeg-60)<.1);
+ assert.equal(toneComparison(a,new Float32Array(n),rate,750),null);
 });

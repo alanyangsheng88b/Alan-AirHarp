@@ -44,3 +44,17 @@ export function alignedWaveforms(a:Float32Array,b:Float32Array,lag:number){
  const start=Math.max(0,-shift),end=Math.min(a.length,b.length-shift);
  return {a:a.subarray(start,end),b:b.subarray(start+shift,end+shift)};
 }
+
+/** Windowed complex projection of a real signal at a requested frequency. */
+export function measuredTone(a:Float32Array,rate:number,hz:number){
+ if(!Number.isFinite(hz)||hz<=0||hz>=rate/2||a.length*hz/rate<3)return null;
+ let re=0,im=0,sum=0,mean=0;for(const x of a)mean+=x;mean/=a.length;
+ for(let i=0;i<a.length;i++){const w=.5-.5*Math.cos(2*Math.PI*i/a.length),p=2*Math.PI*hz*i/rate,x=(a[i]-mean)*w;re+=x*Math.cos(p);im-=x*Math.sin(p);sum+=w;}
+ const amp=2*Math.hypot(re,im)/sum;return amp<.001?null:{amp,phase:Math.atan2(im,re)};
+}
+/** Phase and gain of the observed component, not a transfer-function measurement. */
+export function toneComparison(a:Float32Array,b:Float32Array,rate:number,hz:number){
+ const x=measuredTone(a,rate,hz),y=measuredTone(b,rate,hz);if(!x||!y)return null;
+ const p=(y.phase-x.phase)*180/Math.PI;
+ return {gainDb:db(y.amp/x.amp),phaseDeg:((p+540)%360)-180};
+}

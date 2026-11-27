@@ -15,3 +15,12 @@ export const rhythmGroups=(meter:string):number[]=>({'5/4':[3,2],'7/4':[4,3],'7/
 /** Track cycle in master bars: 12 steps against 16 gives a 3/4-bar loop. */
 export function trackOccurrences(phase:number,from:number,to:number,trackSteps:number,masterSteps:number){const cycle=Math.max(1,Math.min(64,trackSteps))/Math.max(1,masterSteps);return occurrences(phase,from/cycle,to/cycle).map(x=>x*cycle);}
 export function trackPhase(masterPosition:number,trackSteps:number,masterSteps:number){const cycle=Math.max(1,Math.min(64,trackSteps))/Math.max(1,masterSteps);return ((masterPosition/cycle)%1+1)%1;}
+
+/** Exact repeat interval of master and audible independent track cycles, in master bars. */
+export function commonCycleBars(masterSteps:number,trackSteps:readonly number[],maxBars=128){
+ const gcd=(a:number,b:number):number=>b===0?a:gcd(b,a%b);
+ if(!Number.isSafeInteger(masterSteps)||masterSteps<1||masterSteps>96)throw Error('无效主循环');
+ let steps=masterSteps;
+ for(const n of trackSteps){if(!Number.isSafeInteger(n)||n<1||n>96)throw Error('无效轨道循环');steps=steps/gcd(steps,n)*n;if(steps/masterSteps>maxBars)throw Error('完整复节奏超过 '+maxBars+' 小节，请调整轨道步数');}
+ return steps/masterSteps;
+}
