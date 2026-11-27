@@ -4,7 +4,7 @@ import {fxBounds,fxKinds,moveFx,sanitizeTrackFx,sanitizeTrackFxList,TRACK_COUNT,
 import type {AudioEngine} from './audio-engine';
 import {bounds,defaults,presets,sanitize,delaySeconds,envelopeAt,echoGain,clamp,sanitizeProject,automationValue,type Patch,type AutomationPoint,type SoundProject} from './sound-design-model';
 import './sound-design.css';
-import {GestureCapture,controlZone,type GesturePoint,type HandSide,type GestureTarget} from './studio-gesture';
+import {GestureCapture,AnalysisGestureCapture,analysisZone,controlZone,type GesturePoint,type HandSide,type GestureTarget} from './studio-gesture';
 import {cutoffFromPosition, cutoffPosition, type StudioSnapshot} from './studio-model';
 import {UnifiedAudioVisualizer} from './audio-visualizer';
 import {ProjectTimeline} from './project-timeline';
@@ -16,7 +16,7 @@ export class SoundDesignPanel{
  private root=document.createElement('details');private p:Patch={...defaults};
  private controls=new Map<string,HTMLInputElement|HTMLSelectElement>();private graphs=new Map<string,HTMLCanvasElement>();private status:HTMLElement;
  private gestureKey:GestureTarget='off';private rightGesture:GestureTarget='off';private capture={left:new GestureCapture(),right:new GestureCapture()};private zones=new Map<HandSide,HTMLElement>();private captureEnabled=false;
- private journal=new ProjectTimeline<FullStudio>();private slots:[FullStudio|null,FullStudio|null]=[null,null];private activeSlot=0;private presetName='';private visualizer!:UnifiedAudioVisualizer;
+ private journal=new ProjectTimeline<FullStudio>();private slots:[FullStudio|null,FullStudio|null]=[null,null];private activeSlot=0;private presetName='';private visualizer!:UnifiedAudioVisualizer;private analysisCapture=new AnalysisGestureCapture();private analysisOverlay:HTMLElement|null=null;
  private locked=false;private lastFrame=0;
  private applyExternalPatch:(scope:string,patch:Patch)=>boolean=()=>false;
  private tracks:(Patch|null)[]=Array.from({length:TRACK_COUNT},()=>null);private trackFx:TrackFx[]=sanitizeTrackFxList(null);private routes:ModRoute[]=[];private handMod:Partial<Record<ModSource,number>>={};private lastMod=0;private modApplied=false;private rackBpm=120;private rackTrack=0;private automation:AutomationPoint[]=[];private recording=false;private autoPlay=false;private phase=0;private playing=false;private lastRecorded=0;
@@ -197,11 +197,14 @@ export class SoundDesignPanel{
   const help=document.createElement('small');help.textContent='在彩色控制区内先张开手指、再捏合并上下移动。离开控制区或松手停止调整，未捕获的手仍可拨弦。';row.after(help);
   const stage=document.getElementById('stage-wrap');if(!stage)return;
   for(const side of ['left','right'] as const){const z=controlZone(side),el=document.createElement('div');el.className='sd-hand-zone';el.hidden=true;el.dataset.side=side;el.style.left=z.x*100+'%';el.style.top=z.y*100+'%';el.style.width=z.w*100+'%';el.style.height=z.h*100+'%';el.innerHTML='<b></b><i hidden></i>';stage.append(el);this.zones.set(side,el);}
+  const az=document.createElement('div');az.className='sd-hand-zone av-hand-zone';az.hidden=true;az.style.left=analysisZone.x*100+'%';az.style.top=analysisZone.y*100+'%';az.style.width=analysisZone.w*100+'%';az.style.height=analysisZone.h*100+'%';az.innerHTML='<b>右手 · 分析游标</b><i hidden></i>';stage.append(az);this.analysisOverlay=az;
   document.addEventListener('visibilitychange',()=>{if(document.hidden)this.lost();});window.addEventListener('blur',()=>this.lost());this.updateZones();
  }
  private updateZones(){for(const side of ['left','right'] as const){const el=this.zones.get(side),k=side==='left'?this.gestureKey:this.rightGesture;if(!el)continue;el.hidden=!this.captureEnabled||this.locked||k==='off';el.querySelector('b')!.textContent=(side==='left'?'左手':'右手')+' · '+(k==='off'?'关闭':labels[k]);}}
  captureHands(points:GesturePoint[],now:number){const reserved=new Set<HandSide>();const changes:Partial<Patch>={};
-  for(const side of ['left','right'] as const){const point=points.find(p=>p.id===side),el=this.zones.get(side),dot=el?.querySelector<HTMLElement>('i');if(!point){delete this.handMod[side];this.capture[side].reset();if(dot)dot.hidden=true;el?.classList.remove('captured');continue;}
+  const av=this.analysisCapture.update(points.find(p=>p.id==='right'),now,this.visualizer.gestureEnabled);this.visualizer.gestureCursor(av.x,av.y,now,av.active);if(av.reserved)reserved.add('right');
+  if(this.analysisOverlay){this.analysisOverlay.classList.toggle('captured',av.active);const dot=this.analysisOverlay.querySelector<HTMLElement>('i')!;dot.hidden=!av.active;dot.style.left=av.x*100+'%';dot.style.top=av.y*100+'%';}
+  for(const side of ['left','right'] as const){const point=reserved.has(side)?undefined:points.find(p=>p.id===side),el=this.zones.get(side),dot=el?.querySelector<HTMLElement>('i');if(!point){delete this.handMod[side];this.capture[side].reset();if(dot)dot.hidden=true;el?.classList.remove('captured');continue;}
    const key=side==='left'?this.gestureKey:this.rightGesture,b=key==='off'?[0,1,1]:bounds[key]!,value=key==='off'?0:this.p[key];
    const state=this.capture[side].update(point,now,key,value,b[0],b[1],this.captureEnabled&&!this.locked);
    if(state.active)this.handMod[side]=clamp(1-2*point.y,-1,1);else delete this.handMod[side];if(state.reserved)reserved.add(side);if(state.started)this.checkpoint();
@@ -211,7 +214,7 @@ export class SoundDesignPanel{
   if(Object.keys(changes).length){const keys=Object.keys(changes);this.p=sanitize({...this.p,...changes,...(keys.includes('wet')||keys.includes('feedback')?{delayOn:true}:{}),...(keys.some(k=>['cutoff','q','mix','detune'].includes(k))?{enabled:true}:{})});for(const k of keys)this.recordKey(k);this.apply();}
   return reserved;
  }
- lost(){this.handMod={};for(const side of ['left','right'] as const){this.capture[side].reset();const el=this.zones.get(side);if(el){el.classList.remove('captured');el.querySelector<HTMLElement>('i')!.hidden=true;}}}
+ lost(){this.analysisCapture.reset();this.visualizer.gestureCursor(0,0,performance.now(),false);this.handMod={};for(const side of ['left','right'] as const){this.capture[side].reset();const el=this.zones.get(side);if(el){el.classList.remove('captured');el.querySelector<HTMLElement>('i')!.hidden=true;}}}
  private bindXY(c:HTMLCanvasElement){c.tabIndex=0;c.setAttribute('aria-label','XY 音色控制，左右调整亮度，上下调整回声');const set=(x:number,y:number)=>{this.p=sanitize({...this.p,enabled:true,delayOn:true,cutoff:cutoffFromPosition(x*100),wet:y});this.recordKey('cutoff');this.recordKey('wet');this.apply();};const move=(e:PointerEvent)=>{const r=c.getBoundingClientRect();set(clamp((e.clientX-r.left)/r.width,0,1),clamp(1-(e.clientY-r.top)/r.height,0,1));};c.addEventListener('pointerdown',e=>{c.setPointerCapture(e.pointerId);move(e);});c.addEventListener('pointermove',e=>{if(c.hasPointerCapture(e.pointerId))move(e);});c.addEventListener('keydown',e=>{const dx=e.key==='ArrowRight'?.03:e.key==='ArrowLeft'?-.03:0,dy=e.key==='ArrowUp'?.03:e.key==='ArrowDown'?-.03:0;if(!dx&&!dy)return;e.preventDefault();this.checkpoint();set(clamp(cutoffPosition(this.p.cutoff)/100+dx,0,1),clamp(this.p.wet+dy,0,1));});}
  private envelopeHandles(p:Patch){const hold=.25,total=p.attack+p.decay+hold+p.release;return {total,hold:p.attack+p.decay+hold,points:[{key:'attack' as const,x:p.attack/total,y:0},{key:'decay' as const,x:(p.attack+p.decay)/total,y:1-p.sustain},{key:'sustain' as const,x:(p.attack+p.decay+hold)/total,y:1-p.sustain},{key:'release' as const,x:1,y:1}]};}
  private drag(c:HTMLCanvasElement){
@@ -293,7 +296,7 @@ export class SoundDesignPanel{
  tick(phase:number,playing:boolean,_now:number){this.phase=phase;this.playing=playing;}
  getProject():SoundProject{return sanitizeProject({patch:this.p,tracks:this.tracks,gesture:this.gestureKey,gestureRight:this.rightGesture,trackFx:this.trackFx,modulation:this.routes,automation:this.automation});}
  loadProject(data:unknown){const s=sanitizeProject(data);this.p=s.patch;this.tracks=s.tracks;this.routes=s.modulation;this.renderMatrix();this.trackFx=s.trackFx;this.audio.setTrackEffects(this.trackFx,this.rackBpm);this.renderRack();this.automation=s.automation;this.gestureKey=s.gesture;this.rightGesture=s.gestureRight;this.root.querySelector<HTMLSelectElement>('[data-gesture]')!.value=this.gestureKey;this.root.querySelector<HTMLSelectElement>('[data-gesture-right]')!.value=this.rightGesture;this.lost();this.updateZones();this.syncTracks();this.apply();}
- draw(now:number){this.updateMod(now);this.renderFxVisuals(now);this.watchProject(now);this.visualizer.draw(now);
+ draw(now:number){this.updateMod(now);this.renderFxVisuals(now);this.watchProject(now);this.visualizer.draw(now);if(this.analysisOverlay)this.analysisOverlay.hidden=!this.visualizer.gestureEnabled;
   if((!this.root.open)||document.hidden||now-this.lastFrame<50)return;this.lastFrame=now;
   const visible=(key:string)=>Boolean(this.graphs.get(key)?.getClientRects().length);const rackMeter=this.root.querySelector<HTMLElement>('[data-rack-meter]');if(rackMeter?.getClientRects().length){const m=this.audio.getTrackSamples()[this.rackTrack];rackMeter.textContent=m?'真实采样 · 输入 '+m.pre.rms.toFixed(3)+' / 输出 '+m.post.rms.toFixed(3):'等待音频启动';}
   const sample=(visible('adsr')||visible('filter'))?this.audio.getSoundDesignSamples():null,p=this.p;
