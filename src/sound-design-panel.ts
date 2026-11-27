@@ -35,7 +35,7 @@ export class SoundDesignPanel{
   this.root.querySelector('[data-act="test"]')!.addEventListener('click',()=>void this.audition(false));
   this.root.querySelector('[data-act="save"]')!.addEventListener('click',()=>{const u=URL.createObjectURL(new Blob([JSON.stringify(this.getProject(),null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=u;a.download='alan-sound-patch.json';a.click();setTimeout(()=>URL.revokeObjectURL(u),1000);});
   this.root.querySelector('[data-load]')!.addEventListener('change',async e=>{try{const f=(e.target as HTMLInputElement).files?.[0];if(!f)return;const data=JSON.parse(await f.text());if(data.patch)this.loadProject(data);else{this.p=sanitize(data);this.apply();}this.status.textContent='已读取音色';}catch{this.status.textContent='无效音色文件';}});
-  this.bindExtras();this.installRack();this.installMatrix();this.installStudio();this.installGestureZones();this.installLibrary();let dark=true;try{dark=localStorage.getItem('alan-ui-theme')!=='light';}catch{}this.setTheme(dark);this.apply();this.root.addEventListener('toggle',()=>{if(this.root.open)this.draw(performance.now());});
+  this.bindExtras();this.installRack();this.installMatrix();this.installStudio();this.installGestureZones();this.installLibrary();this.installLegacyQuick();let dark=true;try{dark=localStorage.getItem('alan-ui-theme')!=='light';}catch{}this.setTheme(dark);this.apply();this.root.addEventListener('toggle',()=>{if(this.root.open)this.draw(performance.now());});
  }
 
  private async audition(hold:boolean,midi=69){try{await this.unlock();this.audio.setSoundDesign(this.p);const ok=this.audio.auditionSound(hold,midi);this.status.textContent=ok?(hold?'持续试听 · 松开停止':'试听已触发'):'音频尚未就绪，请再次点击试听';return ok;}catch(e){this.status.textContent='试听失败：'+String(e);return false;}}
@@ -116,6 +116,21 @@ export class SoundDesignPanel{
   }
  }
 
+
+
+ private installLegacyQuick(){
+  const box=document.createElement('section');box.className='sd-library';box.innerHTML='<h4>原演奏引擎与全局空间</h4><small>独立于合成层 ADSR 与滤波器。</small>';
+  const rows:[string,string,string,string][]=[['string-tension','琴弦张力','柔软','紧绷'],['sensitivity','琴弦拨弦灵敏度','轻微','灵敏'],['sustain','原引擎延音','短','长'],['reverb','混响强度','干净','空间感'],['chorus','合唱厚度','单薄','丰富']];
+  for(const [id,label,lo,hi] of rows){const legacy=document.getElementById(id);if(!(legacy instanceof HTMLInputElement))continue;
+   const row=document.createElement('div');row.className='sd-quick-row';row.innerHTML='<label class="sd-quick"><span>'+label+'</span><input data-legacy-quick="'+id+'" type="range" min="'+legacy.min+'" max="'+legacy.max+'" step="'+(legacy.step||'1')+'"><output></output><small>'+lo+'</small><small>'+hi+'</small></label><button class="sd-param-reset" title="恢复 '+label+'">↺</button>';
+   const q=row.querySelector<HTMLInputElement>('input')!,o=row.querySelector('output')!,initial=legacy.defaultValue;const sync=()=>{q.value=legacy.value;o.textContent=legacy.value+'%';};
+   const change=(v:string)=>{legacy.value=v;legacy.dispatchEvent(new Event('input',{bubbles:true}));sync();};q.addEventListener('pointerdown',()=>this.checkpoint());q.addEventListener('input',()=>change(q.value));legacy.addEventListener('input',sync);row.querySelector('button')!.addEventListener('click',()=>{this.checkpoint();change(initial);});
+   // Material presets assign physical ranges programmatically; keep their mirrors updated.
+   document.getElementById('string-material')?.addEventListener('change',sync);
+   this.root.addEventListener('toggle',sync);sync();box.append(row);
+  }
+  this.root.querySelector('.sd-library')?.before(box);
+ }
 
  private setTheme(dark:boolean){
   document.documentElement.dataset.alanTheme=dark?'dark':'light';
@@ -241,7 +256,7 @@ export class SoundDesignPanel{
   for(const e of Array.from(root.querySelectorAll<HTMLInputElement>('[data-mod-depth]')))e.addEventListener('input',()=>{const i=Number(e.dataset.modDepth);this.routes[i].depth=Number(e.value);e.nextElementSibling!.textContent=Math.round(Number(e.value)*100)+'%';});
   for(const e of Array.from(root.querySelectorAll<HTMLButtonElement>('[data-mod-remove]')))e.addEventListener('click',()=>{this.checkpoint();this.routes.splice(Number(e.dataset.modRemove),1);this.renderMatrix();});
  }
- private updateMod(now:number){if(now-this.lastMod<33)return;this.lastMod=now;if(!this.routes.length){if(this.playing&&this.autoPlay&&!this.recording&&this.automation.length){this.audio.setSoundDesign(this.automationBase());this.modApplied=true;}else if(this.modApplied){this.audio.setSoundDesign(this.p);this.modApplied=false;}return;}const clock=this.audio.modulationClock;if(clock===null)return;const p=this.automationBase(),values:Partial<Record<ModSource,number>>={lfo:Math.sin(clock*2*Math.PI*p.lfoRate),envelope:this.audio.modulationEnvelope,xyX:cutoffPosition(p.cutoff)/50-1,xyY:p.wet*2-1,rhythm:this.playing?Math.sin(this.phase*2*Math.PI):0,...this.handMod};const effective=modulation(p,this.routes,values);this.audio.setSoundDesign(effective);this.modApplied=true;const out=this.root.querySelector<HTMLElement>('[data-mod-live]');if(out?.getClientRects().length)out.textContent='实时有效值（基础值不变） · '+[...new Set(this.routes.map(r=>r.target))].map(k=>labels[k]+' '+effective[k].toFixed(k==='cutoff'?0:2)).join(' / ');}
+ private updateMod(now:number){if(now-this.lastMod<33)return;this.lastMod=now;if(!this.routes.length){if(this.playing&&this.autoPlay&&!this.recording&&this.automation.length){const effective=this.automationBase();this.audio.setSoundDesign(effective);this.modApplied=true;const out=this.root.querySelector<HTMLElement>('[data-mod-live]');if(out?.getClientRects().length)out.textContent='自动化有效值（基础值不变） · '+[...new Set(this.automation.map(a=>a.key))].map(k=>labels[k]+' '+effective[k].toFixed(k==='cutoff'?0:2)).join(' / ');}else if(this.modApplied){this.audio.setSoundDesign(this.p);this.modApplied=false;}return;}const clock=this.audio.modulationClock;if(clock===null)return;const p=this.automationBase(),values:Partial<Record<ModSource,number>>={lfo:Math.sin(clock*2*Math.PI*p.lfoRate),envelope:this.audio.modulationEnvelope,xyX:cutoffPosition(p.cutoff)/50-1,xyY:p.wet*2-1,rhythm:this.playing?Math.sin(this.phase*2*Math.PI):0,...this.handMod};const effective=modulation(p,this.routes,values);this.audio.setSoundDesign(effective);this.modApplied=true;const out=this.root.querySelector<HTMLElement>('[data-mod-live]');if(out?.getClientRects().length)out.textContent='实时有效值（基础值不变） · '+[...new Set(this.routes.map(r=>r.target))].map(k=>labels[k]+' '+effective[k].toFixed(k==='cutoff'?0:2)).join(' / ');}
  private renderFxVisuals(now:number){if(document.hidden||!this.root.open||now-this.lastFxFrame<80)return;this.lastFxFrame=now;for(const c of Array.from(this.root.querySelectorAll<HTMLCanvasElement>('[data-fx-visual]'))){if(!c.getClientRects().length)continue;const k=c.dataset.fxVisual as FxKind,track=c.dataset.track==='true',p=this.trackFx[this.rackTrack];let v:FxVisual;if(track){const sample=this.audio.getTrackEffectSamples(this.rackTrack,k);v={amount:k==='distortion'?p.drive*.8:k==='reverb'?p.reverbWet:k==='chorus'?p.chorusWet:k==='phaser'?p.phaserWet:k==='delay'?p.delayWet:1,eq:p.eq,threshold:p.threshold,ratio:p.ratio,time:p.sync==='free'?p.delayTime:60/this.rackBpm*({'4n':1,'8n':.5,'8d':.75,'8t':1/3,'16n':.25}[p.sync]),feedback:p.feedback,enabled:p.enabled.includes(k),...sample};}else{const get=(key:string,fallback:number)=>Number(this.root.querySelector<HTMLInputElement>('[data-fx-key="'+key+'"]')?.value??fallback);const patch=this.p,sample=this.audio.getGlobalEffectSamples(k),legacy=Number((document.getElementById('delay') as HTMLInputElement|null)?.value??22)/100;v={amount:k==='delay'?(patch.delayOn?patch.wet:legacy):get(k,0),enabled:true,eq:get('high',0)-get('low',0),threshold:get('threshold',-18),ratio:get('ratio',3),time:patch.delayOn?delaySeconds(patch):.28,feedback:patch.delayOn?patch.feedback:.32,...sample,reduction:k==='compressor'?this.audio.compressorReduction:undefined};}drawFx(c,k,v);const out=c.nextElementSibling;if(out)out.textContent=fxDescriptions[k]+(track?(v.pre?' · 下方真实输入/输出波形':' · 未启用或未启动，无实测波形'):(v.pre?' · 下方实测节点输入/输出（发送效果仅湿声）':' · 全局模型，尚无节点采样'))+(v.reduction===undefined?'':' · 实测 GR '+v.reduction.toFixed(1)+' dB');}}
  private bindExtras(){
   const root=this.root.querySelector<HTMLElement>('[data-fx]')!;
@@ -250,9 +265,18 @@ export class SoundDesignPanel{
   const visuals=document.createElement('div');visuals.innerHTML=fxKinds.map(k=>'<details class="sd-module"><summary>'+this.rackNames[k]+' · 可视化</summary><canvas width="320" height="105" data-fx-visual="'+k+'"></canvas><small></small></details>').join('');root.after(visuals);
   for(const k of ['reverb','chorus','distortion'] as const){const legacy=document.getElementById(k) as HTMLInputElement|null,fx=root.querySelector<HTMLInputElement>('[data-fx-key="'+k+'"]')!;if(legacy){const sync=()=>{fx.value=String(Number(legacy.value)/100);fx.nextElementSibling!.textContent=fx.value;};legacy.addEventListener('input',sync);sync();}}
   const value=(key:string)=>Number(root.querySelector<HTMLInputElement>('[data-fx-key="'+key+'"]')!.value);
+  const setField=(k:string,n:number)=>{const el=root.querySelector<HTMLInputElement>('[data-fx-key="'+k+'"]')!;el.value=String(n);el.nextElementSibling!.textContent=el.value;};
+  const eq=document.getElementById('eq') as HTMLInputElement|null,comp=document.getElementById('compression') as HTMLInputElement|null;
+  const mirror=()=>{
+   if(eq){eq.value=String(clamp((value('high')-value('low'))/12*100,0,100));const o=document.getElementById('out-eq');if(o)o.textContent=value('low').toFixed(1)+' / '+value('high').toFixed(1)+' dB';}
+   if(comp){comp.value=String(clamp((value('ratio')-1)/7*100,0,100));const o=document.getElementById('out-compression');if(o)o.textContent=value('ratio').toFixed(1)+':1';}
+  };
+  if(eq){eq.title='EQ 宏：同时改变低频与高频；独立三段值请查看专业模式';eq.addEventListener('input',()=>{const n=Number(eq.value)/100*6;setField('low',-n);setField('high',n);this.audio.setSoundEQ(value('low'),value('mid'),value('high'));mirror();});}
+  if(comp){comp.title='压缩比宏；专业模式可设置更高比率及阈值';comp.addEventListener('input',()=>{setField('ratio',1+Number(comp.value)/100*7);this.audio.setSoundCompressor(value('threshold'),value('ratio'));mirror();});}
+  mirror();
   for(const el of Array.from(root.querySelectorAll<HTMLInputElement>('input'))){el.addEventListener('input',()=>{
    const key=el.dataset.fxKey!,v=Number(el.value);el.nextElementSibling!.textContent=String(v);
-   if(key==='phaser')this.audio.setSoundPhaser(v);else if(['low','mid','high'].includes(key))this.audio.setSoundEQ(value('low'),value('mid'),value('high'));else if(key==='threshold'||key==='ratio')this.audio.setSoundCompressor(value('threshold'),value('ratio'));else{const legacy=document.getElementById(key) as HTMLInputElement|null;if(legacy){legacy.value=String(v*100);legacy.dispatchEvent(new Event('input',{bubbles:true}));}}
+   if(key==='phaser')this.audio.setSoundPhaser(v);else if(['low','mid','high'].includes(key)){this.audio.setSoundEQ(value('low'),value('mid'),value('high'));mirror();}else if(key==='threshold'||key==='ratio'){this.audio.setSoundCompressor(value('threshold'),value('ratio'));mirror();}else{const legacy=document.getElementById(key) as HTMLInputElement|null;if(legacy){legacy.value=String(v*100);legacy.dispatchEvent(new Event('input',{bubbles:true}));}}
   });}
   const track=()=>Number(this.root.querySelector<HTMLSelectElement>('[data-track]')!.value);
   this.root.querySelector('[data-act="assign"]')!.addEventListener('click',()=>{this.tracks[track()]={...this.p,enabled:true};this.syncTracks();});
