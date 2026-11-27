@@ -15,7 +15,7 @@ export class BallStage{
  findEmitter(p:Vec2){return [...this.emitters].sort((a,b)=>Math.hypot(a.p.x-p.x,a.p.y-p.y)-Math.hypot(b.p.x-p.x,b.p.y-p.y)).find(e=>Math.hypot(e.p.x-p.x,e.p.y-p.y)<.065);}
  readonly balls:Ball[]=[];private clock=0;private acc=0;
  moveEmitter(p:Vec2){this.current.p={x:clamp(p.x,.04,.96),y:clamp(p.y,.08,.85)};}
- spawn(id=this.selected){const e=this.emitters.find(e=>e.id===id);if(!e)return;if(this.balls.length>=48)this.balls.shift();const a=e.angle*Math.PI/180;this.balls.push({p:{...e.p},v:{x:Math.cos(a)*e.speed,y:Math.sin(a)*e.speed},age:0,hue:e.hue,size:e.size,cool:new Map()});}
+ spawn(id=this.selected){const e=this.emitters.find(e=>e.id===id);if(!e)return;if(this.balls.length>=24)this.balls.shift();const a=e.angle*Math.PI/180;this.balls.push({p:{...e.p},v:{x:Math.cos(a)*e.speed,y:Math.sin(a)*e.speed},age:0,hue:e.hue,size:e.size,cool:new Map()});}
  clear(){this.balls.length=0;for(const e of this.emitters)e.next=0;}
  step(dt:number,aspect:number,strings:readonly LightString[],hit:Hit,bpm=120,audioTime=0){
   if(this.paused||!Number.isFinite(dt+aspect)||aspect<=0)return;
