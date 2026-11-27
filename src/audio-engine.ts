@@ -1,4 +1,5 @@
 import * as Tone from 'tone';
+import {sanitizeNodeDSP,type NodeDSP} from './node-dsp-model';
 import {TrackRack} from './track-fx-engine';
 import {sanitizeTrackFxList,TRACK_COUNT,type TrackFx} from './track-fx-model';
 import {SoundDesignEngine} from './sound-design-engine';
@@ -248,21 +249,30 @@ const workletModules: Record<'karplus' | 'wavetable' | 'physical', string> = {
 
 export class AudioEngine {
   private rhythmDrums=new Map<number,{kick:Tone.MembraneSynth;snare:Tone.NoiseSynth;hat:Tone.NoiseSynth}>();
-  private trackRacks:TrackRack[]=[];private trackFx:TrackFx[]=sanitizeTrackFxList(null);private fxBpm=120;private voiceRoutes=new WeakMap<Voice,number>();
+  private trackRacks:TrackRack[]=[];private trackFx:TrackFx[]=sanitizeTrackFxList(null);private fxBpm=120;private voiceRoutes=new WeakMap<Voice,GainNode|Tone.Gain>();private activeEventGraphs=0;
   setTrackEffects(fx:TrackFx[],bpm:number){this.trackFx=sanitizeTrackFxList(fx);this.fxBpm=bpm;for(let i=0;i<this.trackRacks.length;i++)this.trackRacks[i].apply(this.trackFx[i],bpm);}
   getTrackSamples(){return this.trackRacks.map(r=>r.samples());}
   private trackInput(track?:number){return track!==undefined&&Number.isInteger(track)?this.trackRacks[track]?.input:undefined;}
-  private routeVoice(voice:Voice,track?:number){const input=this.trackInput(track),id=input?track!:-1;if((this.voiceRoutes.get(voice)??-1)===id)return;voice.output.disconnect();if(input)Tone.connect(voice.output,input);else voice.output.connect(this.voiceBus);this.voiceRoutes.set(voice,id);}
-  rhythmHit(kind:'kick'|'snare'|'hat'|'pluck'|'clap'|'open'|'tom'|'rim'|'bell'|'bass'|'synth',velocity:number,at:number,track?:number,midi=60,gate=.1,patch?:Patch):void {
+  private routeVoice(voice:Voice,track?:number,destination?:GainNode){const input=destination??this.trackInput(track)??this.voiceBus;if((this.voiceRoutes.get(voice)??this.voiceBus)===input)return;voice.output.disconnect();Tone.connect(voice.output,input);this.voiceRoutes.set(voice,input);}
+  // Each overridden hit gets its own bounded, non-feedback insert, before the track rack.
+  private eventRoute(track:number|undefined,raw:NodeDSP|undefined,at:number,gate:number){
+    const p=sanitizeNodeDSP(raw);if(!p.enabled||this.activeEventGraphs>=64)return null;
+    const ctx=Tone.getContext(),input=ctx.createGain(),filter=ctx.createBiquadFilter(),pan=ctx.createStereoPanner(),shape=ctx.createWaveShaper(),dry=ctx.createGain(),wet=ctx.createGain(),out=ctx.createGain(),delay=ctx.createDelay(1),echo=ctx.createGain();
+    filter.type='lowpass';filter.frequency.value=Math.min(p.cutoff,ctx.sampleRate*.49);filter.Q.value=.001;pan.pan.value=p.pan;
+    const curve=new Float32Array(513);for(let i=0;i<curve.length;i++)curve[i]=Math.tanh(3*(2*i/(curve.length-1)))/Math.tanh(3);shape.curve=curve;dry.gain.value=1-p.drive*.7;wet.gain.value=p.drive*.7;delay.delayTime.value=p.echoTime;echo.gain.value=p.echo;
+    input.connect(filter);filter.connect(dry);filter.connect(shape);shape.connect(wet);dry.connect(pan);wet.connect(pan);pan.connect(out);pan.connect(delay);delay.connect(echo);echo.connect(out);Tone.connect(out,this.trackInput(track)??this.voiceBus);
+    this.activeEventGraphs++;const nodes=[input,filter,pan,shape,dry,wet,out,delay,echo];const lifetime=Math.max(0,at-Tone.immediate())+Math.max(5,gate+5)+p.echoTime;let done=false;const cleanup=()=>{if(done)return;done=true;for(const n of nodes)n.disconnect();this.activeEventGraphs--;};window.setTimeout(cleanup,lifetime*1000);return {input,cleanup,lifetime};
+  }
+  rhythmHit(kind:'kick'|'snare'|'hat'|'pluck'|'clap'|'open'|'tom'|'rim'|'bell'|'bass'|'synth',velocity:number,at:number,track?:number,midi=60,gate=.1,patch?:Patch,dsp?:NodeDSP):void {
     if(!this.started)return;
-    if(kind==='pluck'||kind==='bass'||kind==='synth'){this.pluckAt(kind==='bass'?midi-12:midi,velocity*.55,Math.max(25,gate*1000),at,undefined,track,patch);return;}
-    const input=this.trackInput(track),id=track??-1;let drums=this.rhythmDrums.get(id);
+    if(kind==='pluck'||kind==='bass'||kind==='synth'){this.pluckAt(kind==='bass'?midi-12:midi,velocity*.55,Math.max(25,gate*1000),at,undefined,track,patch,dsp);return;}
+    const event=this.eventRoute(track,dsp,at,gate),input=event?.input??this.trackInput(track),id=track??-1;let drums=event?undefined:this.rhythmDrums.get(id);
     if(!drums){
       const kick=new Tone.MembraneSynth({pitchDecay:.035,octaves:4,envelope:{attack:.001,decay:.13,sustain:0,release:.035}});
       const snare=new Tone.NoiseSynth({noise:{type:'white'},envelope:{attack:.001,decay:.075,sustain:0,release:.02}});
       const hat=new Tone.NoiseSynth({noise:{type:'white'},envelope:{attack:.001,decay:.025,sustain:0,release:.02}});
       for(const drum of [kick,snare,hat]){if(input)Tone.connect(drum,input);else drum.connect(this.voiceBus);}
-      drums={kick,snare,hat};this.rhythmDrums.set(id,drums);
+      drums={kick,snare,hat};if(event){window.setTimeout(()=>{kick.dispose();snare.dispose();hat.dispose();},event.lifetime*1000);}else this.rhythmDrums.set(id,drums);
     }
     const v=Math.max(.01,Math.min(1,velocity))*.35;
     try{
@@ -528,15 +538,15 @@ export class AudioEngine {
     this.pluckAt(midi, velocity, durationMs, this.engineType==='physical'?Tone.immediate()+.008:Tone.now(),profile,undefined,patch);
   }
   /** Tone.Transport passes a timestamp on the audio clock for tight arpeggio timing. */
-  pluckAt(midi: number, velocity = 0.75, durationMs = 180, at = Tone.now(),profile?:PluckProfile,track?:number,patch?:Patch): void {
+  pluckAt(midi: number, velocity = 0.75, durationMs = 180, at = Tone.now(),profile?:PluckProfile,track?:number,patch?:Patch,dsp?:NodeDSP): void {
     if (!this.started || this.switching || this.voices.length === 0) return;
     const voice = this.voices[this.nextVoiceIndex];
     this.nextVoiceIndex = (this.nextVoiceIndex + 1) % this.voices.length;
     const token = (this.generation.get(voice) ?? 0) + 1;
     this.generation.set(voice, token);
     if(profile?.stringId!==undefined)this.voiceStrings.set(voice,{id:profile.stringId,token});else this.voiceStrings.delete(voice);
-    this.routeVoice(voice,track);voice.trigger(midiToFreq(midi+(profile?.pitchBend??0)), Math.max(0.05, Math.min(1, velocity)), at,profile);
-    this.soundDesign?.trigger(midiToFreq(midi+(profile?.pitchBend??0)),velocity,at,durationMs/1000,patch??(track===undefined?undefined:this.soundTracks[track]??undefined),false,this.trackInput(track));
+    const event=this.eventRoute(track,dsp,at,durationMs/1000);this.routeVoice(voice,track,event?.input);voice.trigger(midiToFreq(midi+(profile?.pitchBend??0)), Math.max(0.05, Math.min(1, velocity)), at,profile);
+    this.soundDesign?.trigger(midiToFreq(midi+(profile?.pitchBend??0)),velocity,at,durationMs/1000,patch??(track===undefined?undefined:this.soundTracks[track]??undefined),false,event?.input??this.trackInput(track));
     if(this.engineType!=='physical'&&profile&&!profile.holdPitch&&Math.abs(profile.pitchBend)>.001){
       const bendDelay=Math.max(0,(at-Tone.immediate())*1000)+35;
       setTimeout(()=>{if(this.generation.get(voice)===token)voice.glideTo(midiToFreq(midi));},bendDelay);
