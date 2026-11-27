@@ -11,6 +11,9 @@ export class BallStage{
  get emitter(){return this.current.p;}set emitter(p:Vec2){this.moveEmitter(p);}
  get auto(){return this.current.mode==='auto';}set auto(v:boolean){this.current.mode=v?'auto':'manual';this.current.next=0;}
  addEmitter(){if(this.emitters.length>=8)return;const id=this.nextId++;this.emitters.push({id,p:{x:clamp(.3+.08*this.emitters.length,.05,.95),y:.24},angle:90,speed:.15,frequency:1.5,size:.015,hue:(id*75)%360,mode:'manual',next:0});this.selected=id;}
+ exportEmitters(){return {selected:this.selected,emitters:this.emitters.map(e=>({...e,p:{...e.p},next:0}))};}
+ validateEmitters(data:unknown){const v=data as ReturnType<BallStage['exportEmitters']>;if(!v||!Array.isArray(v.emitters)||v.emitters.length<1||v.emitters.length>8||!v.emitters.every(e=>e&&Number.isInteger(e.id)&&e.id>0&&e.p&&Number.isFinite(e.p.x+e.p.y)&&e.p.x>=.04&&e.p.x<=.96&&e.p.y>=.08&&e.p.y<=.85&&Number.isFinite(e.angle+e.speed+e.frequency+e.size+e.hue)&&e.angle>=0&&e.angle<360&&e.speed>=.05&&e.speed<=1.8&&e.frequency>=.25&&e.frequency<=4&&e.size>=.008&&e.size<=.035&&e.hue>=0&&e.hue<360&&['manual','auto','beat'].includes(e.mode))||new Set(v.emitters.map(e=>e.id)).size!==v.emitters.length||!v.emitters.some(e=>e.id===v.selected))throw Error('无效发球点工程');return {selected:v.selected,emitters:v.emitters.map(e=>({...e,p:{...e.p},next:0}))};}
+ restoreEmitters(v:ReturnType<BallStage['exportEmitters']>){this.clear();this.emitters.splice(0,this.emitters.length,...v.emitters);this.selected=v.selected;this.nextId=Math.max(...v.emitters.map(e=>e.id))+1;}
  removeEmitter(){if(this.emitters.length<=1)return;const i=this.emitters.findIndex(e=>e.id===this.selected);if(i>=0)this.emitters.splice(i,1);this.selected=this.emitters[0].id;}
  findEmitter(p:Vec2){return [...this.emitters].sort((a,b)=>Math.hypot(a.p.x-p.x,a.p.y-p.y)-Math.hypot(b.p.x-p.x,b.p.y-p.y)).find(e=>Math.hypot(e.p.x-p.x,e.p.y-p.y)<.065);}
  readonly balls:Ball[]=[];private clock=0;private acc=0;

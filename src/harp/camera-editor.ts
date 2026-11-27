@@ -39,7 +39,7 @@ export class CameraStringEditor {
    if(endpoint==='elastic'){
     if(this.transaction||!elasticGrab(s,h.id,position,h.point,now))continue;
    }else{
-    if(others.some(g=>g.endpoint==='elastic'||g.id!==s.id||g.endpoint===endpoint))continue;
+    if(others.some(g=>g.endpoint==='elastic'||(g.id===s.id&&g.endpoint===endpoint)))continue;
     if(!this.transaction){this.editor.begin();this.transaction=true;}
    }
    this.grabs.set(h.id,{id:s.id,endpoint,position,last:{...h.point},seen:now,release:null});

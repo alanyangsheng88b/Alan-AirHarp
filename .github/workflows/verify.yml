@@ -55,6 +55,7 @@ jobs:
           timeout 90s node scripts/browser-rhythm.mjs
           timeout 110s node scripts/browser-studio.mjs
           timeout 90s node scripts/browser-sound-lab.mjs
+          timeout 90s node scripts/browser-v18.mjs
       - name: Upload Chromium screenshots and audio report
         if: always()
         uses: actions/upload-artifact@v4
