@@ -148,6 +148,7 @@ class AirHarpApp {
         },
         soundSamples: () => {const s=this.audio.getSoundDesignSamples();return s?{layer:s.layer,left:s.left,right:s.right}:null;},
         trackSamples: () => this.audio.getTrackSamples(),
+        analysisStereoCheck: () => {const a=new Float32Array(4096),b=new Float32Array(4096);const frame=this.audio.readAnalysis('voice','voice',a,b,'left','right');return frame?{left:Math.max(...Array.from(a,Math.abs)),right:Math.max(...Array.from(b,Math.abs))}:null;},
         fullProject: () => this.soundDesign.exportStudio(),
         effectivePatch: () => this.audio.effectiveSoundPatch,
         fxSignal: (track:number,kind:import('./track-fx-model').FxKind) => {const s=this.audio.getTrackEffectSamples(track,kind);return s?{pre:Math.max(...Array.from(s.pre,Math.abs)),post:Math.max(...Array.from(s.post,Math.abs))}:null;},
