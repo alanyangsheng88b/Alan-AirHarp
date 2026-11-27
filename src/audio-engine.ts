@@ -253,10 +253,10 @@ export class AudioEngine {
   getTrackSamples(){return this.trackRacks.map(r=>r.samples());}
   private trackInput(track?:number){return track!==undefined&&Number.isInteger(track)?this.trackRacks[track]?.input:undefined;}
   private routeVoice(voice:Voice,track?:number){const input=this.trackInput(track),id=input?track!:-1;if((this.voiceRoutes.get(voice)??-1)===id)return;voice.output.disconnect();if(input)Tone.connect(voice.output,input);else voice.output.connect(this.voiceBus);this.voiceRoutes.set(voice,id);}
-  rhythmHit(kind:'kick'|'snare'|'hat'|'pluck',velocity:number,at:number,track?:number):void {
+  rhythmHit(kind:'kick'|'snare'|'hat'|'pluck'|'clap'|'open'|'tom'|'rim'|'bell'|'bass'|'synth',velocity:number,at:number,track?:number,midi=60,gate=.1):void {
     if(!this.started)return;
-    if(kind==='pluck'){this.pluckAt(60,velocity*.55,100,at,undefined,track);return;}
-    const input=this.trackInput(track),id=input?track!:-1;let drums=this.rhythmDrums.get(id);
+    if(kind==='pluck'||kind==='bass'||kind==='synth'){this.pluckAt(kind==='bass'?midi-12:midi,velocity*.55,Math.max(25,gate*1000),at,undefined,track);return;}
+    const input=this.trackInput(track),id=track??-1;let drums=this.rhythmDrums.get(id);
     if(!drums){
       const kick=new Tone.MembraneSynth({pitchDecay:.035,octaves:4,envelope:{attack:.001,decay:.13,sustain:0,release:.035}});
       const snare=new Tone.NoiseSynth({noise:{type:'white'},envelope:{attack:.001,decay:.075,sustain:0,release:.02}});
@@ -265,7 +265,11 @@ export class AudioEngine {
       drums={kick,snare,hat};this.rhythmDrums.set(id,drums);
     }
     const v=Math.max(.01,Math.min(1,velocity))*.35;
-    try{if(kind==='kick')drums.kick.triggerAttackRelease('C2',.09,at,v);else drums[kind].triggerAttackRelease(kind==='hat'?.025:.06,at,v);}catch{/* Concurrent identical drum hits may share one voice. */}
+    try{
+      if(kind==='kick'||kind==='tom'||kind==='rim'||kind==='bell'){const root=kind==='kick'?36:kind==='tom'?45:kind==='rim'?69:81;drums.kick.triggerAttackRelease(midiToFreq(root+midi-60),Math.max(.018,Math.min(.3,gate)),at,v);}
+      else if(kind==='hat'||kind==='open')drums.hat.triggerAttackRelease(kind==='hat'?.025:Math.min(.24,gate),at,v);
+      else drums.snare.triggerAttackRelease(kind==='clap'?.035:.06,at,v);
+    }catch{/* Simultaneous same-voice hits may be coalesced. */}
   }
   private soundDesign:SoundDesignEngine|null=null;
   private soundPatch:Patch={...defaults};
