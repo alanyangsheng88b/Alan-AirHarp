@@ -1,4 +1,6 @@
 import * as Tone from 'tone';
+import {SoundDesignEngine} from './sound-design-engine';
+import {defaults,sanitize,type Patch} from './sound-design-model';
 
 export type EngineType = 'superwave' | 'karplus' | 'wavetable' | 'pad' | 'analog' | 'physical';
 export type FilterType = 'lowpass' | 'bandpass' | 'highpass';
@@ -256,6 +258,11 @@ export class AudioEngine {
     const v=Math.max(.01,Math.min(1,velocity))*.35;
     try{if(kind==='kick')this.rhythmDrums.kick.triggerAttackRelease('C2',.09,at,v);else this.rhythmDrums[kind].triggerAttackRelease(kind==='hat'?.025:.06,at,v);}catch{/* Concurrent identical drum hits may share one voice. */}
   }
+  private soundDesign:SoundDesignEngine|null=null;
+  private soundPatch:Patch={...defaults};
+  private legacyDelayMix=DEFAULT_DELAY_MIX;
+  setSoundDesign(p:Patch):void {this.soundPatch=sanitize(p);if(this.soundDesign){this.soundDesign.apply(this.soundPatch);this.delaySend.gain.rampTo(this.soundPatch.delayOn?0:this.legacyDelayMix,PARAM_RAMP_SECONDS);}}
+  getSoundDesignSamples(){return this.soundDesign?.samples??null;}
   private started = false;
   private startPromise: Promise<void> | null = null;
   private recordingDestination: MediaStreamAudioDestinationNode | null = null;
@@ -365,6 +372,8 @@ export class AudioEngine {
     // OfflineAudioContext takes too long generating the reverb IR.
     await Promise.race([this.reverb.ready, new Promise<void>(resolve => setTimeout(resolve, 3000))]);
 
+    this.soundDesign=new SoundDesignEngine(this.voiceBus,this.filter,this.panner,this.limiter);
+    this.setSoundDesign(this.soundPatch);
     this.started = true;
     await this.setEngine('superwave');
   }
@@ -469,6 +478,7 @@ export class AudioEngine {
     this.voiceStrings.delete(voice);
     voice.trigger(midiToFreq(midi), velocity);
     this.heldVoice = voice;
+    this.soundDesign?.trigger(midiToFreq(midi),velocity,Tone.now(),null);
   }
 
   /** Polyphonic one-shot pluck. Unlike noteOn/noteOff, does not mutate
@@ -485,6 +495,7 @@ export class AudioEngine {
     this.generation.set(voice, token);
     if(profile?.stringId!==undefined)this.voiceStrings.set(voice,{id:profile.stringId,token});else this.voiceStrings.delete(voice);
     voice.trigger(midiToFreq(midi+(profile?.pitchBend??0)), Math.max(0.05, Math.min(1, velocity)), at,profile);
+    this.soundDesign?.trigger(midiToFreq(midi+(profile?.pitchBend??0)),velocity,at,durationMs/1000);
     if(this.engineType!=='physical'&&profile&&!profile.holdPitch&&Math.abs(profile.pitchBend)>.001){
       const bendDelay=Math.max(0,(at-Tone.immediate())*1000)+35;
       setTimeout(()=>{if(this.generation.get(voice)===token)voice.glideTo(midiToFreq(midi));},bendDelay);
@@ -554,9 +565,11 @@ export class AudioEngine {
 
   glideTo(midi: number): void {
     this.heldVoice?.glideTo(midiToFreq(midi));
+    this.soundDesign?.glide(midiToFreq(midi));
   }
 
   noteOff(): void {
+    this.soundDesign?.release();
     this.heldVoice?.release();
     this.heldVoice = null;
   }
@@ -579,7 +592,8 @@ export class AudioEngine {
 
   setDelayMix(mix: number): void {
     if (!this.started) return;
-    this.delaySend.gain.rampTo(mix, PARAM_RAMP_SECONDS);
+    this.legacyDelayMix=mix;
+    this.delaySend.gain.rampTo(this.soundPatch.delayOn?0:mix, PARAM_RAMP_SECONDS);
   }
 
   setChorusMix(mix: number): void {
