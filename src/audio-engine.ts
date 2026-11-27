@@ -1,6 +1,6 @@
 import * as Tone from 'tone';
 import {TrackRack} from './track-fx-engine';
-import {sanitizeTrackFxList,type TrackFx} from './track-fx-model';
+import {sanitizeTrackFxList,TRACK_COUNT,type TrackFx} from './track-fx-model';
 import {SoundDesignEngine} from './sound-design-engine';
 import {defaults,sanitize,type Patch} from './sound-design-model';
 
@@ -269,13 +269,13 @@ export class AudioEngine {
       if(kind==='kick'||kind==='tom'||kind==='rim'||kind==='bell'){const root=kind==='kick'?36:kind==='tom'?45:kind==='rim'?69:81;drums.kick.triggerAttackRelease(midiToFreq(root+midi-60),Math.max(.018,Math.min(.3,gate)),at,v);}
       else if(kind==='hat'||kind==='open')drums.hat.triggerAttackRelease(kind==='hat'?.025:Math.min(.24,gate),at,v);
       else drums.snare.triggerAttackRelease(kind==='clap'?.035:.06,at,v);
-    }catch{/* Simultaneous same-voice hits may be coalesced. */}if(patch)this.soundDesign?.trigger(midiToFreq(midi),velocity,at,gate,patch,false,input);
+    }catch{/* Simultaneous same-voice hits may be coalesced. */}const resolvedPatch=patch??(track===undefined?undefined:this.soundTracks[track]??undefined);if(resolvedPatch)this.soundDesign?.trigger(midiToFreq(midi),velocity,at,gate,resolvedPatch,false,input);
   }
   private soundDesign:SoundDesignEngine|null=null;
   private soundPatch:Patch={...defaults};
   private legacyDelayMix=DEFAULT_DELAY_MIX;
-  private soundTracks:(Patch|null)[]=[null,null,null];
-  setSoundTracks(tracks:(Patch|null)[]):void{this.soundTracks=Array.from({length:3},(_,i)=>tracks[i]?sanitize(tracks[i]):null);}
+  private soundTracks:(Patch|null)[]=Array.from({length:TRACK_COUNT},()=>null);
+  setSoundTracks(tracks:(Patch|null)[]):void{this.soundTracks=Array.from({length:TRACK_COUNT},(_,i)=>tracks[i]?sanitize(tracks[i]):null);}
   private designPhaser:Tone.Phaser|null=null;
   private designPhaserSend:Tone.Gain|null=null;
   setSoundPhaser(mix:number):void{if(!this.started)return;if(!this.designPhaser&&mix>0){this.designPhaser=new Tone.Phaser({frequency:.6,octaves:3,baseFrequency:350,wet:1});this.designPhaserSend=new Tone.Gain(0);this.filter.chain(this.designPhaserSend,this.designPhaser,this.panner);this.tapGlobal('phaser',this.designPhaserSend,this.designPhaser);}this.designPhaserSend?.gain.rampTo(Math.max(0,Math.min(.6,mix)),PARAM_RAMP_SECONDS);}
@@ -289,7 +289,7 @@ export class AudioEngine {
   private analysisTaps=new Map<string,AnalyserNode>();
   private analysisPoint(key:string):Tone.ToneAudioNode|AudioNode|undefined{
     if(key==='voice')return this.voiceBus;if(key==='performance')return this.masterGain;if(key==='mix')return this.outputBus;if(key==='prelimit')return this.compressor;if(key==='postlimit')return this.limiter;if(key==='distortion')return this.saturator;if(key==='filter')return this.filter;if(key==='eq')return this.eq;
-    const match=/^track([0-2])(pre|post)$/.exec(key);if(match){const rack=this.trackRacks[Number(match[1])];return match[2]==='pre'?rack?.input:rack?.analysisOutput;}return undefined;
+    const match=/^track([0-9])(pre|post)$/.exec(key);if(match){const rack=this.trackRacks[Number(match[1])];return match[2]==='pre'?rack?.input:rack?.analysisOutput;}return undefined;
   }
   private analysisTap(key:string,n:number){let tap=this.analysisTaps.get(key);if(!tap){const source=this.analysisPoint(key);if(!source)return null;tap=Tone.getContext().createAnalyser();Tone.connect(source,tap);this.analysisTaps.set(key,tap);}if(tap.fftSize!==n)tap.fftSize=n;return tap;}
   readAnalysis(a:string,b:string,x:Float32Array<ArrayBuffer>,y:Float32Array<ArrayBuffer>){if(!this.started||this.audioState!=='running'||x.length!==y.length)return null;const p=this.analysisTap(a,x.length),q=this.analysisTap(b,y.length);if(!p||!q)return null;const ctx=Tone.getContext(),time=Tone.immediate();p.getFloatTimeDomainData(x);if(a===b)y.set(x);else q.getFloatTimeDomainData(y);return {time,rate:ctx.sampleRate,...(this.soundDesign?.analysisStereo??{left:0,right:0})};}
@@ -412,7 +412,7 @@ export class AudioEngine {
     // OfflineAudioContext takes too long generating the reverb IR.
     await Promise.race([this.reverb.ready, new Promise<void>(resolve => setTimeout(resolve, 3000))]);
 
-    this.trackRacks=Array.from({length:3},()=>new TrackRack(Tone.getContext(),this.voiceBus));this.setTrackEffects(this.trackFx,this.fxBpm);
+    this.trackRacks=Array.from({length:TRACK_COUNT},()=>new TrackRack(Tone.getContext(),this.voiceBus));this.setTrackEffects(this.trackFx,this.fxBpm);
     this.soundDesign=new SoundDesignEngine(this.voiceBus,this.filter,this.panner,this.limiter);
     this.setSoundDesign(this.soundPatch);
     this.started = true;
