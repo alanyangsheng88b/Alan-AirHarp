@@ -788,7 +788,7 @@ class AirHarpApp {
   private readonly loop = (now:number):void=>{
     requestAnimationFrame(this.loop);
     this.soundDesign.draw(now);
-    if(this.mode==='rhythm'){this.soundDesign.setBpm(this.rhythm.bpm);this.soundDesign.tick(this.rhythm.playbackPhase,this.rhythm.isPlaying,now);}
+    if(this.mode==='rhythm'){this.soundDesign.setBpm(this.rhythm.bpm);this.soundDesign.tick(this.rhythm.playbackPhase,this.rhythm.isPlaying,now);}else this.soundDesign.tick(0,false,now);
     if(document.hidden)return;
     const targetFrameMs = this.smokeMode ? 68 : this.mobile ? 30 : 0;
     if(now-this.lastPaint<targetFrameMs)return;
