@@ -53,7 +53,7 @@ export class SoundDesignEngine {
   }
   this.response.type=p.filter;this.response.frequency.value=Math.min(p.cutoff,this.ctx.sampleRate*.48);this.response.Q.value=p.q;
  }
- trigger(hz:number,velocity:number,at:number,duration:number|null,override?:Patch,preview=false){
+ trigger(hz:number,velocity:number,at:number,duration:number|null,override?:Patch,preview=false,destination?:GainNode){
   const p=override??this.patch;if(!p.enabled||p.mix<=0)return;
   const t=Math.max(Tone.immediate()+.003,at),v=clamp(velocity,.01,1);
   const f=clamp(hz*Math.pow(2,p.octave),20,12000);
@@ -63,7 +63,7 @@ export class SoundDesignEngine {
   filter.frequency.setValueAtTime(clamp(cutoff*Math.pow(2,p.env*(1-p.velocity+p.velocity*v)),20,this.ctx.sampleRate*.45),t);
   filter.frequency.exponentialRampToValueAtTime(cutoff,t+p.filterDecay);
   amp.gain.setValueAtTime(0,t);amp.gain.linearRampToValueAtTime(v*.45,t+p.attack);amp.gain.linearRampToValueAtTime(v*.45*p.sustain,t+p.attack+p.decay);
-  filter.connect(amp);amp.connect(mix);mix.connect(this.synthGain);
+  filter.connect(amp);amp.connect(mix);mix.connect(destination??this.synthGain);if(destination)mix.connect(this.layerAnalyser);
   const stops:((time:number)=>void)[]=[],glides:((freq:number)=>void)[]=[],nodes:AudioNode[]=[filter,amp,mix];
   const lfo=this.ctx.createOscillator(),lfoGain=this.ctx.createGain();lfo.frequency.value=p.lfoRate;lfoGain.gain.value=p.lfoDepth;lfo.connect(lfoGain);lfo.start(t);stops.push(time=>lfo.stop(time));nodes.push(lfo,lfoGain);
   const osc=(wave:OscillatorType|'pulse',offset:number,gain:number,ratio=1)=>{

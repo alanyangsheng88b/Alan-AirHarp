@@ -1,4 +1,6 @@
 import * as Tone from 'tone';
+import {TrackRack} from './track-fx-engine';
+import {sanitizeTrackFxList,type TrackFx} from './track-fx-model';
 import {SoundDesignEngine} from './sound-design-engine';
 import {defaults,sanitize,type Patch} from './sound-design-model';
 
@@ -245,18 +247,25 @@ const workletModules: Record<'karplus' | 'wavetable' | 'physical', string> = {
 };
 
 export class AudioEngine {
-  private rhythmDrums: {kick:Tone.MembraneSynth;snare:Tone.NoiseSynth;hat:Tone.NoiseSynth}|null=null;
+  private rhythmDrums=new Map<number,{kick:Tone.MembraneSynth;snare:Tone.NoiseSynth;hat:Tone.NoiseSynth}>();
+  private trackRacks:TrackRack[]=[];private trackFx:TrackFx[]=sanitizeTrackFxList(null);private fxBpm=120;private voiceRoutes=new WeakMap<Voice,number>();
+  setTrackEffects(fx:TrackFx[],bpm:number){this.trackFx=sanitizeTrackFxList(fx);this.fxBpm=bpm;for(let i=0;i<this.trackRacks.length;i++)this.trackRacks[i].apply(this.trackFx[i],bpm);}
+  getTrackSamples(){return this.trackRacks.map(r=>r.samples());}
+  private trackInput(track?:number){return track!==undefined&&Number.isInteger(track)?this.trackRacks[track]?.input:undefined;}
+  private routeVoice(voice:Voice,track?:number){const input=this.trackInput(track),id=input?track!:-1;if((this.voiceRoutes.get(voice)??-1)===id)return;voice.output.disconnect();if(input)Tone.connect(voice.output,input);else voice.output.connect(this.voiceBus);this.voiceRoutes.set(voice,id);}
   rhythmHit(kind:'kick'|'snare'|'hat'|'pluck',velocity:number,at:number,track?:number):void {
     if(!this.started)return;
     if(kind==='pluck'){this.pluckAt(60,velocity*.55,100,at,undefined,track);return;}
-    if(!this.rhythmDrums){
-      const kick=new Tone.MembraneSynth({pitchDecay:.035,octaves:4,envelope:{attack:.001,decay:.13,sustain:0,release:.035}}).connect(this.voiceBus);
-      const snare=new Tone.NoiseSynth({noise:{type:'white'},envelope:{attack:.001,decay:.075,sustain:0,release:.02}}).connect(this.voiceBus);
-      const hat=new Tone.NoiseSynth({noise:{type:'white'},envelope:{attack:.001,decay:.025,sustain:0,release:.01}}).connect(this.voiceBus);
-      this.rhythmDrums={kick,snare,hat};
+    const input=this.trackInput(track),id=input?track!:-1;let drums=this.rhythmDrums.get(id);
+    if(!drums){
+      const kick=new Tone.MembraneSynth({pitchDecay:.035,octaves:4,envelope:{attack:.001,decay:.13,sustain:0,release:.035}});
+      const snare=new Tone.NoiseSynth({noise:{type:'white'},envelope:{attack:.001,decay:.075,sustain:0,release:.02}});
+      const hat=new Tone.NoiseSynth({noise:{type:'white'},envelope:{attack:.001,decay:.025,sustain:0,release:.02}});
+      for(const drum of [kick,snare,hat]){if(input)Tone.connect(drum,input);else drum.connect(this.voiceBus);}
+      drums={kick,snare,hat};this.rhythmDrums.set(id,drums);
     }
     const v=Math.max(.01,Math.min(1,velocity))*.35;
-    try{if(kind==='kick')this.rhythmDrums.kick.triggerAttackRelease('C2',.09,at,v);else this.rhythmDrums[kind].triggerAttackRelease(kind==='hat'?.025:.06,at,v);}catch{/* Concurrent identical drum hits may share one voice. */}
+    try{if(kind==='kick')drums.kick.triggerAttackRelease('C2',.09,at,v);else drums[kind].triggerAttackRelease(kind==='hat'?.025:.06,at,v);}catch{/* Concurrent identical drum hits may share one voice. */}
   }
   private soundDesign:SoundDesignEngine|null=null;
   private soundPatch:Patch={...defaults};
@@ -272,6 +281,7 @@ export class AudioEngine {
   getSoundDesignSamples(){return this.soundDesign?.samples??null;}
   auditionSound(hold=false,midi=69):boolean {if(!this.started||this.audioState!=='running')return false;if(this.soundPatch.enabled&&this.soundPatch.mix>0){return Boolean(this.soundDesign?.trigger(midiToFreq(midi),.75,Tone.immediate()+.02,hold?null:.65,undefined,hold));}if(this.switching||!this.voices.length)return false;this.pluck(midi,.65,350);return true;}
   stopSoundAudition(){this.soundDesign?.stopAudition();}
+  auditionTrack(track:number){if(!this.started||this.audioState!=='running'||this.switching)return false;this.pluckAt(69,.7,650,Tone.immediate()+.02,undefined,track);return true;}
   private started = false;
   private startPromise: Promise<void> | null = null;
   private recordingDestination: MediaStreamAudioDestinationNode | null = null;
@@ -381,6 +391,7 @@ export class AudioEngine {
     // OfflineAudioContext takes too long generating the reverb IR.
     await Promise.race([this.reverb.ready, new Promise<void>(resolve => setTimeout(resolve, 3000))]);
 
+    this.trackRacks=Array.from({length:3},()=>new TrackRack(Tone.getContext(),this.voiceBus));this.setTrackEffects(this.trackFx,this.fxBpm);
     this.soundDesign=new SoundDesignEngine(this.voiceBus,this.filter,this.panner,this.limiter);
     this.setSoundDesign(this.soundPatch);
     this.started = true;
@@ -485,7 +496,7 @@ export class AudioEngine {
     this.nextVoiceIndex = (this.nextVoiceIndex + 1) % this.voices.length;
     this.generation.set(voice, (this.generation.get(voice) ?? 0) + 1);
     this.voiceStrings.delete(voice);
-    voice.trigger(midiToFreq(midi), velocity);
+    this.routeVoice(voice);voice.trigger(midiToFreq(midi), velocity);
     this.heldVoice = voice;
     this.soundDesign?.trigger(midiToFreq(midi),velocity,Tone.now(),null);
   }
@@ -503,8 +514,8 @@ export class AudioEngine {
     const token = (this.generation.get(voice) ?? 0) + 1;
     this.generation.set(voice, token);
     if(profile?.stringId!==undefined)this.voiceStrings.set(voice,{id:profile.stringId,token});else this.voiceStrings.delete(voice);
-    voice.trigger(midiToFreq(midi+(profile?.pitchBend??0)), Math.max(0.05, Math.min(1, velocity)), at,profile);
-    this.soundDesign?.trigger(midiToFreq(midi+(profile?.pitchBend??0)),velocity,at,durationMs/1000,track===undefined?undefined:this.soundTracks[track]??undefined);
+    this.routeVoice(voice,track);voice.trigger(midiToFreq(midi+(profile?.pitchBend??0)), Math.max(0.05, Math.min(1, velocity)), at,profile);
+    this.soundDesign?.trigger(midiToFreq(midi+(profile?.pitchBend??0)),velocity,at,durationMs/1000,track===undefined?undefined:this.soundTracks[track]??undefined,false,this.trackInput(track));
     if(this.engineType!=='physical'&&profile&&!profile.holdPitch&&Math.abs(profile.pitchBend)>.001){
       const bendDelay=Math.max(0,(at-Tone.immediate())*1000)+35;
       setTimeout(()=>{if(this.generation.get(voice)===token)voice.glideTo(midiToFreq(midi));},bendDelay);
