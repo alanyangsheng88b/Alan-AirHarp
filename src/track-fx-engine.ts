@@ -29,6 +29,7 @@ export class TrackRack{
  }
  private dispose(g:Graph){if(g.timer!==undefined)window.clearTimeout(g.timer);try{this.input.disconnect(g.entry);}catch{}for(const o of g.osc)try{o.stop();}catch{}for(const n of g.nodes)n.disconnect();this.retired=this.retired.filter(x=>x!==g);}
  apply(raw:TrackFx,bpm:number){const p=sanitizeTrackFx(raw),t=Tone.immediate();ramp(this.output.gain,p.gain,t);if(this.current?.key===rackKey(p)){for(const update of this.current.updates)update(p,bpm);return;}const old=this.current,next=this.build(p,bpm);this.current=next;if(!old){next.fade.gain.value=1;return;}next.fade.gain.setValueAtTime(0,t);next.fade.gain.linearRampToValueAtTime(1,t+.05);const prev=old.fade.gain;prev.cancelScheduledValues(t);prev.setValueAtTime(prev.value,t);prev.linearRampToValueAtTime(0,t+.05);this.retired.push(old);old.timer=window.setTimeout(()=>this.dispose(old),160);while(this.retired.length>3)this.dispose(this.retired[0]);}
+ get analysisOutput(){return this.output;}
  effectSamples(kind:FxKind){const t=this.current?.taps.get(kind);if(!t)return null;t.pre.getFloatTimeDomainData(t.a);t.post.getFloatTimeDomainData(t.b);return {pre:t.a,post:t.b,reduction:t.reduction?.()};}
  samples(){this.pre.getFloatTimeDomainData(this.a);this.post.getFloatTimeDomainData(this.b);const meter=(a:Float32Array)=>{let peak=0,s=0;for(const v of a){peak=Math.max(peak,Math.abs(v));s+=v*v;}return {peak,rms:Math.sqrt(s/a.length)};};return {pre:meter(this.a),post:meter(this.b),order:this.current?.key??''};}
 }
