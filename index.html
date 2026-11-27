@@ -10,7 +10,8 @@
 <link rel="icon" type="image/svg+xml" href="/favicon.svg">
 </head>
 <body>
-<div id="app"></div>
+<div id="app"><p style="padding:20px;font-family:system-ui;color:#888">正在加载大A声音实验室…</p></div>
+<script>window.addEventListener("error",function(e){if(!document.querySelector("#stage-wrap")){var p=document.createElement("p");p.style.cssText="padding:20px;color:#e67b55;font-family:system-ui";p.textContent="初始化失败："+(e.message||"资源加载失败")+"。请刷新页面或检查网络。";document.getElementById("app").replaceChildren(p);}});</script>
 <script type="module" src="/src/main.ts"></script>
 </body>
 </html>

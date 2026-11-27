@@ -253,9 +253,9 @@ export class AudioEngine {
   getTrackSamples(){return this.trackRacks.map(r=>r.samples());}
   private trackInput(track?:number){return track!==undefined&&Number.isInteger(track)?this.trackRacks[track]?.input:undefined;}
   private routeVoice(voice:Voice,track?:number){const input=this.trackInput(track),id=input?track!:-1;if((this.voiceRoutes.get(voice)??-1)===id)return;voice.output.disconnect();if(input)Tone.connect(voice.output,input);else voice.output.connect(this.voiceBus);this.voiceRoutes.set(voice,id);}
-  rhythmHit(kind:'kick'|'snare'|'hat'|'pluck'|'clap'|'open'|'tom'|'rim'|'bell'|'bass'|'synth',velocity:number,at:number,track?:number,midi=60,gate=.1):void {
+  rhythmHit(kind:'kick'|'snare'|'hat'|'pluck'|'clap'|'open'|'tom'|'rim'|'bell'|'bass'|'synth',velocity:number,at:number,track?:number,midi=60,gate=.1,patch?:Patch):void {
     if(!this.started)return;
-    if(kind==='pluck'||kind==='bass'||kind==='synth'){this.pluckAt(kind==='bass'?midi-12:midi,velocity*.55,Math.max(25,gate*1000),at,undefined,track);return;}
+    if(kind==='pluck'||kind==='bass'||kind==='synth'){this.pluckAt(kind==='bass'?midi-12:midi,velocity*.55,Math.max(25,gate*1000),at,undefined,track,patch);return;}
     const input=this.trackInput(track),id=track??-1;let drums=this.rhythmDrums.get(id);
     if(!drums){
       const kick=new Tone.MembraneSynth({pitchDecay:.035,octaves:4,envelope:{attack:.001,decay:.13,sustain:0,release:.035}});
@@ -269,7 +269,7 @@ export class AudioEngine {
       if(kind==='kick'||kind==='tom'||kind==='rim'||kind==='bell'){const root=kind==='kick'?36:kind==='tom'?45:kind==='rim'?69:81;drums.kick.triggerAttackRelease(midiToFreq(root+midi-60),Math.max(.018,Math.min(.3,gate)),at,v);}
       else if(kind==='hat'||kind==='open')drums.hat.triggerAttackRelease(kind==='hat'?.025:Math.min(.24,gate),at,v);
       else drums.snare.triggerAttackRelease(kind==='clap'?.035:.06,at,v);
-    }catch{/* Simultaneous same-voice hits may be coalesced. */}
+    }catch{/* Simultaneous same-voice hits may be coalesced. */}if(patch)this.soundDesign?.trigger(midiToFreq(midi),velocity,at,gate,patch,false,input);
   }
   private soundDesign:SoundDesignEngine|null=null;
   private soundPatch:Patch={...defaults};
@@ -503,7 +503,7 @@ export class AudioEngine {
     }
   }
 
-  noteOn(midi: number, velocity: number): void {
+  noteOn(midi: number, velocity: number,patch?:Patch): void {
     if (!this.started || this.switching || this.voices.length === 0) return;
     const voice = this.voices[this.nextVoiceIndex];
     this.nextVoiceIndex = (this.nextVoiceIndex + 1) % this.voices.length;
@@ -511,16 +511,16 @@ export class AudioEngine {
     this.voiceStrings.delete(voice);
     this.routeVoice(voice);voice.trigger(midiToFreq(midi), velocity);
     this.heldVoice = voice;
-    this.soundDesign?.trigger(midiToFreq(midi),velocity,Tone.now(),null);
+    this.soundDesign?.trigger(midiToFreq(midi),velocity,Tone.now(),null,patch);
   }
 
   /** Polyphonic one-shot pluck. Unlike noteOn/noteOff, does not mutate
    * the continuous Air-Synth held voice, so independent strings can ring. */
-  pluck(midi: number, velocity = 0.75, durationMs = 180,profile?:PluckProfile): void {
-    this.pluckAt(midi, velocity, durationMs, this.engineType==='physical'?Tone.immediate()+.008:Tone.now(),profile);
+  pluck(midi: number, velocity = 0.75, durationMs = 180,profile?:PluckProfile,patch?:Patch): void {
+    this.pluckAt(midi, velocity, durationMs, this.engineType==='physical'?Tone.immediate()+.008:Tone.now(),profile,undefined,patch);
   }
   /** Tone.Transport passes a timestamp on the audio clock for tight arpeggio timing. */
-  pluckAt(midi: number, velocity = 0.75, durationMs = 180, at = Tone.now(),profile?:PluckProfile,track?:number): void {
+  pluckAt(midi: number, velocity = 0.75, durationMs = 180, at = Tone.now(),profile?:PluckProfile,track?:number,patch?:Patch): void {
     if (!this.started || this.switching || this.voices.length === 0) return;
     const voice = this.voices[this.nextVoiceIndex];
     this.nextVoiceIndex = (this.nextVoiceIndex + 1) % this.voices.length;
@@ -528,7 +528,7 @@ export class AudioEngine {
     this.generation.set(voice, token);
     if(profile?.stringId!==undefined)this.voiceStrings.set(voice,{id:profile.stringId,token});else this.voiceStrings.delete(voice);
     this.routeVoice(voice,track);voice.trigger(midiToFreq(midi+(profile?.pitchBend??0)), Math.max(0.05, Math.min(1, velocity)), at,profile);
-    this.soundDesign?.trigger(midiToFreq(midi+(profile?.pitchBend??0)),velocity,at,durationMs/1000,track===undefined?undefined:this.soundTracks[track]??undefined,false,this.trackInput(track));
+    this.soundDesign?.trigger(midiToFreq(midi+(profile?.pitchBend??0)),velocity,at,durationMs/1000,patch??(track===undefined?undefined:this.soundTracks[track]??undefined),false,this.trackInput(track));
     if(this.engineType!=='physical'&&profile&&!profile.holdPitch&&Math.abs(profile.pitchBend)>.001){
       const bendDelay=Math.max(0,(at-Tone.immediate())*1000)+35;
       setTimeout(()=>{if(this.generation.get(voice)===token)voice.glideTo(midiToFreq(midi));},bendDelay);
