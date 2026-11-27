@@ -1,0 +1,10 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {HannFFT,levels,db,triggerIndex,frequencyAt,frequencyPosition,binDb,pitchEstimate,noteFor,Ring} from '../src/audio-analysis.ts';
+const rate=48000,n=4096;
+const sine=(hz:number,amp:number)=>Float32Array.from({length:n},(_,i)=>amp*Math.sin(2*Math.PI*hz*i/rate));
+test('Hann coherent amplitude, RMS, peak, harmonic bins',()=>{const a=sine(750,.5),fft=new HannFFT(n),spec=fft.run(a);assert.ok(Math.abs(spec[64]-db(.5))<.001);assert.ok(Math.abs(levels(a).rms-.5/Math.sqrt(2))<1e-6);assert.ok(Math.abs(levels(a).pp-1)<1e-6);assert.ok(Math.abs(binDb(spec,750,rate)-db(.5))<.001);const combined=Float32Array.from(a,(x,i)=>x+.1*Math.sin(2*Math.PI*1500*i/rate));const s=fft.run(combined);assert.ok(Math.abs(s[128]+20)<.01);});
+test('FFT sizes, DC and Nyquist calibration',()=>{for(const size of [1024,2048,4096,8192,16384]){const fft=new HannFFT(size),a=new Float32Array(size).fill(.25);assert.ok(Math.abs(fft.run(a)[0]-db(.25))<.001);for(let i=0;i<size;i++)a[i]=i%2?.25:-.25;assert.ok(Math.abs(fft.run(a)[size/2]-db(.25))<.001);}});
+test('single tone and silence, note mapping',()=>{const p=pitchEstimate(sine(440,.3),rate);assert.ok(p&&Math.abs(p.hz-440)<2);assert.equal(noteFor(440).name,'A4');assert.equal(pitchEstimate(new Float32Array(n),rate),null);});
+test('frequency axes invert and ring wrap',()=>{for(const log of [false,true]){const f=frequencyAt(.35,20,20000,log);assert.ok(Math.abs(frequencyPosition(f,20,20000,log)-.35)<1e-9);}const r=new Ring<number>(2);r.push(1);r.push(2);r.push(3);assert.equal(r.at(0),2);assert.equal(r.at(1),3);assert.equal(r.at(2),undefined);r.clear();assert.equal(r.length,0);});
+test('scope trigger has complete window',()=>{const a=sine(750,.5);for(const mode of ['rise','fall','free']){const s=triggerIndex(a,960,mode);assert.ok(s>=0&&s+960<=a.length);if(mode==='rise')assert.ok(a[s]>=0&&a[s-1]<0);if(mode==='fall')assert.ok(a[s]<=0&&a[s-1]>0);}});
