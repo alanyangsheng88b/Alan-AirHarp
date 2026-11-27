@@ -31,10 +31,10 @@ export class UnifiedAudioVisualizer {
   try{
    await unlock();
    const a=new Float32Array(16384),b=new Float32Array(16384);
-   const start=this.audio.readAnalysis('voice',point,a,b,'mono',channel);
+   const start=this.audio.readAnalysis('voice',point,a,b,'mono',channel,'thd');
    if(!start||!this.audio.playAnalysisSignal('sine',hz,amp,0))throw Error('音频未启动或监测点不可用');
    await new Promise<void>(resolve=>setTimeout(resolve,620));
-   const capture=this.audio.readAnalysis('voice',point,a,b,'mono',channel);
+   const capture=this.audio.readAnalysis('voice',point,a,b,'mono',channel,'thd');
    if(!capture||capture.time-start.time-a.length/capture.rate<.08||capture.time-start.time>.77)throw Error('采样窗口未处于稳态，请重试');
    const reference=measureTHD(a,capture.rate,hz),measured=measureTHD(b,capture.rate,hz);
    if(!reference||reference.clipped||reference.percent>.5)throw Error('参考信号过弱、削顶或含其他谐波；请停止其他音源后重试');
