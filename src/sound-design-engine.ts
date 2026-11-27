@@ -44,7 +44,7 @@ export class SoundDesignEngine {
  }
  apply(p:Patch){
   const previous=this.patch;this.patch=sanitize(p);p=this.patch;const t=Tone.immediate();
-  if(previous.cutoff!==p.cutoff||previous.q!==p.q||previous.mix!==p.mix||previous.enabled!==p.enabled||previous.lfoDepth!==p.lfoDepth||previous.lfoRate!==p.lfoRate)for(const voice of this.voices)if(voice.global)voice.update(p);
+  if(previous.cutoff!==p.cutoff||previous.q!==p.q||previous.mix!==p.mix||previous.enabled!==p.enabled||previous.lfoDepth!==p.lfoDepth||previous.lfoRate!==p.lfoRate||previous.detune!==p.detune)for(const voice of this.voices)if(voice.global)voice.update(p);
   smooth(this.input.gain,p.delayOn?1:0,t);smooth(this.wet.gain,p.delayOn?p.wet:0,t);
   for(let i=0;i<2;i++){
    smooth(this.taps[i].delayTime,delaySeconds(p),t);smooth(this.tones[i].frequency,p.tone,t);
@@ -64,12 +64,12 @@ export class SoundDesignEngine {
   filter.frequency.exponentialRampToValueAtTime(cutoff,t+p.filterDecay);
   amp.gain.setValueAtTime(0,t);amp.gain.linearRampToValueAtTime(v*.45,t+p.attack);amp.gain.linearRampToValueAtTime(v*.45*p.sustain,t+p.attack+p.decay);
   filter.connect(amp);amp.connect(mix);mix.connect(destination??this.synthGain);if(destination)mix.connect(this.layerAnalyser);
-  const stops:((time:number)=>void)[]=[],glides:((freq:number)=>void)[]=[],nodes:AudioNode[]=[filter,amp,mix];
+  const stops:((time:number)=>void)[]=[],glides:((freq:number)=>void)[]=[],detunes:((value:number)=>void)[]=[],nodes:AudioNode[]=[filter,amp,mix];
   const lfo=this.ctx.createOscillator(),lfoGain=this.ctx.createGain();lfo.frequency.value=p.lfoRate;lfoGain.gain.value=p.lfoDepth;lfo.connect(lfoGain);lfo.start(t);stops.push(time=>lfo.stop(time));nodes.push(lfo,lfoGain);
   const osc=(wave:OscillatorType|'pulse',offset:number,gain:number,ratio=1)=>{
    const o=this.ctx.createOscillator(),g=this.ctx.createGain();g.gain.value=gain;
    if(wave==='pulse'){const c=pulseCoefficients(p.width);o.setPeriodicWave(this.ctx.createPeriodicWave(c.real,c.imag));}else o.type=wave;
-   o.frequency.value=f*ratio;o.detune.value=offset;lfoGain.connect(o.detune);o.connect(g);g.connect(filter);o.start(t);
+   o.frequency.value=f*ratio;o.detune.value=offset;detunes.push(value=>smooth(o.detune,value+offset-p.detune,Tone.immediate()));lfoGain.connect(o.detune);o.connect(g);g.connect(filter);o.start(t);
    stops.push(time=>o.stop(time));glides.push(freq=>smooth(o.frequency,clamp(freq*Math.pow(2,p.octave)*ratio,20,12000),Tone.immediate()));nodes.push(o,g);
   };
   if(p.wave==='noise'){
@@ -83,7 +83,7 @@ export class SoundDesignEngine {
   if(this.voices.length>=12){const oldest=this.voices.shift();oldest?.kill();}
   let killed=false, timer:number|undefined;
   const cleanup=()=>{if(killed)return;killed=true;for(const n of nodes)n.disconnect();this.voices=this.voices.filter(x=>x!==voice);if(this.held===voice)this.held=null;if(this.auditionVoice===voice)this.auditionVoice=null;};
-  const voice:LayerVoice={end:Infinity,global:!override,update:next=>{const n=Tone.immediate();smooth(mix.gain,next.enabled?next.mix*.48:0,n);smooth(filter.Q,next.q,n);if(next.cutoff!==p.cutoff)smooth(filter.frequency,Math.min(next.cutoff,this.ctx.sampleRate*.45),n);smooth(lfo.frequency,next.lfoRate,n);smooth(lfoGain.gain,next.lfoDepth,n);},glide:freq=>glides.forEach(g=>g(freq)),kill:()=>{if(timer!==undefined)clearTimeout(timer);for(const s of stops)try{s(Tone.immediate()+.005);}catch{}cleanup();},release:time=>{
+  const voice:LayerVoice={end:Infinity,global:!override,update:next=>{const n=Tone.immediate();smooth(mix.gain,next.enabled?next.mix*.48:0,n);smooth(filter.Q,next.q,n);if(next.cutoff!==p.cutoff)smooth(filter.frequency,Math.min(next.cutoff,this.ctx.sampleRate*.45),n);smooth(lfo.frequency,next.lfoRate,n);smooth(lfoGain.gain,next.lfoDepth,n);detunes.forEach(d=>d(next.detune));},glide:freq=>glides.forEach(g=>g(freq)),kill:()=>{if(timer!==undefined)clearTimeout(timer);for(const s of stops)try{s(Tone.immediate()+.005);}catch{}cleanup();},release:time=>{
    if(killed||voice.end!==Infinity)return;
    const rel=Math.max(t+.001,time),level=v*.45*envelopeAt(p,rel-t,rel-t);
    amp.gain.cancelScheduledValues(rel);if(rel<t+p.attack+p.decay)amp.gain.linearRampToValueAtTime(level,rel);else amp.gain.setValueAtTime(level,rel);amp.gain.linearRampToValueAtTime(0,rel+p.release);

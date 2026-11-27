@@ -279,6 +279,10 @@ export class AudioEngine {
   setSoundCompressor(threshold:number,ratio:number):void{if(this.started){this.compressor.threshold.rampTo(threshold,PARAM_RAMP_SECONDS);this.compressor.ratio.rampTo(ratio,PARAM_RAMP_SECONDS);}}
   setSoundDesign(p:Patch):void {this.soundPatch=sanitize(p);if(this.soundDesign){this.soundDesign.apply(this.soundPatch);this.delaySend.gain.rampTo(this.soundPatch.delayOn?0:this.legacyDelayMix,PARAM_RAMP_SECONDS);}}
   getSoundDesignSamples(){return this.soundDesign?.samples??null;}
+  get modulationClock(){return this.started&&this.audioState==='running'?Tone.immediate():null;}
+  get modulationEnvelope(){return this.soundDesign?.envelope??0;}
+  get compressorReduction(){return this.started?this.compressor.reduction:0;}
+  getTrackEffectSamples(track:number,kind:import('./track-fx-model').FxKind){return this.trackRacks[track]?.effectSamples(kind)??null;}
   auditionSound(hold=false,midi=69):boolean {if(!this.started||this.audioState!=='running')return false;if(this.soundPatch.enabled&&this.soundPatch.mix>0){return Boolean(this.soundDesign?.trigger(midiToFreq(midi),.75,Tone.immediate()+.02,hold?null:.65,undefined,hold));}if(this.switching||!this.voices.length)return false;this.pluck(midi,.65,350);return true;}
   stopSoundAudition(){this.soundDesign?.stopAudition();}
   auditionTrack(track:number){if(!this.started||this.audioState!=='running'||this.switching)return false;this.pluckAt(69,.7,650,Tone.immediate()+.02,undefined,track);return true;}

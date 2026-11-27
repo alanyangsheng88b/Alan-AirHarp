@@ -1,3 +1,4 @@
+import {sanitizeRoutes,type ModRoute} from './studio-modulation.ts';
 import {sanitizeTrackFxList,type TrackFx} from './track-fx-model.ts';
 export type Wave = 'sine'|'triangle'|'square'|'sawtooth'|'pulse'|'noise'|'stack';
 export type FilterKind = 'lowpass'|'highpass'|'bandpass'|'notch';
@@ -33,7 +34,7 @@ export function echoGain(p:Patch,n:number){return n===0?1:p.wet*Math.pow(p.feedb
 export function pulseCoefficients(width:number){const real=new Float32Array(65),imag=new Float32Array(65);for(let n=1;n<real.length;n++){real[n]=2*Math.sin(2*Math.PI*n*width)/(Math.PI*n);imag[n]=2*(1-Math.cos(2*Math.PI*n*width))/(Math.PI*n);}return {real,imag};}
 
 export type AutomationPoint={phase:number;key:'cutoff'|'q'|'mix'|'feedback'|'wet'|'detune';value:number};
-export type SoundProject={patch:Patch;tracks:(Patch|null)[];gesture:'off'|AutomationPoint['key'];gestureRight:'off'|AutomationPoint['key'];trackFx:TrackFx[];automation:AutomationPoint[]};
+export type SoundProject={patch:Patch;tracks:(Patch|null)[];gesture:'off'|AutomationPoint['key'];gestureRight:'off'|AutomationPoint['key'];trackFx:TrackFx[];modulation:ModRoute[];automation:AutomationPoint[]};
 export function sanitizeProject(value:unknown):SoundProject{
  const s=value&&typeof value==='object'?value as Record<string,unknown>:{};
  const tracks=Array.isArray(s.tracks)?s.tracks:[];
@@ -42,7 +43,7 @@ export function sanitizeProject(value:unknown):SoundProject{
  if(Array.isArray(s.automation))for(const a of s.automation.slice(0,2048)){
   if(a&&keys.includes(a.key)&&Number.isFinite(a.phase)&&Number.isFinite(a.value)){const key=a.key as AutomationPoint['key'],b=bounds[key]!;automation.push({key,phase:clamp(a.phase,0,.999999),value:clamp(a.value,b[0],b[1])});}
  }
- return {patch:sanitize(s.patch),tracks:Array.from({length:3},(_,i)=>tracks[i]?sanitize(tracks[i]):null),gesture:keys.includes(String(s.gesture))?s.gesture as SoundProject['gesture']:'off',gestureRight:keys.includes(String(s.gestureRight))?s.gestureRight as SoundProject['gestureRight']:'off',trackFx:sanitizeTrackFxList(s.trackFx),automation};
+ return {patch:sanitize(s.patch),tracks:Array.from({length:3},(_,i)=>tracks[i]?sanitize(tracks[i]):null),gesture:keys.includes(String(s.gesture))?s.gesture as SoundProject['gesture']:'off',gestureRight:keys.includes(String(s.gestureRight))?s.gestureRight as SoundProject['gestureRight']:'off',trackFx:sanitizeTrackFxList(s.trackFx),modulation:sanitizeRoutes(s.modulation),automation};
 }
 export function automationValue(points:AutomationPoint[],key:AutomationPoint['key'],phase:number):number|undefined{
  const lane=points.filter(p=>p.key===key).sort((a,b)=>a.phase-b.phase);
