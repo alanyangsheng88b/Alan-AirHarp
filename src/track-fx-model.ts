@@ -13,7 +13,8 @@ export function sanitizeTrackFx(v:unknown):TrackFx{
  if(['free','4n','8n','8d','8t','16n'].includes(String(raw.sync)))p.sync=raw.sync as TrackFx['sync'];
  return p;
 }
-export function sanitizeTrackFxList(v:unknown):TrackFx[]{return Array.from({length:3},(_,i)=>sanitizeTrackFx(Array.isArray(v)?v[i]:undefined));}
+export const TRACK_COUNT=10;
+export function sanitizeTrackFxList(v:unknown):TrackFx[]{return Array.from({length:TRACK_COUNT},(_,i)=>sanitizeTrackFx(Array.isArray(v)?v[i]:undefined));}
 export function fxDelay(p:TrackFx,bpm:number){const division={'4n':1,'8n':.5,'8d':.75,'8t':1/3,'16n':.25};return Math.max(.01,Math.min(1.5,p.sync==='free'?p.delayTime:60/Math.max(30,Math.min(240,Number.isFinite(bpm)?bpm:120))*division[p.sync]));}
 export const rackKey=(p:TrackFx)=>p.order.filter(k=>p.enabled.includes(k)).join(',');
 export function moveFx(p:TrackFx,key:FxKind,delta:number){const order=[...p.order],i=order.indexOf(key),j=Math.max(0,Math.min(order.length-1,i+delta));if(i<0||i===j)return p;order.splice(i,1);order.splice(j,0,key);return {...p,order};}
