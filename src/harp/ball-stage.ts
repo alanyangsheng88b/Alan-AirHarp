@@ -1,21 +1,28 @@
 import type {LightString,Vec2} from './geometry.ts';
 import {curvePoints} from './elastic-string.ts';
-type Ball={p:Vec2;v:Vec2;age:number;hue:number;cool:Map<number,number>};
+type Ball={p:Vec2;v:Vec2;age:number;hue:number;size:number;cool:Map<number,number>};
+export type BallEmitter={id:number;p:Vec2;angle:number;speed:number;frequency:number;size:number;hue:number;mode:'manual'|'auto'|'beat';next:number};
 type Hit=(s:LightString,v:number,p:Vec2,t:number,dir:number)=>void;
 const clamp=(v:number,a:number,b:number)=>Math.max(a,Math.min(b,v));
-const radius=.015,H=1/240;
+const H=1/240;
 export class BallStage{
- emitter:Vec2={x:.5,y:.24};gravity=.85;bounce=.88;auto=false;paused=false;
- readonly balls:Ball[]=[];private clock=0;private next=0;private acc=0;private count=0;
- moveEmitter(p:Vec2){this.emitter={x:clamp(p.x,.04,.96),y:clamp(p.y,.08,.85)};}
- spawn(){if(this.balls.length>=24)this.balls.shift();this.balls.push({p:{...this.emitter},v:{x:0,y:.15},age:0,hue:(this.count++*137.5)%360,cool:new Map()});}
- clear(){this.balls.length=0;this.next=this.clock;}
- step(dt:number,aspect:number,strings:readonly LightString[],hit:Hit){
+ readonly emitters:BallEmitter[]=[{id:1,p:{x:.5,y:.24},angle:90,speed:.15,frequency:1/.65,size:.015,hue:185,mode:'manual',next:0}];selected=1;private nextId=2;gravity=.85;bounce=.88;friction=.01;paused=false;
+ get current(){return this.emitters.find(e=>e.id===this.selected)??this.emitters[0];}
+ get emitter(){return this.current.p;}set emitter(p:Vec2){this.moveEmitter(p);}
+ get auto(){return this.current.mode==='auto';}set auto(v:boolean){this.current.mode=v?'auto':'manual';this.current.next=0;}
+ addEmitter(){if(this.emitters.length>=8)return;const id=this.nextId++;this.emitters.push({id,p:{x:clamp(.3+.08*this.emitters.length,.05,.95),y:.24},angle:90,speed:.15,frequency:1.5,size:.015,hue:(id*75)%360,mode:'manual',next:0});this.selected=id;}
+ removeEmitter(){if(this.emitters.length<=1)return;const i=this.emitters.findIndex(e=>e.id===this.selected);if(i>=0)this.emitters.splice(i,1);this.selected=this.emitters[0].id;}
+ findEmitter(p:Vec2){return [...this.emitters].sort((a,b)=>Math.hypot(a.p.x-p.x,a.p.y-p.y)-Math.hypot(b.p.x-p.x,b.p.y-p.y)).find(e=>Math.hypot(e.p.x-p.x,e.p.y-p.y)<.065);}
+ readonly balls:Ball[]=[];private clock=0;private acc=0;
+ moveEmitter(p:Vec2){this.current.p={x:clamp(p.x,.04,.96),y:clamp(p.y,.08,.85)};}
+ spawn(id=this.selected){const e=this.emitters.find(e=>e.id===id);if(!e)return;if(this.balls.length>=48)this.balls.shift();const a=e.angle*Math.PI/180;this.balls.push({p:{...e.p},v:{x:Math.cos(a)*e.speed,y:Math.sin(a)*e.speed},age:0,hue:e.hue,size:e.size,cool:new Map()});}
+ clear(){this.balls.length=0;for(const e of this.emitters)e.next=0;}
+ step(dt:number,aspect:number,strings:readonly LightString[],hit:Hit,bpm=120,audioTime=0){
   if(this.paused||!Number.isFinite(dt+aspect)||aspect<=0)return;
-  this.acc+=clamp(dt,0,.1);
+  this.acc+=clamp(dt,0,.1);for(const e of this.emitters)if(e.mode==='beat'&&audioTime>0){const period=60/Math.max(30,bpm)/Math.max(.25,e.frequency);if(e.next<=0)e.next=Math.ceil(audioTime/period)*period;if(audioTime>=e.next){this.spawn(e.id);e.next=(Math.floor(audioTime/period)+1)*period;}}
   while(this.acc+1e-9>=H){this.acc-=H;this.clock+=H;
-   if(this.auto&&this.clock>=this.next){this.spawn();this.next=this.clock+.65;}
-   for(const b of this.balls){b.age+=H;b.v.y+=this.gravity*H;
+   for(const e of this.emitters)if(e.mode==='auto'&&this.clock>=e.next){this.spawn(e.id);e.next=this.clock+1/Math.max(.25,e.frequency);}
+   for(const b of this.balls){const radius=b.size;b.age+=H;b.v.y+=this.gravity*H;b.v.x*=Math.max(0,1-this.friction*H);b.v.y*=Math.max(0,1-this.friction*H);
     const speed=Math.hypot(b.v.x,b.v.y),limit=Math.min(1,1.8/Math.max(.001,speed));b.v.x*=limit;b.v.y*=limit;
     b.p.x+=b.v.x*H/aspect;b.p.y+=b.v.y*H;
     const rx=radius/aspect;
@@ -54,7 +61,7 @@ export class BallStage{
    }
   }
   if(!active)return;
-  ctx.strokeStyle=paper?'#252932':'#a5eaff';ctx.lineWidth=2.5*dpr;ctx.beginPath();ctx.arc(this.emitter.x*w,this.emitter.y*h,13*dpr,0,Math.PI*2);ctx.stroke();ctx.beginPath();ctx.arc(this.emitter.x*w,this.emitter.y*h,4*dpr,0,Math.PI*2);ctx.fillStyle=ctx.strokeStyle;ctx.fill();
-  for(const b of this.balls){ctx.beginPath();ctx.arc(b.p.x*w,b.p.y*h,radius*h,0,Math.PI*2);ctx.fillStyle='hsl('+b.hue+' 66% 58%)';ctx.fill();ctx.strokeStyle=paper?'#252932':'#e9faff';ctx.lineWidth=2*dpr;ctx.stroke();}
+  for(const e of this.emitters){const x=e.p.x*w,y=e.p.y*h,a=e.angle*Math.PI/180,dx=Math.cos(a)*35*dpr,dy=Math.sin(a)*35*dpr;ctx.strokeStyle=e.id===this.selected?'#ffcf75':'hsl('+e.hue+' 70% 65%)';ctx.lineWidth=2.5*dpr;ctx.beginPath();ctx.arc(x,y,13*dpr,0,Math.PI*2);ctx.stroke();ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x+dx,y+dy);ctx.lineTo(x+dx-Math.cos(a-.45)*9*dpr,y+dy-Math.sin(a-.45)*9*dpr);ctx.moveTo(x+dx,y+dy);ctx.lineTo(x+dx-Math.cos(a+.45)*9*dpr,y+dy-Math.sin(a+.45)*9*dpr);ctx.stroke();ctx.fillStyle=ctx.strokeStyle;ctx.font=11*dpr+'px system-ui';ctx.fillText(String(e.id),x+15*dpr,y-9*dpr);}
+  for(const b of this.balls){ctx.beginPath();ctx.arc(b.p.x*w,b.p.y*h,b.size*h,0,Math.PI*2);ctx.fillStyle='hsl('+b.hue+' 66% 58%)';ctx.fill();ctx.strokeStyle=paper?'#252932':'#e9faff';ctx.lineWidth=2*dpr;ctx.stroke();}
  }
 }
