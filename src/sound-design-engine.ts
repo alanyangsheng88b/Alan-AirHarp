@@ -101,6 +101,7 @@ export class SoundDesignEngine {
  get envelope(){return this.last?envelopeAt(this.last.patch,Tone.immediate()-this.last.at,this.last.hold):0;}
  get responseCurve(){this.response.getFrequencyResponse(this.frequencies,this.magnitudes,this.phases);return this.magnitudes;}
  delaySamples(){this.delayPre.getFloatTimeDomainData(this.delayA);this.delayPost.getFloatTimeDomainData(this.delayB);return {pre:this.delayA,post:this.delayB};}
+ get analysisStereo(){this.left.getFloatTimeDomainData(this.l);this.right.getFloatTimeDomainData(this.r);let left=0,right=0;for(const x of this.l)left=Math.max(left,Math.abs(x));for(const x of this.r)right=Math.max(right,Math.abs(x));return {left,right};}
  get samples(){
   this.pre.getFloatTimeDomainData(this.wavePre);this.post.getFloatTimeDomainData(this.wavePost);this.pre.getFloatFrequencyData(this.dbPre);this.post.getFloatFrequencyData(this.dbPost);this.left.getFloatTimeDomainData(this.l);this.right.getFloatTimeDomainData(this.r);this.layerAnalyser.getFloatTimeDomainData(this.layerSamples);
   const meter=(s:Float32Array)=>{let peak=0,sum=0;for(const n of s){peak=Math.max(peak,Math.abs(n));sum+=n*n;}return {peak,rms:Math.sqrt(sum/s.length)};};
