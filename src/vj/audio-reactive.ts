@@ -1,0 +1,33 @@
+// Original V1.24 feature bus: scheduled events are separate from measured audio.
+export type VJKind='kick'|'bass'|'snare'|'hat'|'melody';
+export type VJEvent={kind:VJKind;at:number;velocity:number;midi:number};
+export type VJLevels={rms:number;peak:number;low:number;mid:number;high:number;spectrum:number[]};
+export const silent=():VJLevels=>({rms:0,peak:0,low:0,mid:0,high:0,spectrum:[]});
+export const clamp=(x:number)=>Math.max(0,Math.min(1,Number.isFinite(x)?x:0));
+export const rhythmKind=(k:string):VJKind=>k==='kick'?'kick':k==='bass'?'bass':k==='hat'||k==='open'?'hat':k==='snare'||k==='clap'||k==='tom'||k==='rim'?'snare':'melody';
+export class VisualEventBus{
+ private queue:VJEvent[]=[];
+ emit(e:VJEvent){if(!Number.isFinite(e.at))return;this.queue.push({...e,velocity:clamp(e.velocity)});this.queue.sort((a,b)=>a.at-b.at);if(this.queue.length>256)this.queue.splice(0,this.queue.length-256);}
+ drain(now:number,offset=0){const result:VJEvent[]=[];const t=now+offset;while(this.queue.length&&this.queue[0].at<=t){const e=this.queue.shift()!;if(t-e.at<.25)result.push(e);}return result;}
+ clear(){this.queue.length=0;}
+}
+export class AudioReactiveEngine{
+ readonly envelopes:Record<VJKind,number>={kick:0,bass:0,snare:0,hat:0,melody:0};
+ private previous:number[]=[];private fluxMean=0;private lastOnset=-Infinity;private intervals:number[]=[];
+ onset=0;flux=0;estimatedBpm=0;confidence=0;pitch=60;
+ update(f:VJLevels,events:VJEvent[],dt:number,now:number){
+  for(const k of Object.keys(this.envelopes) as VJKind[])this.envelopes[k]*=Math.exp(-dt/({kick:.12,bass:.22,snare:.14,hat:.065,melody:.38}[k]));
+  this.onset*=Math.exp(-dt/.14);
+  this.flux=f.spectrum.length&&this.previous.length===f.spectrum.length?f.spectrum.reduce((s,v,i)=>s+Math.max(0,v-this.previous[i]),0)/f.spectrum.length:0;
+  this.previous=f.spectrum.slice();this.fluxMean+=(this.flux-this.fluxMean)*.08;
+  if(f.rms>.007&&this.flux>Math.max(.0018,this.fluxMean*2.5)&&now-this.lastOnset>.15){
+   this.onset=1;const interval=now-this.lastOnset;
+   if(interval>.24&&interval<1.2){this.intervals.push(interval);if(this.intervals.length>12)this.intervals.shift();const sorted=[...this.intervals].sort((a,b)=>a-b),median=sorted[Math.floor(sorted.length/2)];this.estimatedBpm=60/median;this.confidence=sorted.length>=4?sorted.filter(x=>Math.abs(x-median)<median*.12).length/sorted.length:0;}
+   this.lastOnset=now;
+  }
+  for(const e of events){this.envelopes[e.kind]=Math.max(this.envelopes[e.kind],e.velocity);if(e.kind==='melody'||e.kind==='bass')this.pitch=e.midi;}
+  return this.envelopes;
+ }
+ reset(){this.previous=[];this.intervals=[];this.estimatedBpm=0;this.confidence=0;this.lastOnset=-Infinity;this.flux=0;this.fluxMean=0;this.onset=0;for(const k of Object.keys(this.envelopes) as VJKind[])this.envelopes[k]=0;}
+}
+export const beatSeconds=(bpm:number)=>60/Math.max(1,bpm);
