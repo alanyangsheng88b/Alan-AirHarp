@@ -34,6 +34,7 @@ try{
   report.themes[theme]=await page.locator('#stage-theme-caption').textContent();
   report.stats.push({theme,...await page.evaluate(()=>window.__airHarpTest.stageStats())});
  }
+ await page.locator('.alan-legacy-group').filter({has:page.locator('#string-fx')}).locator('summary').click();
  const effects=['classic','electric','plasma','stardust','liquid','minimal'];
  report.effects={};
  for(const fx of effects){
@@ -71,6 +72,7 @@ try{
  report.settings.persisted=await page.evaluate(()=>Boolean(localStorage.getItem('alan-airharp-v13-stage')));
  await page.reload({waitUntil:'domcontentloaded'});
  report.settings.restored=await page.locator('#visual-out-intensity').textContent();
+ await page.locator('.alan-legacy-group').filter({has:page.locator('#visual-reset')}).locator('summary').click();
  await page.locator('#visual-reset').click();
  report.settings.reset=await page.locator('#visual-out-intensity').textContent();
  await page.setViewportSize({width:390,height:844});
