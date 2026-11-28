@@ -18,6 +18,9 @@ try{
  await page.locator('[data-v22-filter]').selectOption('notch');await page.locator('[data-tone-save="1"]').click();
  await page.locator('[data-tone-listen="0"]').click();assert.equal((await patch()).filter,a.filter);
  await page.locator('[data-tone-listen="1"]').click();assert.equal((await patch()).filter,'notch');
+ await page.locator('[data-v22-envelope-scale]').selectOption('time');await page.locator('[data-v22-envelope-scale]').selectOption('segment');
+ await page.locator('[data-v22-xy]').selectOption('1');const xy=page.locator('[data-graph=xy]');await xy.scrollIntoViewIfNeeded();const xyBox=await xy.boundingBox();assert.ok(xyBox);await xy.click({position:{x:Math.floor(xyBox.width*.8),y:Math.floor(xyBox.height*.2)}});assert.ok((await patch()).q>8&&(await patch()).feedback>.5);
+ await page.locator('[data-studio=pro]').click();await page.locator('.sd-advanced .sd-module > summary').filter({hasText:'调制矩阵'}).click();await page.locator('[data-mod-example=filter]').click();await page.locator('[data-mod-bypass="0"]').click();assert.ok((await page.evaluate(()=>window.__airHarpTest.fullProject())).sound.modulation[0].bypass);
  assert.deepEqual(errors,[]);
  console.log('V1.22 filter drag, keyboard, knob sync and independent tone slots passed');
 }finally{await browser.close();}
