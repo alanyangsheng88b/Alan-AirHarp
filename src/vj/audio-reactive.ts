@@ -1,7 +1,8 @@
 // Original V1.24 feature bus: scheduled events are separate from measured audio.
 export type VJKind='kick'|'bass'|'snare'|'hat'|'melody';
 export type VJEvent={kind:VJKind;at:number;velocity:number;midi:number};
-export type VJLevels={rms:number;peak:number;low:number;mid:number;high:number;spectrum:number[]};
+export type SixBands={sub:number;bass:number;lowMid:number;mid:number;highMid:number;treble:number};
+export type VJLevels={bands?:SixBands;rms:number;peak:number;low:number;mid:number;high:number;spectrum:number[]};
 export const silent=():VJLevels=>({rms:0,peak:0,low:0,mid:0,high:0,spectrum:[]});
 export const clamp=(x:number)=>Math.max(0,Math.min(1,Number.isFinite(x)?x:0));
 export const rhythmKind=(k:string):VJKind=>k==='kick'?'kick':k==='bass'?'bass':k==='hat'||k==='open'?'hat':k==='snare'||k==='clap'||k==='tom'||k==='rim'?'snare':'melody';
@@ -31,3 +32,12 @@ export class AudioReactiveEngine{
  reset(){this.previous=[];this.intervals=[];this.estimatedBpm=0;this.confidence=0;this.lastOnset=-Infinity;this.flux=0;this.fluxMean=0;this.onset=0;for(const k of Object.keys(this.envelopes) as VJKind[])this.envelopes[k]=0;}
 }
 export const beatSeconds=(bpm:number)=>60/Math.max(1,bpm);
+
+export const bandRanges=[[20,60],[60,250],[250,500],[500,2000],[2000,6000],[6000,20000]] as const;
+export function analyzeSpectrum(db:ArrayLike<number>,sampleRate:number){
+ const sums=[0,0,0,0,0,0],counts=[0,0,0,0,0,0],spectrum:number[]=[];
+ const binsPerGroup=Math.max(1,Math.ceil(db.length/128));let sum=0,n=0;
+ for(let i=1;i<db.length;i++){const hz=i*sampleRate/(2*db.length),v=clamp(Math.pow(10,Number(db[i])/20));const band=bandRanges.findIndex(r=>hz>=r[0]&&hz<r[1]);if(band>=0){sums[band]+=v*v;counts[band]++;}sum+=v*v;n++;if(n>=binsPerGroup||i===db.length-1){spectrum.push(Math.sqrt(sum/n));sum=0;n=0;}}
+ const v=sums.map((s,i)=>clamp(Math.sqrt(s/Math.max(1,counts[i]))*[3,3,4,4,5,5][i]));
+ return {bands:{sub:v[0],bass:v[1],lowMid:v[2],mid:v[3],highMid:v[4],treble:v[5]},low:Math.max(v[0],v[1]),mid:Math.max(v[2],v[3]),high:Math.max(v[4],v[5]),spectrum};
+}
