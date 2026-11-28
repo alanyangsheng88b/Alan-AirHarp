@@ -18,3 +18,25 @@ test('near-closed large strokes snap without closing open or tiny strokes',()=>{
 
 test('fast strokes are interpolated without changing endpoints or inventing curvature',()=>{const p=[{x:.1,y:.2}];assert.ok(appendStrokePoint(p,{x:.7,y:.8}));assert.ok(p.length>30);assert.ok(Math.hypot(p.at(-1)!.x-.7,p.at(-1)!.y-.8)<1e-9);assert.ok(p.slice(1).every((q,i)=>Math.hypot(q.x-p[i].x,q.y-p[i].y)<=.012001));});
 test('tone gesture requires close extended index and middle fingers',()=>{const lm=Array.from({length:21},()=>({x:.5,y:.5}));lm[0]={x:.5,y:.8};lm[5]={x:.4,y:.5};lm[9]={x:.5,y:.5};lm[17]={x:.7,y:.5};lm[8]={x:.45,y:.25};lm[12]={x:.48,y:.25};assert.ok(toneGestureRatio(lm,1000,1000)<.23);lm[12]={x:.7,y:.25};assert.ok(toneGestureRatio(lm,1000,1000)>.34);lm[8]=lm[5];assert.equal(toneGestureRatio(lm,1000,1000),Infinity);});
+
+import {repairDrawing,optimizeDrawing,nearestScaleNote} from '../src/draw-music-model.ts';
+test('shape repair can be disabled, never mutates raw points, and gently smooths jitter',()=>{
+ const p=[{x:.1,y:.2},{x:.2,y:.35},{x:.3,y:.19},{x:.4,y:.25}];
+ const before=structuredClone(p);assert.deepEqual(repairDrawing(p,'off').points,p);
+ const q=repairDrawing(p,'light').points;assert.deepEqual(q[0],p[0]);assert.deepEqual(q.at(-1),p.at(-1));assert.deepEqual(p,before);assert.ok(q.length>=p.length);
+});
+test('high confidence round loop is detected, closed, and stays in bounds',()=>{
+ const p=Array.from({length:100},(_,i)=>({x:.5+.25*Math.cos(i*2*Math.PI/99),y:.5+.25*Math.sin(i*2*Math.PI/99)}));
+ const q=repairDrawing(p,'strong');assert.equal(q.kind,'circle');assert.deepEqual(q.points[0],q.points.at(-1));assert.ok(q.points.every(v=>v.x>=0&&v.x<=1&&v.y>=0&&v.y<=1));
+});
+test('open stroke and tiny gesture are never forced closed',()=>{
+ const p=[{x:.1,y:.1},{x:.3,y:.4},{x:.6,y:.7},{x:.9,y:.9}];
+ const q=repairDrawing(p,'strong');assert.deepEqual(q.points[0],p[0]);assert.deepEqual(q.points.at(-1),p.at(-1));
+ const tiny=[{x:.1,y:.1},{x:.101,y:.101},{x:.1,y:.1}];assert.deepEqual(repairDrawing(tiny,'strong').points,tiny);
+});
+test('smart melody and rhythm quantize notes, bound gates, preserve inputs',()=>{
+ const events=[{step:1,midi:48,curveId:1,length:1,y:.8},{step:3,midi:72,curveId:1,length:1,y:.2},{step:15,midi:65,curveId:1,length:5,y:.4}];
+ const before=structuredClone(events),out=optimizeDrawing(events,16,48,pentatonic,16,true,true);
+ assert.deepEqual(events,before);assert.ok(out.every(e=>e.step%2===0&&e.step+e.length<=16&&pentatonic.includes((e.midi-48+120)%12)));
+ assert.ok(Math.abs(out[1].midi-out[0].midi)<=7);assert.equal(nearestScaleNote(49,48,pentatonic),48);
+});
