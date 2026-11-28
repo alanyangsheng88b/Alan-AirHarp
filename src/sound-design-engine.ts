@@ -53,7 +53,7 @@ export class SoundDesignEngine {
   }
   this.response.type=p.filter;this.response.frequency.value=Math.min(p.cutoff,this.ctx.sampleRate*.48);this.response.Q.value=p.q;
  }
- trigger(hz:number,velocity:number,at:number,duration:number|null,override?:Patch,preview=false,destination?:GainNode,compare=false){
+ trigger(hz:number,velocity:number,at:number,duration:number|null,override?:Patch,preview=false,destination?:GainNode,compare=false,pitchPath?:readonly {seconds:number;hz:number}[]){
   const p=override??this.patch;if(!p.enabled||p.mix<=0)return;
   const t=Math.max(Tone.immediate()+.003,at),v=clamp(velocity,.01,1);
   const f=clamp(hz*Math.pow(2,p.octave),20,12000);
@@ -69,7 +69,7 @@ export class SoundDesignEngine {
   const osc=(wave:OscillatorType|'pulse',offset:number,gain:number,ratio=1)=>{
    const o=this.ctx.createOscillator(),g=this.ctx.createGain();g.gain.value=gain;
    if(wave==='pulse'){const c=pulseCoefficients(p.width);o.setPeriodicWave(this.ctx.createPeriodicWave(c.real,c.imag));}else o.type=wave;
-   o.frequency.value=f*ratio;o.detune.value=offset;detunes.push(value=>smooth(o.detune,value+offset-p.detune,Tone.immediate()));lfoGain.connect(o.detune);o.connect(g);g.connect(filter);g.connect(this.filterPre);o.start(t);
+   o.frequency.value=f*ratio;if(pitchPath?.length){o.frequency.setValueAtTime(f*ratio,t);for(const q of pitchPath)if(q.seconds>0)o.frequency.exponentialRampToValueAtTime(clamp(q.hz*Math.pow(2,p.octave)*ratio,20,12000),t+q.seconds);}o.detune.value=offset;detunes.push(value=>smooth(o.detune,value+offset-p.detune,Tone.immediate()));lfoGain.connect(o.detune);o.connect(g);g.connect(filter);g.connect(this.filterPre);o.start(t);
    stops.push(time=>o.stop(time));glides.push(freq=>smooth(o.frequency,clamp(freq*Math.pow(2,p.octave)*ratio,20,12000),Tone.immediate()));nodes.push(o,g);
   };
   if(p.wave==='noise'){
