@@ -1,8 +1,10 @@
 export type DrawPoint={x:number;y:number};
 export type DrawCurve={id:number;points:DrawPoint[];tone:number;color:string};
-export type DrawEvent={step:number;midi:number;curveId:number;length:number;y:number};
+export type DrawEvent={step:number;midi:number;curveId:number;length:number;y:number;glide?:{step:number;midi:number}[]};
 export const unit=(n:number)=>Math.max(0,Math.min(1,n));
 export const pentatonic=[0,3,5,7,10];
+export const drawScales:Record<string,readonly number[]>={minorPentatonic:pentatonic,majorPentatonic:[0,2,4,7,9],major:[0,2,4,5,7,9,11],minor:[0,2,3,5,7,8,10],chromatic:[0,1,2,3,4,5,6,7,8,9,10,11]};
+export type DrawPlayback='notes'|'glide'|'hybrid';
 export function midiFor(y:number,root=48,octaves=3,scale:readonly number[]=pentatonic){
  const i=Math.round((1-unit(y))*octaves*scale.length);
  return root+12*Math.floor(i/scale.length)+scale[i%scale.length];
@@ -25,15 +27,17 @@ export function compileDrawing(curves:readonly DrawCurve[],steps=32,root=48,octa
  for(const curve of curves){
   const cells=Array.from({length:steps},()=>new Map<number,number>());
   const put=(i:number,y:number)=>{const midi=midiFor(y,root,octaves,scale);cells[Math.max(0,Math.min(steps-1,i))].set(midi,unit(y));};
-  for(let j=1;j<curve.points.length;j++){
-   const a=curve.points[j-1],b=curve.points[j],dx=b.x-a.x;
-   if(Math.abs(dx)<1e-7){put(Math.floor(a.x*steps),(a.y+b.y)/2);continue;}
-   const lo=Math.min(a.x,b.x),hi=Math.max(a.x,b.x);let hit=false;
-   for(let i=Math.max(0,Math.ceil(lo*steps-.5));i<steps;i++){
-    const x=(i+.5)/steps;if(x>=hi)break;
-    put(i,a.y+(b.y-a.y)*(x-a.x)/dx);hit=true;
+  for(const run of monotonicRuns(curve.points)){
+   let hit=false;
+   for(let j=1;j<run.length;j++){
+    const a=run[j-1],b=run[j],dx=b.x-a.x;if(Math.abs(dx)<1e-7)continue;
+    const lo=Math.min(a.x,b.x),hi=Math.max(a.x,b.x);
+    for(let i=Math.max(0,Math.ceil(lo*steps-.5));i<steps;i++){
+     const x=(i+.5)/steps;if(x>=hi)break;
+     put(i,a.y+(b.y-a.y)*(x-a.x)/dx);hit=true;
+    }
    }
-   if(!hit)put(Math.floor((lo+hi)*.5*steps),(a.y+b.y)/2);
+   if(!hit){const a=run[0],b=run[run.length-1];put(Math.floor((a.x+b.x)*.5*steps),(a.y+b.y)/2);}
   }
   const active=new Map<number,DrawEvent>();
   for(let i=0;i<steps;i++){
@@ -46,6 +50,42 @@ export function compileDrawing(curves:readonly DrawCurve[],steps=32,root=48,octa
  }
  return events.sort((a,b)=>a.step-b.step||a.midi-b.midi||a.curveId-b.curveId);
 }
+
+
+/** Split when X changes direction, keeping vertical runs independent. */
+export function monotonicRuns(points:readonly DrawPoint[]):DrawPoint[][]{
+ if(points.length<2)return [];
+ const runs:DrawPoint[][]=[];let run=[points[0]];let dir=0;
+ for(let i=1;i<points.length;i++){
+  const a=points[i-1],b=points[i],d=Math.abs(b.x-a.x)<1e-7?0:Math.sign(b.x-a.x);
+  if(run.length>1&&d!==dir){runs.push(run);run=[a];}run.push(b);dir=d;
+ }
+ if(run.length>1)runs.push(run);return runs;
+}
+/** A monotonic path is a single voice with pitch ramps scheduled in audio time.
+ * Folded/closed shapes contain multiple independent voices and may form chords. */
+export function compileGlides(curves:readonly DrawCurve[],steps=32,root=48,octaves=3):DrawEvent[]{
+ const events:DrawEvent[]=[];const pitch=(y:number)=>root+12*octaves*(1-unit(y));
+ for(const c of curves)for(const run of monotonicRuns(c.points)){
+  const a=run[0],b=run[run.length-1],p=a.x<=b.x?run:[...run].reverse();
+  const from=p[0],to=p[p.length-1],width=(to.x-from.x)*steps;
+  if(width<.25){events.push({step:Math.min(steps-.25,from.x*steps),midi:pitch((from.y+to.y)/2),curveId:c.id,length:.25,y:(from.y+to.y)/2});continue;}
+  const sample:DrawPoint[]=[from];
+  for(let i=1;i<p.length-1;i++)if(p[i].x-sample[sample.length-1].x>=.002)sample.push(p[i]);
+  sample.push(to);
+  events.push({step:from.x*steps,midi:pitch(from.y),curveId:c.id,length:width,y:from.y,glide:sample.map(q=>({step:(q.x-from.x)*steps,midi:pitch(q.y)}))});
+ }
+ return events.sort((a,b)=>a.step-b.step||a.midi-b.midi||a.curveId-b.curveId);
+}
+export function compilePerformance(curves:readonly DrawCurve[],steps:number,root:number,octaves:number,scale:readonly number[],mode:DrawPlayback):DrawEvent[]{
+ if(mode==='notes')return compileDrawing(curves,steps,root,octaves,scale);
+ if(mode==='glide')return compileGlides(curves,steps,root,octaves);
+ const curved:DrawCurve[]=[],level:DrawCurve[]=[];
+ for(const c of curves){const ys=c.points.map(p=>p.y);(Math.max(...ys)-Math.min(...ys)>.12?curved:level).push(c);}
+ return [...compileDrawing(level,steps,root,octaves,scale),...compileGlides(curved,steps,root,octaves)].sort((a,b)=>a.step-b.step||a.midi-b.midi);
+}
 export function reverseEvents(events:readonly DrawEvent[],steps:number):DrawEvent[]{
- return events.map(e=>({...e,step:steps-e.step-e.length})).sort((a,b)=>a.step-b.step||a.midi-b.midi);
+ return events.map(e=>{const g=e.glide;if(!g?.length)return {...e,step:steps-e.step-e.length};
+ const glide=g.map(p=>({step:e.length-p.step,midi:p.midi})).reverse();
+ return {...e,step:steps-e.step-e.length,midi:glide[0].midi,y:e.y,glide};}).sort((a,b)=>a.step-b.step||a.midi-b.midi||a.curveId-b.curveId);
 }
