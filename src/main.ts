@@ -23,6 +23,7 @@ import { BallStage } from './harp/ball-stage';
 import { RhythmLab } from './rhythm-lab';
 import {SoundDesignPanel} from './sound-design-panel';
 import {DrawMusic} from './draw-music';
+import {VJStudio} from './vj/studio';
 
 type Mode = 'harp' | 'synth' | 'rhythm' | 'draw';
 type Tool = 'play' | 'create' | 'move' | 'erase';
@@ -116,6 +117,9 @@ class AirHarpApp {
     this.overlayCanvas=$<HTMLCanvasElement>('ball-canvas');
     this.rhythm=new RhythmLab($('stage-wrap'),this.audio,async()=>{if(!this.audioReady)await this.activate(false);else if(this.audio.audioState!=='running')await this.resumeAudio();},()=>this.soundDesign.getProject(),data=>this.soundDesign.loadProject(data));
     this.drawMusic=new DrawMusic($('stage-wrap'),this.audio,async()=>{if(!this.audioReady)await this.activate(false);else if(this.audio.audioState!=='running')await this.resumeAudio();},()=>this.soundDesign.getProject().patch);
+    const vjContainer=document.createElement('div');$('stage-wrap').before(vjContainer);
+    const vj=new VJStudio(vjContainer,{levels:()=>this.audio.getVisualLevels(),clock:()=>this.audio.modulationClock,events:this.audio.visualEvents,bpm:()=>this.rhythm.bpm,playing:()=>this.mode==='rhythm'&&this.rhythm.isPlaying,phase:()=>this.rhythm.playbackPhase,unlock:async()=>{if(!this.audioReady)await this.activate(false);else if(this.audio.audioState!=='running')await this.resumeAudio();},recordAudio:()=>this.audio.getRecordingDestinationStream()});
+    $('mode-vj').addEventListener('click',()=>vj.open());
     new StageControls($('control-body'),$('stage-wrap'),this.stage);
     this.bindCameraFX();
     const fx=document.createElement('section');fx.className='control-section';fx.innerHTML='<div class="section-tag">琴弦特效</div><label class="input-label">特效<select id="string-fx"><option value="classic">Classic Neon · 经典霓虹</option><option value="electric">Electric · 电流</option><option value="plasma">Plasma · 等离子</option><option value="stardust">Stardust · 星尘</option><option value="liquid">Liquid Light · 液态</option><option value="minimal">Minimal · 极简</option></select></label>';$('control-body').append(fx);selected('string-fx').addEventListener('change',()=>this.stage.setStringFX(selected('string-fx').value as StringFX));
@@ -210,9 +214,9 @@ class AirHarpApp {
     const scaleOpts=Object.entries(SCALES).map(([k,v])=>option(k,v.label,k==='minorPentatonic')).join('');
     const engineOpts=(Object.entries(ENGINES) as [EngineType,string][]).map(([k,v])=>option(k,v,k==='physical')).join('');
     $('app').innerHTML=
-      '<div class="shell"><header class="topbar"><div class="brand"><div class="mark">A<span>✦</span></div><div><div class="eyebrow">ALAN SOUND LAB / V1.23</div><h1>大A<span>声音实验室</span></h1></div></div>'+
+      '<div class="shell"><header class="topbar"><div class="brand"><div class="mark">A<span>✦</span></div><div><div class="eyebrow">ALAN SOUND LAB / V1.24</div><h1>大A<span>声音实验室</span></h1></div></div>'+
       '<div class="top-actions"><div class="status-pill"><i id="live-dot"></i><span id="status-short">等待启动</span></div><button class="button ghost" id="help-button">使用帮助</button><button class="button primary" id="start-button">▶ 开始演奏</button></div></header>'+
-      '<main class="layout"><section class="stage-panel"><div class="mode-tabs"><button id="mode-harp" class="active">◈ 空中琴弦</button><button id="mode-synth">〰 手势合成</button><button id="mode-ball">● 弹球演奏</button><button id="mode-rhythm">♫ 节拍音乐</button><button id="mode-draw">✎ 音乐绘画</button><button id="mode-sound">声音实验室</button><button id="mode-library">我的音色库</button></div>'+
+      '<main class="layout"><section class="stage-panel"><div class="mode-tabs"><button id="mode-harp" class="active">◈ 空中琴弦</button><button id="mode-synth">〰 手势合成</button><button id="mode-ball">● 弹球演奏</button><button id="mode-rhythm">♫ 节拍音乐</button><button id="mode-draw">✎ 音乐绘画</button><button id="mode-vj">◈ 3D VJ</button><button id="mode-sound">声音实验室</button><button id="mode-library">我的音色库</button></div>'+
       '<div class="stage-wrap" id="stage-wrap"><video id="camera" muted autoplay playsinline></video><canvas id="light-canvas"></canvas><canvas id="ball-canvas"></canvas><canvas id="hands-canvas"></canvas>'+
       '<div class="stage-heading"><div class="stage-kicker">INTERACTIVE LIGHT STRINGS</div><strong id="stage-title">用指尖触碰光的频率</strong><p id="stage-subtitle">左手锚定 · 右手拉弦 · 松开固定 · 食指划过即演奏</p></div>'+
       '<div class="metrics"><span><b id="fps">--</b> FPS</span><span><b id="hands">0</b> HANDS</span><span><b id="strings">0</b> STRINGS</span><span><b id="peak">--</b> PEAK</span></div>'+
