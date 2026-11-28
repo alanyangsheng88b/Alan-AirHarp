@@ -25,7 +25,7 @@ try{
  await page.locator('#vj-style').selectOption('hard-techno');
  assert.equal(await page.locator('#vj-bpm').inputValue(),'160');
  await page.locator('#vj-save').click();
- await page.locator('#vj-power').fill('10');
+ await page.locator('#vj-power').evaluate(el=>{el.value='10';el.dispatchEvent(new Event('input',{bubbles:true}));});
  await page.locator('#vj-load').click();
  assert.equal(await page.locator('#vj-power').inputValue(),'145');
  await page.locator('#vj-reduce').uncheck();
