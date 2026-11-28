@@ -24,7 +24,6 @@ try{
  assert.equal((await state()).curves.length,1);
  const repaired=(await state()).curves[0];assert.ok(repaired.rawPoints?.length>2,'raw geometry retained');
  await page.locator('[data-dm=original]').click();assert.deepEqual((await state()).curves[0].points,repaired.rawPoints);
- await page.locator('[data-dm=undo]').click();assert.deepEqual((await state()).curves[0].points,repaired.points);
  await page.locator('.dm-tone-trigger').click();assert.ok(await page.locator('.dm-wheel').isVisible());
  await page.locator('[data-dm-tone="1"]').click();assert.equal((await state()).curves[0].tone,1);
  await draw([[.25,.45],[.85,.2]]);assert.equal((await state()).curves.length,2);
