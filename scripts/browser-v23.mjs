@@ -31,5 +31,6 @@ try{
  await mkdir('screenshots',{recursive:true});await page.screenshot({path:'screenshots/v123-draw-music.png'});
  await page.locator('#mode-harp').click();assert.ok(await canvas.isHidden());assert.equal((await state()).curves.length,3);
  await page.locator('#mode-draw').click();await page.locator('[data-dm=clear]').click();assert.equal((await state()).curves.length,0);
+ const mobile=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true});mobile.on('pageerror',e=>errors.push(String(e)));await mobile.goto('http://127.0.0.1:4173/?smoke=1');await mobile.locator('#mode-draw').click();await mobile.locator('.dm-tone-trigger').click();assert.ok(await mobile.locator('.dm-wheel').isVisible());await mobile.locator('[data-dm-tone="2"]').click();assert.ok(await mobile.locator('.dm-wheel').isHidden());await mobile.screenshot({path:'screenshots/v123-draw-mobile.png'});await mobile.close();
  assert.deepEqual(errors,[]);console.log('V1.23 drawing, radial menu, history, landmark input, mode isolation and nonzero audio passed',peak);
 }finally{await browser.close();}

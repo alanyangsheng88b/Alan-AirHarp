@@ -18,6 +18,16 @@ export function appendPoint(points:DrawPoint[],p:DrawPoint,spacing=.003){
 export function smoothPoints(points:DrawPoint[]):DrawPoint[]{
  return points.map((p,i)=>i===0||i===points.length-1?{...p}:{x:(points[i-1].x+2*p.x+points[i+1].x)/4,y:(points[i-1].y+2*p.y+points[i+1].y)/4});
 }
+/** Snap only sufficiently large, deliberately near-closed strokes. */
+export function finishPoints(points:DrawPoint[],threshold=.025):DrawPoint[]{
+ const result=smoothPoints(points);
+ if(result.length<5)return result;
+ const first=result[0],last=result[result.length-1];
+ let minX=1,maxX=0,minY=1,maxY=0;
+ for(const p of result){minX=Math.min(minX,p.x);maxX=Math.max(maxX,p.x);minY=Math.min(minY,p.y);maxY=Math.max(maxY,p.y);}
+ if(Math.hypot(first.x-last.x,first.y-last.y)<=threshold&&Math.min(maxX-minX,maxY-minY)>=.06)result[result.length-1]={...first};
+ return result;
+}
 /** Grid-center sampling; half-open edges prevent counting shared vertices twice.
  * Narrow and vertical segments fall back to one column. Same curve/note is deduplicated.
  * Consecutive occupied columns merge into a gate rather than retriggering. */

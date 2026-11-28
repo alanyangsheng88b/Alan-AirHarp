@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {appendPoint,compileDrawing,compileGlides,compilePerformance,drawingMidi,pentatonic,midiFor,reverseEvents,smoothPoints,type DrawCurve} from '../src/draw-music-model.ts';
+import {appendPoint,compileDrawing,compileGlides,compilePerformance,drawingMidi,pentatonic,midiFor,reverseEvents,smoothPoints,finishPoints,type DrawCurve} from '../src/draw-music-model.ts';
 const curve=(points:DrawCurve['points'],id=1):DrawCurve=>({id,points,tone:0,color:'#fff'});
 test('higher position maps to higher pentatonic note',()=>{assert.ok(midiFor(0)>midiFor(1));assert.equal(midiFor(1),48);assert.equal(midiFor(0),84);});
 test('horizontal line merges adjacent steps into a single held gate',()=>{const e=compileDrawing([curve([{x:0,y:.5},{x:1,y:.5}])],16);assert.equal(e.length,1);assert.equal(e[0].length,16);assert.equal(e[0].step,0);});
@@ -13,3 +13,5 @@ test('densely sampled diagonal has the same scan events as sparse geometry',()=>
 test('continuous glide follows increasing pitch and reverses endpoints',()=>{const e=compileGlides([curve([{x:.1,y:.8},{x:.5,y:.5},{x:.9,y:.2}])],32);assert.equal(e.length,1);assert.ok(e[0].glide![2].midi>e[0].midi);const r=reverseEvents(e,32);assert.equal(r[0].midi,e[0].glide![2].midi);assert.equal(r[0].y,.2);assert.ok(Math.abs(r[0].step+e[0].length+e[0].step-32)<1e-7);});
 test('hybrid compiles flat paths to notes and sloped paths to glides',()=>{const e=compilePerformance([curve([{x:0,y:.4},{x:1,y:.4}],1),curve([{x:.1,y:.8},{x:.9,y:.1}],2)],32,48,3,pentatonic,'hybrid');assert.ok(e.some(a=>a.curveId===1&&!a.glide));assert.ok(e.some(a=>a.curveId===2&&a.glide));});
 test('MIDI has a valid header, declared track length and end-of-track marker',()=>{const c=curve([{x:0,y:.5},{x:1,y:.5}]);const bytes=drawingMidi(compileDrawing([c],16),[c],100,16);assert.equal(String.fromCharCode(...bytes.slice(0,4)),'MThd');assert.equal(String.fromCharCode(...bytes.slice(14,18)),'MTrk');const len=new DataView(bytes.buffer).getUint32(18);assert.equal(len,bytes.length-22);assert.deepEqual(Array.from(bytes.slice(-4)),[0,255,47,0]);});
+
+test('near-closed large strokes snap without closing open or tiny strokes',()=>{const p=[{x:.2,y:.2},{x:.8,y:.2},{x:.8,y:.8},{x:.2,y:.8},{x:.21,y:.21}];const q=finishPoints(p);assert.deepEqual(q[0],q.at(-1));assert.notDeepEqual(finishPoints(p.slice(0,4))[0],finishPoints(p.slice(0,4)).at(-1));const tiny=p.map(v=>({x:v.x*.02,y:v.y*.02}));assert.notDeepEqual(finishPoints(tiny)[0],finishPoints(tiny).at(-1));assert.notDeepEqual(p[0],p.at(-1));});
