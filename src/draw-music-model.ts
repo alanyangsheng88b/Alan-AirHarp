@@ -194,7 +194,7 @@ export function nearestScaleNote(midi:number,root:number,scale:readonly number[]
 /** Keep scan-time alignment and polyphony; simplify rapid pitch changes per curve. */
 export function optimizeDrawing(events:readonly DrawEvent[],steps:number,root:number,scale:readonly number[],density:number,melody:boolean,rhythm:boolean):DrawEvent[]{
  const q=rhythm?Math.max(1,density/8):1;
- const result:DrawEvent[]=[];const prev=new Map<number,DrawEvent>();
+ const result:DrawEvent[]=[];const prev=new Map<number,DrawEvent>(),gates=new Map<string,DrawEvent>();
  for(const e of [...events].sort((a,b)=>a.step-b.step||a.midi-b.midi)){
   const step=rhythm?Math.min(steps-q,Math.round(e.step/q)*q):e.step;
   let midi=nearestScaleNote(e.midi,root,scale);const last=prev.get(e.curveId);
@@ -202,10 +202,10 @@ export function optimizeDrawing(events:readonly DrawEvent[],steps:number,root:nu
    midi=nearestScaleNote(last.midi+Math.sign(midi-last.midi)*7,root,scale);
   }
   const length=Math.max(.25,Math.min(steps-step,rhythm?Math.max(q,Math.round(e.length/q)*q):e.length));
-  const duplicate=result.find(v=>v.curveId===e.curveId&&v.midi===midi&&v.step+v.length>=step&&v.step<=step);
+  const key=e.curveId+':'+midi,prior=gates.get(key);const duplicate=prior&&prior.step+prior.length>=step?prior:undefined;
   if(duplicate){duplicate.length=Math.min(steps-duplicate.step,Math.max(duplicate.length,step+length-duplicate.step));continue;}
   const next:DrawEvent={...e,step,midi,length,glide:undefined,endY:undefined};
-  result.push(next);prev.set(e.curveId,next);
+  result.push(next);prev.set(e.curveId,next);gates.set(key,next);
  }
  return result.sort((a,b)=>a.step-b.step||a.midi-b.midi);
 }
