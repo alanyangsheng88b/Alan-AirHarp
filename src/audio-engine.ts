@@ -1,4 +1,4 @@
-import {VisualEventBus,rhythmKind} from './vj/audio-reactive';
+import {analyzeSpectrum,VisualEventBus,rhythmKind} from './vj/audio-reactive';
 import * as Tone from 'tone';
 import {sanitizeNodeDSP,type NodeDSP} from './node-dsp-model';
 import {TrackRack} from './track-fx-engine';
@@ -422,7 +422,7 @@ export class AudioEngine {
     this.waveform = new Tone.Waveform(512);
     this.limiter.connect(this.waveform);
     // Post-FX bus: includes backing track and all five Air-Synth engines.
-    this.spectrum = new Tone.FFT(512);
+    this.spectrum = new Tone.FFT(2048);
     this.limiter.connect(this.spectrum);
 
     // Tone.Reverb generates its impulse response asynchronously in the
@@ -607,24 +607,10 @@ export class AudioEngine {
   }
 
   /** Real post-master spectrum (dB -> amplitude), separate from note-event animation. */
-  getVisualLevels(): { rms: number; peak: number; low: number; mid: number; high: number; spectrum: number[] } {
+  getVisualLevels() {
     const level=this.getOutputLevels();
-    if(!this.started)return {...level,low:0,mid:0,high:0,spectrum:[]};
-    const db=this.spectrum.getValue();
-    const nyquist=Tone.getContext().sampleRate/2;
-    let low=0,mid=0,high=0,nLow=0,nMid=0,nHigh=0;
-    const spectrum:number[]=[];
-    for(let i=1;i<db.length;i++){
-      const hz=i*nyquist/db.length;
-      const amplitude=Math.max(0,Math.min(1,Math.pow(10,Number(db[i])/20)));
-      if(hz>=40&&hz<250){low+=amplitude;nLow++;}
-      else if(hz>=250&&hz<2000){mid+=amplitude;nMid++;}
-      else if(hz>=2000&&hz<9000){high+=amplitude;nHigh++;}
-      if(i%8===0)spectrum.push(amplitude);
-    }
-    return {...level,low:Math.min(1,low/Math.max(1,nLow)*3),
-      mid:Math.min(1,mid/Math.max(1,nMid)*4),
-      high:Math.min(1,high/Math.max(1,nHigh)*5),spectrum};
+    if(!this.started)return {...level,low:0,mid:0,high:0,spectrum:[] as number[],bands:undefined};
+    return {...level,...analyzeSpectrum(this.spectrum.getValue(),Tone.getContext().sampleRate)};
   }
 
   glideTo(midi: number): void {
