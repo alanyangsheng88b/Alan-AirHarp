@@ -55,8 +55,8 @@ jobs:
   chromium-browser:
     needs: unit-and-build
     runs-on: ubuntu-latest
-    # Suite timeouts total 765s, before browser/dependency setup.
-    timeout-minutes: 22
+    # Suite timeouts total 825s, before browser/dependency setup.
+    timeout-minutes: 24
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -91,6 +91,7 @@ jobs:
           timeout 90s node scripts/browser-sound-lab.mjs
           timeout 90s node scripts/browser-v18.mjs
           timeout 90s node scripts/browser-v19.mjs
+          timeout 60s node scripts/browser-v21.mjs
       - name: Upload Chromium screenshots and audio report
         if: always()
         uses: actions/upload-artifact@v4

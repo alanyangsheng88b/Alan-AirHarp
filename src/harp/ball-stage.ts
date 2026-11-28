@@ -14,15 +14,27 @@ export class BallStage{
  exportEmitters(){return {selected:this.selected,emitters:this.emitters.map(e=>({...e,p:{...e.p},next:0}))};}
  validateEmitters(data:unknown){const v=data as ReturnType<BallStage['exportEmitters']>;if(!v||!Array.isArray(v.emitters)||v.emitters.length<1||v.emitters.length>8||!v.emitters.every(e=>e&&Number.isInteger(e.id)&&e.id>0&&e.p&&Number.isFinite(e.p.x+e.p.y)&&e.p.x>=.04&&e.p.x<=.96&&e.p.y>=.08&&e.p.y<=.85&&Number.isFinite(e.angle+e.speed+e.frequency+e.size+e.hue)&&e.angle>=0&&e.angle<360&&e.speed>=.05&&e.speed<=1.8&&e.frequency>=.25&&e.frequency<=4&&e.size>=.008&&e.size<=.035&&e.hue>=0&&e.hue<360&&['manual','auto','beat'].includes(e.mode))||new Set(v.emitters.map(e=>e.id)).size!==v.emitters.length||!v.emitters.some(e=>e.id===v.selected))throw Error('无效发球点工程');return {selected:v.selected,emitters:v.emitters.map(e=>({...e,p:{...e.p},next:0}))};}
  restoreEmitters(v:ReturnType<BallStage['exportEmitters']>){this.clear();this.emitters.splice(0,this.emitters.length,...v.emitters);this.selected=v.selected;this.nextId=Math.max(...v.emitters.map(e=>e.id))+1;}
- removeEmitter(){if(this.emitters.length<=1)return;const i=this.emitters.findIndex(e=>e.id===this.selected);if(i>=0)this.emitters.splice(i,1);this.selected=this.emitters[0].id;}
+ removeEmitter(){if(this.emitters.length<=1)return;const i=this.emitters.findIndex(e=>e.id===this.selected);if(i>=0){this.beatPeriods.delete(this.emitters[i].id);this.emitters.splice(i,1);}this.selected=this.emitters[0].id;}
  findEmitter(p:Vec2){return [...this.emitters].sort((a,b)=>Math.hypot(a.p.x-p.x,a.p.y-p.y)-Math.hypot(b.p.x-p.x,b.p.y-p.y)).find(e=>Math.hypot(e.p.x-p.x,e.p.y-p.y)<.065);}
- readonly balls:Ball[]=[];private clock=0;private acc=0;
+ readonly balls:Ball[]=[];private clock=0;private acc=0;private beatPeriods=new Map<number,number>();private lastAudioTime=0;
  moveEmitter(p:Vec2){this.current.p={x:clamp(p.x,.04,.96),y:clamp(p.y,.08,.85)};}
  spawn(id=this.selected){const e=this.emitters.find(e=>e.id===id);if(!e)return;if(this.balls.length>=24)this.balls.shift();const a=e.angle*Math.PI/180;this.balls.push({p:{...e.p},v:{x:Math.cos(a)*e.speed,y:Math.sin(a)*e.speed},age:0,hue:e.hue,size:e.size,cool:new Map()});}
- clear(){this.balls.length=0;for(const e of this.emitters)e.next=0;}
+ clear(){this.balls.length=0;this.acc=0;this.beatPeriods.clear();this.lastAudioTime=0;for(const e of this.emitters)e.next=0;}
  step(dt:number,aspect:number,strings:readonly LightString[],hit:Hit,bpm=120,audioTime=0){
   if(this.paused||!Number.isFinite(dt+aspect)||aspect<=0)return;
-  this.acc+=clamp(dt,0,.1);for(const e of this.emitters)if(e.mode==='beat'&&audioTime>0){const period=60/Math.max(30,bpm)/Math.max(.25,e.frequency);if(e.next<=0)e.next=Math.ceil(audioTime/period)*period;if(audioTime>=e.next){this.spawn(e.id);e.next=(Math.floor(audioTime/period)+1)*period;}}
+  this.acc+=clamp(dt,0,.1);
+  const validClock=Number.isFinite(audioTime)&&audioTime>0;
+  const clockReset=validClock&&audioTime<this.lastAudioTime;
+  for(const e of this.emitters){
+   if(e.mode!=='beat'){this.beatPeriods.delete(e.id);continue;}
+   if(!validClock){this.beatPeriods.delete(e.id);e.next=0;continue;}
+   const period=60/clamp(Number.isFinite(bpm)?bpm:120,30,240)/clamp(Number.isFinite(e.frequency)?e.frequency:1,.25,4);
+   const nextBoundary=(Math.floor(audioTime/period+1e-9)+1)*period;
+   // Re-quantize on tempo/subdivision changes and audio-clock resets; never replay missed beats.
+   if(clockReset||e.next<=0||this.beatPeriods.get(e.id)!==period){this.beatPeriods.set(e.id,period);e.next=nextBoundary;continue;}
+   if(audioTime+1e-9>=e.next){this.spawn(e.id);e.next=nextBoundary;}
+  }
+  this.lastAudioTime=validClock?audioTime:0;
   while(this.acc+1e-9>=H){this.acc-=H;this.clock+=H;
    for(const e of this.emitters)if(e.mode==='auto'&&this.clock>=e.next){this.spawn(e.id);e.next=this.clock+1/Math.max(.25,e.frequency);}
    for(const b of this.balls){const radius=b.size;b.age+=H;b.v.y+=this.gravity*H;b.v.x*=Math.max(0,1-this.friction*H);b.v.y*=Math.max(0,1-this.friction*H);

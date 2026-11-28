@@ -1,0 +1,34 @@
+import {chromium} from 'playwright';
+import assert from 'node:assert/strict';
+import {mkdir} from 'node:fs/promises';
+const browser=await chromium.launch({headless:true,args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--autoplay-policy=no-user-gesture-required']});
+try{
+ const page=await browser.newPage({viewport:{width:1280,height:900}}),errors=[];
+ page.on('pageerror',e=>errors.push(String(e)));
+ await page.goto('http://127.0.0.1:4173/?smoke=1');
+ await page.locator('#stage-wrap').waitFor({state:'visible'});
+ const state=()=>page.evaluate(()=>window.__airHarpTest.ballState());
+ assert.equal((await page.evaluate(()=>window.__airHarpTest.fullProject())).external.strings.length,0,'blank initial stage');
+ await page.locator('#mode-ball').click();
+ await page.locator('#ball-add').click();
+ assert.equal((await state()).emitters.emitters.length,2);
+ await page.locator('#ball-mode').selectOption('manual');
+ await page.locator('#ball-angle').evaluate(e=>{e.value='0';e.dispatchEvent(new Event('input',{bubbles:true}));});
+ await page.locator('#ball-speed').evaluate(e=>{e.value='100';e.dispatchEvent(new Event('input',{bubbles:true}));});
+ await page.locator('#ball-pause').click();
+ await page.locator('#ball-launch').click();
+ let s=await state();assert.equal(s.balls.length,1);assert.equal(s.balls[0].v.x,1);
+ assert.deepEqual(s.balls[0].p,s.emitters.emitters[1].p);
+ await page.locator('#ball-clear').click();assert.equal((await state()).balls.length,0);
+ await page.locator('#ball-remove').click();assert.equal((await state()).emitters.emitters.length,1);
+ await page.locator('#ball-pause').click();
+ await page.locator('#ball-mode').selectOption('beat');
+ await page.waitForFunction(()=>window.__airHarpTest.ballState().balls.length>0,{},{timeout:15000});
+ await page.locator('#ball-mode').selectOption('manual');
+ await page.locator('#ball-clear').click();
+ await page.locator('#mode-harp').click();
+ assert.equal((await page.evaluate(()=>window.__airHarpTest.fullProject())).external.strings.length,0);
+ assert.deepEqual(errors,[]);
+ await mkdir('screenshots',{recursive:true});await page.screenshot({path:'screenshots/v21-hybrid-regression.png'});
+ console.log('V1.21 emitter controls, beat clock, blank stage and mode switching passed');
+}finally{await browser.close();}
