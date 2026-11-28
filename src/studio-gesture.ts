@@ -26,12 +26,15 @@ export class GestureCapture{
 
 /** Opt-in analysis zone. Fresh pinch only, hysteresis, 100 ms dwell, no transfer to instrument until release. */
 export const analysisZone={x:.77,y:.03,w:.20,h:.25};
+export const xyGestureZone={x:.30,y:.035,w:.40,h:.25};
 export class AnalysisGestureCapture{
+ private zone:typeof analysisZone;
+ constructor(zone=analysisZone){this.zone=zone;}
  private down=false;private armed=false;private state:'idle'|'pending'|'active'|'blocked'='idle';private since=0;
  reset(){this.down=false;this.armed=false;this.state='idle';}
  update(p:GesturePoint|undefined,now:number,enabled:boolean){
   if(!p){this.reset();return {reserved:false,active:false,x:0,y:0};}
-  const z=analysisZone,x=(p.x-z.x)/z.w,y=(p.y-z.y)/z.h,inside=x>=0&&x<=1&&y>=0&&y<=1;
+  const z=this.zone,x=(p.x-z.x)/z.w,y=(p.y-z.y)/z.h,inside=x>=0&&x<=1&&y>=0&&y<=1;
   const down=p.ratio<(this.down?.43:.30),fresh=down&&!this.down;this.down=down;
   if(!down){this.armed=true;this.state='idle';return {reserved:false,active:false,x,y};}
   if(this.state==='idle'&&fresh&&this.armed&&inside&&enabled){this.state='pending';this.since=now;}

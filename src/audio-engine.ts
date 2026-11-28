@@ -311,6 +311,8 @@ export class AudioEngine {
   getTrackEffectSamples(track:number,kind:import('./track-fx-model').FxKind){return this.trackRacks[track]?.effectSamples(kind)??null;}
   auditionSound(hold=false,midi=69):boolean {if(!this.started||this.audioState!=='running')return false;if(this.soundPatch.enabled&&this.soundPatch.mix>0){return Boolean(this.soundDesign?.trigger(midiToFreq(midi),.75,Tone.immediate()+.02,hold?null:.65,undefined,hold));}if(this.switching||!this.voices.length)return false;this.pluck(midi,.65,350);return true;}
   stopSoundAudition(){this.soundDesign?.stopAudition();}
+  auditionComparison(p:Patch,duration:number,midi=69):boolean{if(!this.started||this.audioState!=='running')return false;return Boolean(this.soundDesign?.trigger(midiToFreq(midi),.75,Tone.immediate()+.008,duration,sanitize({...p,enabled:true}),false,undefined,true));}
+  stopComparison(){this.soundDesign?.stopComparison();}
   auditionTrack(track:number){if(!this.started||this.audioState!=='running'||this.switching||!this.voices.length||!this.trackInput(track))return false;/* Use the scheduled audio clock and allow slow-attack voices to become audible, including under software-rendered browser load. */this.pluckAt(69,.7,1200,Tone.now()+.05,undefined,track);return true;}
   private started = false;
   private startPromise: Promise<void> | null = null;
