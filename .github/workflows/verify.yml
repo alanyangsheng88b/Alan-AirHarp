@@ -55,7 +55,8 @@ jobs:
   chromium-browser:
     needs: unit-and-build
     runs-on: ubuntu-latest
-    timeout-minutes: 12
+    # Suite timeouts total 765s, before browser/dependency setup.
+    timeout-minutes: 22
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -63,7 +64,11 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci --no-audit --no-fund
-      - run: npm run build
+      - name: Reuse verified production build
+        uses: actions/download-artifact@v4
+        with:
+          name: airharp-v21-site-dist
+          path: dist/
       - name: Install Chinese system fonts for screenshots
         run: sudo apt-get update -qq && sudo apt-get install -y -qq fonts-noto-cjk
       - name: Install Playwright
@@ -71,7 +76,14 @@ jobs:
       - run: npx playwright install --with-deps chromium
       - name: Chromium interactive and audio smoke test (synthetic camera)
         run: |
-          npm run preview -- --host 127.0.0.1 --port 4173 > /tmp/airharp-vite.log 2>&1 &
+          set -euo pipefail
+          npm run preview -- --host 127.0.0.1 --port 4173 --strictPort > /tmp/airharp-vite.log 2>&1 &
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null || true' EXIT
+          if ! curl --fail --silent --show-error --retry 20 --retry-connrefused --retry-delay 1 --max-time 2 http://127.0.0.1:4173/ > /dev/null; then
+            cat /tmp/airharp-vite.log
+            exit 1
+          fi
           timeout 170s node scripts/browser-smoke.mjs
           timeout 125s node scripts/browser-cinematic.mjs
           timeout 90s node scripts/browser-rhythm.mjs
