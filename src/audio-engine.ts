@@ -267,7 +267,7 @@ export class AudioEngine {
   rhythmHit(kind:'kick'|'snare'|'hat'|'pluck'|'clap'|'open'|'tom'|'rim'|'bell'|'bass'|'synth',velocity:number,at:number,track?:number,midi=60,gate=.1,patch?:Patch,dsp?:NodeDSP):void {
     if(!this.started)return;
     this.visualEvents.emit({kind:rhythmKind(kind),at,velocity,midi});
-    if(kind==='pluck'||kind==='bass'||kind==='synth'){this.pluckAt(kind==='bass'?midi-12:midi,velocity*.55,Math.max(25,gate*1000),at,undefined,track,patch,dsp);return;}
+    if(kind==='pluck'||kind==='bass'||kind==='synth'){this.pluckAt(kind==='bass'?midi-12:midi,velocity*.55,Math.max(25,gate*1000),at,undefined,track,patch,dsp,null);return;}
     const event=this.eventRoute(track,dsp,at,gate),input=event?.input??this.trackInput(track),id=track??-1;let drums=event?undefined:this.rhythmDrums.get(id);
     if(!drums){
       const kick=new Tone.MembraneSynth({pitchDecay:.035,octaves:4,envelope:{attack:.001,decay:.13,sustain:0,release:.035}});
@@ -534,7 +534,7 @@ export class AudioEngine {
 
   noteOn(midi: number, velocity: number,patch?:Patch): void {
     if (!this.started || this.switching || this.voices.length === 0) return;
-    if(track===undefined)this.visualEvents.emit({kind:'melody',at,velocity,midi});
+    this.visualEvents.emit({kind:'melody',at:Tone.immediate(),velocity,midi});
     const voice = this.voices[this.nextVoiceIndex];
     this.nextVoiceIndex = (this.nextVoiceIndex + 1) % this.voices.length;
     this.generation.set(voice, (this.generation.get(voice) ?? 0) + 1);
@@ -550,8 +550,9 @@ export class AudioEngine {
     this.pluckAt(midi, velocity, durationMs, this.engineType==='physical'?Tone.immediate()+.008:Tone.now(),profile,undefined,patch);
   }
   /** Tone.Transport passes a timestamp on the audio clock for tight arpeggio timing. */
-  pluckAt(midi: number, velocity = 0.75, durationMs = 180, at = Tone.now(),profile?:PluckProfile,track?:number,patch?:Patch,dsp?:NodeDSP): void {
+  pluckAt(midi: number, velocity = 0.75, durationMs = 180, at = Tone.now(),profile?:PluckProfile,track?:number,patch?:Patch,dsp?:NodeDSP,visualKind:'melody'|'bass'|null='melody'): void {
     if (!this.started || this.switching || this.voices.length === 0) return;
+    if(visualKind)this.visualEvents.emit({kind:visualKind,at,velocity,midi});
     const voice = this.voices[this.nextVoiceIndex];
     this.nextVoiceIndex = (this.nextVoiceIndex + 1) % this.voices.length;
     const token = (this.generation.get(voice) ?? 0) + 1;
