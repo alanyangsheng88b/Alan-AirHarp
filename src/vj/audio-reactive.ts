@@ -14,10 +14,11 @@ export class VisualEventBus{
 }
 export class AudioReactiveEngine{
  readonly envelopes:Record<VJKind,number>={kick:0,bass:0,snare:0,hat:0,melody:0};
+ readonly release:Record<VJKind,number>={kick:.12,bass:.22,snare:.14,hat:.065,melody:.38};
  private previous:number[]=[];private fluxMean=0;private lastOnset=-Infinity;private intervals:number[]=[];
  onset=0;flux=0;estimatedBpm=0;confidence=0;pitch=60;
  update(f:VJLevels,events:VJEvent[],dt:number,now:number){
-  for(const k of Object.keys(this.envelopes) as VJKind[])this.envelopes[k]*=Math.exp(-dt/({kick:.12,bass:.22,snare:.14,hat:.065,melody:.38}[k]));
+  for(const k of Object.keys(this.envelopes) as VJKind[])this.envelopes[k]*=Math.exp(-dt/Math.max(.03,this.release[k]));
   this.onset*=Math.exp(-dt/.14);
   this.flux=f.spectrum.length&&this.previous.length===f.spectrum.length?f.spectrum.reduce((s,v,i)=>s+Math.max(0,v-this.previous[i]),0)/f.spectrum.length:0;
   this.previous=f.spectrum.slice();this.fluxMean+=(this.flux-this.fluxMean)*.08;

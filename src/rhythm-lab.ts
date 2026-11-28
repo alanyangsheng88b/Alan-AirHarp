@@ -126,6 +126,7 @@ export class RhythmLab{
  setTheme(theme:string){if(this.theme!==theme){this.theme=theme;this.root.dataset.theme=theme;}}
  setWarm(warm:boolean){this.root.classList.toggle('rl-warm',warm);}
  get bpm(){return this.p.bpm;}
+ get beatsPerBar(){return meterBeats(this.p.meter);}
  get playbackPhase(){return wrap(this.position());}
  get playbackPosition(){return Math.max(0,this.position());}
  get isPlaying(){return this.playing;}
