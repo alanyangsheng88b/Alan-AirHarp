@@ -2,7 +2,7 @@ import {modSources,modTargets,sanitizeRoutes,modulation,type ModRoute,type ModSo
 import {drawFx,fxDescriptions,type FxVisual} from './studio-fx-visual';
 import {fxBounds,fxKinds,moveFx,sanitizeTrackFx,sanitizeTrackFxList,TRACK_COUNT,type FxKind,type FxNumber,type TrackFx} from './track-fx-model';
 import type {AudioEngine} from './audio-engine';
-import {bounds,defaults,presets,sanitize,delaySeconds,envelopeAt,echoGain,clamp,sanitizeProject,automationValue,type Patch,type AutomationPoint,type SoundProject} from './sound-design-model';
+import {bounds,defaults,presets,sanitize,delaySeconds,echoGain,clamp,sanitizeProject,automationValue,type Patch,type AutomationPoint,type SoundProject} from './sound-design-model';
 import './sound-design.css';
 import {GestureCapture,AnalysisGestureCapture,analysisZone,controlZone,type GesturePoint,type HandSide,type GestureTarget} from './studio-gesture';
 import {cutoffFromPosition, cutoffPosition, type StudioSnapshot} from './studio-model';
@@ -50,6 +50,9 @@ export class SoundDesignPanel{
  refreshMixer(){const get=(k:string,d:number)=>Number(this.root.querySelector<HTMLInputElement>('[data-fx-key="'+k+'"]')?.value??d);this.audio.setReverbMix(get('reverb',.28));this.audio.setChorusMix(get('chorus',.18));this.audio.setDistortion(get('distortion',.12));this.audio.setSoundPhaser(get('phaser',0));this.audio.setSoundEQ(get('low',0),get('mid',0),get('high',0));this.audio.setSoundCompressor(get('threshold',-18),get('ratio',3));}
  private syncStudio(){
   const volume=Number(this.master()?.value??68);
+  const values=this.root.querySelector('[data-envelope-values]');if(values)values.textContent='起音 '+Math.round(this.p.attack*1000)+' ms · 衰减 '+Math.round(this.p.decay*1000)+' ms · 保持 '+Math.round(this.p.sustain*100)+'% · 释放 '+Math.round(this.p.release*1000)+' ms';
+  const xy=this.root.querySelector('[data-xy-values]');if(xy)xy.textContent='亮度 '+Math.round(this.p.cutoff)+' Hz · 回声 '+Math.round(this.p.wet*100)+'%';
+  const sustain=this.root.querySelector<HTMLInputElement>('[data-beginner-sustain]');if(sustain)sustain.value=String(this.p.sustain);
   for(const e of Array.from(this.root.querySelectorAll<HTMLInputElement>('[data-quick]'))){
    const k=e.dataset.quick!,v=k==='volume'?volume/100:this.p[k as NumericKey];
    e.value=String(k==='cutoff'?cutoffPosition(v):v);
@@ -90,6 +93,7 @@ export class SoundDesignPanel{
     if(graph&&['scope','fft','spectrogram'].includes(graph)){this.graphs.delete(graph);}else advanced.append(d);
    }else if(el.matches('[data-meter]'))el.remove();else advanced.append(el);
   }
+  this.installBeginnerInteraction(top);
   const select=this.root.querySelector<HTMLSelectElement>('[data-preset]')!;
   const choose=(name:string)=>{this.checkpoint();this.presetName=name;select.value=name;select.dispatchEvent(new Event('change',{bubbles:true}));};
   const action=(k:string)=>{
@@ -128,6 +132,28 @@ export class SoundDesignPanel{
 
 
 
+ private installBeginnerInteraction(top:HTMLElement){
+  const area=document.createElement('section');area.className='sd-beginner';
+  area.innerHTML='<h4>03 看图调声音</h4><div class="sd-interaction-card"><b>声音如何出现与消失 · ADSR</b><small>拖动 A 起音、D 衰减、S 保持、R 释放四个控制点。各阶段独立比例示意，非等比例时间轴。</small><div data-envelope-mount></div><output data-envelope-values></output><label class="sd-sustain">保持音量 <input data-beginner-sustain type="range" min="0" max="1" step=".01" aria-label="保持音量"></label></div><div class="sd-interaction-card"><b>声音触控板 · 亮度 × 回声</b><small>往右更明亮，往上回声更多。拖动圆点或用方向键调节，自动启用合成层及延迟。</small><div data-xy-mount></div><output data-xy-values></output></div><div class="sd-interaction-card"><b>♫ 可试听琴键</b><small>点按琴键，听当前音色的不同音高；支持鼠标、触屏和键盘 Enter。短音试听不改变琴弦或节奏工程。</small><div class="sd-key-toolbar"><button type="button" data-piano-octave="-1" aria-label="降低八度">− 八度</button><output data-piano-note></output><button type="button" data-piano-octave="1" aria-label="升高八度">＋ 八度</button></div><div class="sd-piano" data-piano></div></div><div class="sd-interaction-card"><b>声音经过哪里 · 轨道效果链</b><small>选择轨道，点击效果开关。顺序与真实 DSP 效果链一致；未启用的效果不参与处理。专业模式可调整顺序与详细参数。</small><label>试听轨道 <select data-flow-track aria-label="信号流轨道">'+Array.from({length:TRACK_COUNT},(_,i)=>'<option value="'+i+'">轨道 '+(i+1)+'</option>').join('')+'</select></label><div data-fx-flow class="sd-fx-flow"></div><button type="button" data-flow-listen>♪ 试听此轨</button></div>';
+  top.querySelector('.sd-quick-grid')!.after(area);
+  for(const [key,mount] of [['adsr','envelope'],['xy','xy']] as const){const graph=this.graphs.get(key);if(graph){area.querySelector('[data-'+mount+'-mount]')!.append(graph);graph.classList.add('sd-beginner-graph');}}
+  const adsr=this.graphs.get('adsr')!;adsr.tabIndex=0;adsr.setAttribute('aria-label','ADSR 四阶段包络；拖动控制点，或在专业参数调节各阶段');
+  const sustain=area.querySelector<HTMLInputElement>('[data-beginner-sustain]')!;sustain.addEventListener('pointerdown',()=>this.checkpoint());sustain.addEventListener('keydown',()=>this.checkpoint());sustain.addEventListener('input',()=>{this.p=sanitize({...this.p,enabled:true,sustain:Number(sustain.value)});this.apply();});
+  let octave=4;const keys=area.querySelector<HTMLElement>('[data-piano]')!,note=area.querySelector<HTMLOutputElement>('[data-piano-note]')!;
+  const render=()=>{const names=['C','C♯','D','D♯','E','F','F♯','G','G♯','A','A♯','B','C'];const white=[0,2,4,5,7,9,11,12],black=[1,3,6,8,10];keys.replaceChildren();for(const i of [...white,...black]){const button=document.createElement('button');button.type='button';button.className=black.includes(i)?'sd-black-key':'sd-white-key';const midi=(octave+1)*12+i,label=names[i]+(i===12?octave+1:octave);button.dataset.pianoMidi=String(midi);button.textContent=label;button.setAttribute('aria-label','试听 '+label);if(black.includes(i))button.style.left=(white.filter(x=>x<i).length/8*100)+'%';button.addEventListener('click',()=>{note.textContent=label+' · '+(440*2**((midi-69)/12)).toFixed(1)+' Hz';button.classList.add('playing');window.setTimeout(()=>button.classList.remove('playing'),180);void this.audition(false,midi);});keys.append(button);}note.textContent='当前 C'+octave+'–C'+(octave+1);};
+  for(const button of area.querySelectorAll<HTMLButtonElement>('[data-piano-octave]'))button.onclick=()=>{octave=clamp(octave+Number(button.dataset.pianoOctave),2,6);render();};render();
+  const track=area.querySelector<HTMLSelectElement>('[data-flow-track]')!;track.addEventListener('change',()=>{const select=this.root.querySelector<HTMLSelectElement>('[data-rack-track]')!;select.value=track.value;select.dispatchEvent(new Event('change',{bubbles:true}));});
+  area.querySelector<HTMLButtonElement>('[data-flow-listen]')!.onclick=()=>this.root.querySelector<HTMLButtonElement>('[data-rack-audition]')!.click();
+  this.syncFlow();
+ }
+ private syncFlow(){
+  const root=this.root.querySelector<HTMLElement>('[data-fx-flow]');if(!root)return;const p=this.trackFx[this.rackTrack],select=this.root.querySelector<HTMLSelectElement>('[data-flow-track]')!;select.value=String(this.rackTrack);
+  const names:Record<FxKind,string>={eq:'◒ 亮度',distortion:'ϟ 失真',compressor:'↕ 压缩',delay:'≋ 回声',reverb:'◌ 混响',chorus:'≈ 合唱',phaser:'∿ 移相'};
+  const key=this.rackTrack+':'+p.order.join(',')+':'+p.enabled.join(',');if(root.dataset.flowKey===key)return;root.dataset.flowKey=key;
+  root.replaceChildren();const label=(text:string)=>{const el=document.createElement('span');el.className='sd-flow-label';el.textContent=text;return el;};root.append(label('♫ 轨道输入'));
+  for(const k of p.order){const b=document.createElement('button');b.type='button';b.dataset.flowFx=k;b.textContent=names[k];b.setAttribute('aria-pressed',String(p.enabled.includes(k)));b.title=p.enabled.includes(k)?'点击旁通':'点击启用';b.onclick=()=>{this.checkpoint();const box=this.root.querySelector<HTMLInputElement>('[data-rack-enable="'+k+'"]');if(box)box.click();};root.append(label('↓'),b);}
+  root.append(label('↓'),label('◎ 轨道输出 → 母线'));
+ }
  private installLegacyQuick(){
   const box=document.createElement('section');box.className='sd-library';box.innerHTML='<h4>原演奏引擎与全局空间</h4><small>独立于合成层 ADSR 与滤波器。</small>';
   const rows:[string,string,string,string][]=[['string-tension','琴弦张力','柔软','紧绷'],['sensitivity','琴弦拨弦灵敏度','轻微','灵敏'],['sustain','原引擎延音','短','长'],['reverb','混响强度','干净','空间感'],['chorus','合唱厚度','单薄','丰富']];
@@ -225,12 +251,12 @@ export class SoundDesignPanel{
  }
  lost(){this.analysisCapture.reset();this.visualizer.gestureCursor(0,0,performance.now(),false);this.handMod={};for(const side of ['left','right'] as const){this.capture[side].reset();const el=this.zones.get(side);if(el){el.classList.remove('captured');el.querySelector<HTMLElement>('i')!.hidden=true;}}}
  private bindXY(c:HTMLCanvasElement){c.tabIndex=0;c.setAttribute('aria-label','XY 音色控制，左右调整亮度，上下调整回声');const set=(x:number,y:number)=>{this.p=sanitize({...this.p,enabled:true,delayOn:true,cutoff:cutoffFromPosition(x*100),wet:y});this.recordKey('cutoff');this.recordKey('wet');this.apply();};const move=(e:PointerEvent)=>{const r=c.getBoundingClientRect();set(clamp((e.clientX-r.left)/r.width,0,1),clamp(1-(e.clientY-r.top)/r.height,0,1));};c.addEventListener('pointerdown',e=>{c.setPointerCapture(e.pointerId);move(e);});c.addEventListener('pointermove',e=>{if(c.hasPointerCapture(e.pointerId))move(e);});c.addEventListener('keydown',e=>{const dx=e.key==='ArrowRight'?.03:e.key==='ArrowLeft'?-.03:0,dy=e.key==='ArrowUp'?.03:e.key==='ArrowDown'?-.03:0;if(!dx&&!dy)return;e.preventDefault();this.checkpoint();set(clamp(cutoffPosition(this.p.cutoff)/100+dx,0,1),clamp(this.p.wet+dy,0,1));});}
- private envelopeHandles(p:Patch){const hold=.25,total=p.attack+p.decay+hold+p.release;return {total,hold:p.attack+p.decay+hold,points:[{key:'attack' as const,x:p.attack/total,y:0},{key:'decay' as const,x:(p.attack+p.decay)/total,y:1-p.sustain},{key:'sustain' as const,x:(p.attack+p.decay+hold)/total,y:1-p.sustain},{key:'release' as const,x:1,y:1}]};}
+ private envelopeHandles(p:Patch){return {points:[{key:'attack' as const,x:.08+.21*p.attack/2,y:.12},{key:'decay' as const,x:.32+.21*p.decay/3,y:.88-.76*p.sustain},{key:'sustain' as const,x:.65,y:.88-.76*p.sustain},{key:'release' as const,x:.72+.24*p.release/4,y:.88}]};}
  private drag(c:HTMLCanvasElement){
   let grip:{key:NumericKey;startX:number;start:Patch;total:number}|null=null;
   const coords=(e:PointerEvent)=>{const r=c.getBoundingClientRect();return {x:clamp((e.clientX-r.left)/r.width,0,1),y:clamp((e.clientY-r.top)/r.height,0,1)};};
-  const move=(e:PointerEvent)=>{const {x,y}=coords(e);if(c.dataset.graph==='filter'){this.p=sanitize({...this.p,cutoff:cutoffFromPosition(100*x),q:.1+11.9*(1-y)});this.recordKey('cutoff');this.apply();return;}if(!grip)return;const dt=(x-grip.startX)*grip.total,k=grip.key,start=grip.start;if(k==='attack'||k==='release')this.setNumber(k,start[k]+dt);else if(k==='decay'){this.p=sanitize({...this.p,decay:start.decay+dt,sustain:1-y});this.apply();}else this.setNumber('sustain',1-y);};
-  c.addEventListener('pointerdown',e=>{const {x,y}=coords(e);if(c.dataset.graph==='adsr'){const h=this.envelopeHandles(this.p),p=[...h.points].sort((a,b)=>Math.hypot(a.x-x,a.y-y)-Math.hypot(b.x-x,b.y-y))[0];grip={key:p.key,startX:x,start:{...this.p},total:h.total};}c.setPointerCapture(e.pointerId);if(c.dataset.graph==='filter')move(e);});
+  const move=(e:PointerEvent)=>{const {x,y}=coords(e);if(c.dataset.graph==='filter'){this.p=sanitize({...this.p,cutoff:cutoffFromPosition(100*x),q:.1+11.9*(1-y)});this.recordKey('cutoff');this.apply();return;}if(!grip)return;const k=grip.key,start=grip.start,delta=x-grip.startX;const value=k==='attack'?start.attack+delta*2/.21:k==='decay'?start.decay+delta*3/.21:k==='release'?start.release+delta*4/.24:clamp((.88-y)/.76,0,1);this.p=sanitize({...this.p,enabled:true,[k]:value});this.recordKey(k);this.apply();};
+  c.addEventListener('pointerdown',e=>{const {x,y}=coords(e);if(c.dataset.graph==='adsr'){const h=this.envelopeHandles(this.p),p=[...h.points].sort((a,b)=>Math.hypot(a.x-x,a.y-y)-Math.hypot(b.x-x,b.y-y))[0];grip={key:p.key,startX:x,start:{...this.p},total:1};}c.setPointerCapture(e.pointerId);if(c.dataset.graph==='filter')move(e);});
   c.addEventListener('pointermove',e=>{if(c.hasPointerCapture(e.pointerId))move(e);});for(const event of ['pointerup','pointercancel','lostpointercapture'])c.addEventListener(event,()=>{grip=null;});
  }
 
@@ -242,9 +268,9 @@ export class SoundDesignPanel{
   section.querySelector('[data-rack-reset]')!.addEventListener('click',()=>{this.trackFx[this.rackTrack]=sanitizeTrackFx(null);this.applyRack();this.renderRack();});
   section.querySelector('[data-rack-audition]')!.addEventListener('click',()=>{const track=this.rackTrack;void this.unlock().then(()=>{if(!this.audio.auditionTrack(track))this.status.textContent='音频未就绪，请再次试听';}).catch(e=>this.status.textContent=String(e));});this.renderRack();
  }
- private applyRack(){this.audio.setTrackEffects(this.trackFx,this.rackBpm);}
+ private applyRack(){this.audio.setTrackEffects(this.trackFx,this.rackBpm);this.syncFlow();}
  private renderRack(){
-  const root=this.root.querySelector<HTMLElement>('[data-rack-items]');if(!root)return;const p=this.trackFx[this.rackTrack];for(const button of this.root.querySelectorAll<HTMLButtonElement>('[data-rack-pick]'))button.setAttribute('aria-pressed',String(Number(button.dataset.rackPick)===this.rackTrack));
+  const root=this.root.querySelector<HTMLElement>('[data-rack-items]');if(!root)return;const p=this.trackFx[this.rackTrack];this.syncFlow();for(const button of this.root.querySelectorAll<HTMLButtonElement>('[data-rack-pick]'))button.setAttribute('aria-pressed',String(Number(button.dataset.rackPick)===this.rackTrack));
   const params:Record<FxKind,FxNumber[]>={eq:['eq'],distortion:['drive'],compressor:['threshold','ratio'],delay:['delayTime','feedback','delayWet'],reverb:['reverbWet'],chorus:['chorusWet'],phaser:['phaserWet']};
   const labels:Record<FxNumber,string>={gain:'轨道音量',eq:'高频 dB',drive:'失真量',threshold:'阈值 dB',ratio:'压缩比',delayTime:'秒',feedback:'反馈',delayWet:'回声',reverbWet:'混响',chorusWet:'合唱',phaserWet:'移相'};
   const field=(k:FxNumber)=>{const b=fxBounds[k];return '<label class="sd-field"><span>'+labels[k]+'</span><input aria-label="'+labels[k]+'" type="range" data-rack-param="'+k+'" min="'+b[0]+'" max="'+b[1]+'" step="'+b[2]+'" value="'+p[k]+'"><output>'+p[k]+'</output></label>';};
@@ -312,7 +338,7 @@ export class SoundDesignPanel{
   const plot=(key:string,fn:(g:CanvasRenderingContext2D,w:number,h:number)=>void)=>{const c=this.graphs.get(key)!;if(!visible(key))return;const g=c.getContext('2d');if(!g)return;const w=c.width,h=c.height;g.clearRect(0,0,w,h);g.strokeStyle='#8884';g.lineWidth=1;for(let i=1;i<5;i++){g.beginPath();g.moveTo(0,h*i/5);g.lineTo(w,h*i/5);g.stroke();}fn(g,w,h);};
   const line=(g:CanvasRenderingContext2D,w:number,h:number,f:(x:number)=>number,color:string)=>{g.beginPath();g.strokeStyle=color;g.lineWidth=1.6;for(let i=0;i<w;i++){const v=clamp(f(i/w),0,1);if(i===0)g.moveTo(i,h*(1-v));else g.lineTo(i,h*(1-v));}g.stroke();};
   plot('osc',(g,w,h)=>line(g,w,h,x=>{const z=(x*4)%1;const a=p.wave==='sine'?Math.sin(z*2*Math.PI):p.wave==='triangle'?1-4*Math.abs(z-.5):p.wave==='square'||p.wave==='pulse'?(z<(p.wave==='pulse'?p.width:.5)?1:-1):p.wave==='noise'?0:p.wave==='stack'?.65*(2*z-1)+.35*Math.sin(z*2*Math.PI):2*z-1;return .5+.4*a;},'#468ad0'));
-  plot('adsr',(g,w,h)=>{const a=this.envelopeHandles(p);line(g,w,h,x=>envelopeAt(p,x*a.total,a.hold),'#dc7583');for(const v of a.points){g.fillStyle='#dc7583';g.beginPath();g.arc(clamp(v.x*w,5,w-5),clamp(v.y*h,5,h-5),4,0,2*Math.PI);g.fill();}g.fillStyle='#888';g.font='10px sans-serif';g.fillText('按住（示意）',8,12);g.fillText('释放',Math.min(w-34,a.hold/a.total*w),h-5);if(sample){g.fillStyle='#dc7583';g.fillRect(w-8,h*(1-sample.envelope),6,h*sample.envelope);}});
+  plot('adsr',(g,w,h)=>{const a=this.envelopeHandles(p);g.strokeStyle='#dc7583';g.lineWidth=2;g.beginPath();g.moveTo(.03*w,.88*h);for(const v of a.points)g.lineTo(v.x*w,v.y*h);g.stroke();for(const [i,v] of a.points.entries()){g.fillStyle='#dc7583';g.beginPath();g.arc(v.x*w,v.y*h,6,0,2*Math.PI);g.fill();g.font='bold 11px sans-serif';g.textAlign='center';g.fillText(['A','D','S','R'][i],v.x*w,v.y*h<.3*h?v.y*h+19:v.y*h-10);}g.textAlign='start';g.fillStyle='#888';g.font='10px sans-serif';g.fillText('分段示意',8,h-3);if(sample){g.fillStyle='#dc7583';g.fillRect(w-8,h*(1-sample.envelope),6,h*sample.envelope);}});
   plot('filter',(g,w,h)=>{if(sample)line(g,w,h,x=>.65+20*Math.log10(Math.max(.00001,sample.response[Math.min(127,Math.floor(x*Math.log(900)/Math.log(1000)*127))]))/90,'#468ad0');else{g.fillStyle='#888';g.fillText('启动声音后计算真实 DSP 频响',10,20);}g.fillStyle='#468ad0';g.beginPath();g.arc(clamp(cutoffPosition(p.cutoff)/100*w,5,w-5),clamp((1-(p.q-.1)/11.9)*h,5,h-5),4,0,2*Math.PI);g.fill();g.fillStyle='#888';g.font='10px sans-serif';g.fillText('20 Hz',4,h-3);g.fillText('18 kHz',w-40,h-3);});
   plot('delay',(g,w,h)=>{const d=delaySeconds(p),span=Math.max(1.2,d*4+.4);for(let i=0;i<5;i++){const row=h/5,base=row*(i+.5),start=w*i*d/span;g.strokeStyle=i===0?'#d69b3b':'#468ad0';g.beginPath();g.moveTo(0,base);for(let x=0;x<w;x++){const t=(x-start)*span/w,amp=t<0?0:Math.exp(-t*(9+i*2))*(i===0||p.delayOn?echoGain(p,i):0)*row*.43;g.lineTo(x,base+amp*Math.sin(t*2*Math.PI*(45-i*5)));}g.stroke();g.fillStyle=g.strokeStyle;g.font='10px sans-serif';g.fillText(i===0?'原音':'+'+Math.round(i*d*1000)+' ms',Math.min(w-65,start+3),base-3);}});
   plot('xy',(g,w,h)=>{const x=cutoffPosition(p.cutoff)/100*w,y=(1-p.wet)*h;g.strokeStyle='#468ad0';g.beginPath();g.moveTo(x,0);g.lineTo(x,h);g.moveTo(0,y);g.lineTo(w,y);g.stroke();g.fillStyle='#dc7583';g.beginPath();g.arc(clamp(x,6,w-6),clamp(y,6,h-6),6,0,2*Math.PI);g.fill();g.font='10px sans-serif';g.fillStyle='#888';g.fillText('回声 ↑',5,12);g.fillText('亮度 →',w-50,h-4);});

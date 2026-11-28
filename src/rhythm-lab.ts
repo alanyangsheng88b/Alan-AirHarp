@@ -72,7 +72,7 @@ export class RhythmLab{
   for(const row of rows)if(row.children.length)advanced.append(row);
   basic.append(transport,pattern,note);this.controls.replaceChildren(hint,basic,advanced);
   const translate=(id:string,labels:Record<string,string>)=>{for(const o of this.el<HTMLSelectElement>(id).options){const value=o.value;o.value=value;o.textContent=labels[value]??value;}};
-  translate('sound',soundLabels);translate('node-sound',soundLabels);translate('scale',{major:'大调 · 明亮',minor:'小调 · 深沉',pentatonic:'五声音阶',chromatic:'十二半音'});translate('track',Object.fromEntries(Array.from({length:10},(_,i)=>[String(i),'轨道 '+(i+1)])));translate('ratio',{single:'普通节拍'});
+  translate('sound',soundLabels);translate('node-sound',{'':'继承轨道',...soundLabels});translate('scale',{major:'大调 · 明亮',minor:'小调 · 深沉',pentatonic:'五声音阶',chromatic:'十二半音'});translate('track',Object.fromEntries(Array.from({length:10},(_,i)=>[String(i),'轨道 '+(i+1)])));translate('ratio',{single:'普通节拍'});
   this.el('addnode').textContent='＋节拍';this.el('addnote').textContent='＋音符';
  }
  private ensureTracks(){while(this.p.sounds.length<10)this.p.sounds.push(instruments[this.p.sounds.length]);this.p.mix??=[];while(this.p.mix.length<10)this.p.mix.push({volume:1,mute:false,solo:false});}
