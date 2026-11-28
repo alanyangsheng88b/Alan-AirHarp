@@ -171,6 +171,9 @@ class AirHarpApp {
     const gestureSettings=document.createElement('section');gestureSettings.className='control-section';
     gestureSettings.innerHTML='<div class="section-tag">自动手势</div><label class="input-label">捏合距离（掌长比例）<input id="pinch-sensitivity" type="range" min="18" max="48" value="32"></label><label class="input-label">稳定确认时间（毫秒）<input id="pinch-stable" type="range" min="35" max="250" value="65"></label><label><input id="swap-hands" type="checkbox">交换左右手识别（校准）</label>';
     $('control-body').append(gestureSettings);
+    const legacy=Array.from($('control-body').children).filter(e=>e.matches('section.control-section:not(#string-editor)'));
+    const icons=['♫','♯','◉','▣','≋','✦','◐','⌁'];
+    legacy.forEach((section,i)=>{const tag=section.querySelector('.section-tag');if(!tag)return;const details=document.createElement('details');details.className='alan-legacy-group';const summary=document.createElement('summary');summary.textContent=icons[i%icons.length]+' '+(tag.textContent??'设置').replace(/^\d+\s*\/\s*/,'');section.before(details);details.append(summary,section);if(section.querySelector('#camera-button'))details.open=true;});
     $('resume-audio').hidden=true;
     if (matchMedia('(max-width: 820px)').matches) {
       $('control-body').classList.add('collapsed');

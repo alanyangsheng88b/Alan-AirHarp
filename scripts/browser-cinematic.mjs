@@ -25,7 +25,7 @@ try{
  await page.locator('#reset-strings').evaluate(el=>el.click());
  const themes=['neon','cyber','cosmic','minimal'];
  for(const theme of themes){
-  await page.locator('#visual-theme').selectOption(theme);
+  await page.locator('.alan-legacy-group').filter({has:page.locator('#visual-theme')}).evaluate(e=>e.open=true);await page.locator('#visual-theme').selectOption(theme);
   await page.evaluate(()=>window.__airHarpTest?.triggerVisual());
   await page.waitForTimeout(450);
   const image='v13-'+theme+'.png';

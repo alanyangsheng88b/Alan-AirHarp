@@ -19,7 +19,7 @@ try {
   await page.goto('http://127.0.0.1:4173/?smoke=1',{waitUntil:'domcontentloaded',timeout:30000});
   await page.locator('#stage-wrap').waitFor({state:'visible',timeout:15000});
   await page.waitForTimeout(1500);
-  const tension=page.locator('#string-tension');
+  await page.locator('.alan-legacy-group').filter({has:page.locator('#string-tension')}).evaluate(e=>e.open=true);const tension=page.locator('#string-tension');
    report.defaultTension=await tension.inputValue();
    if(report.defaultTension!=='85')throw Error('Expected 85% tension');
    await tension.evaluate(el=>{el.value='100';el.dispatchEvent(new Event('input',{bubbles:true}));});

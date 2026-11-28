@@ -28,7 +28,8 @@ try{
  await page.locator('#ball-clear').click();
  await page.locator('#mode-harp').click();
  assert.equal((await page.evaluate(()=>window.__airHarpTest.fullProject())).external.strings.length,0);
- assert.deepEqual(errors,[]);
+ await page.locator('#mode-rhythm').click();assert.equal(await page.locator('.rl-advanced').evaluate(e=>e.open),false);await page.locator('#rl-addnote').click();const pitch=Number(await page.locator('#rl-pitch').inputValue());await page.locator('[data-rl-step=pitch]').last().click();assert.equal(Number(await page.locator('#rl-pitch').inputValue()),Math.min(84,pitch+1));await page.locator('#mode-harp').click();
+ const meter=page.locator('[data-av-meter]'),chart=page.locator('.av-charts');const before=await chart.boundingBox();const previous=await meter.textContent();await meter.evaluate(e=>e.textContent='单音估算 '+('超长实时分析数据 '.repeat(50)));const after=await chart.boundingBox();assert.ok(before&&after&&Math.abs(before.y-after.y)<1,'live meter must not move charts');await meter.evaluate((e,v)=>e.textContent=v,previous);assert.ok(await page.locator('[data-quick=cutoff]').locator('..').locator('svg path').getAttribute('d'));assert.deepEqual(errors,[]);
  await mkdir('screenshots',{recursive:true});await page.screenshot({path:'screenshots/v21-hybrid-regression.png'});
  console.log('V1.21 emitter controls, beat clock, blank stage and mode switching passed');
 }finally{await browser.close();}
