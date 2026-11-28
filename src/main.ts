@@ -158,6 +158,8 @@ class AirHarpApp {
         soundState: () => ({audio:this.audio.audioState,ready:this.audioReady,switching:this.audio.isSwitchingEngine,patch:this.soundDesign.getProject().patch}),
         stageStats: () => this.stage.getStats(),
         rhythmState:()=>this.rhythm.exportProject(),
+        drawState:()=>this.drawMusic.exportProject(),
+        drawReplay:(frames:{at:number;hands:{id:string;x:number;y:number;ratio:number}[]}[])=>{for(const frame of frames)this.drawMusic.hands(frame.hands,frame.at);return this.drawMusic.exportProject();},
         ballState:()=>({emitters:this.balls.exportEmitters(),balls:this.balls.balls.map(b=>({p:{...b.p},v:{...b.v}}))}),
         projectPoint: (p:Vec2) => this.stage.projectPoint(p),
         replay: (frames: {at:number;hands:{x:number;y:number;pinched:boolean;id:'left'|'right'}[]}[]) => {
@@ -530,7 +532,7 @@ class AirHarpApp {
     }catch(err){this.stopCamera(false);this.cameraPermission=err instanceof DOMException&&err.name==='NotAllowedError'?'已拒绝':'启动失败';this.status('摄像头未能启动（'+String(err)+'），可以继续使用鼠标／触屏演奏。',true);}
   }
   private stopCamera(notify=true):void{
-    this.rhythm.hands([],performance.now());
+    this.rhythm.hands([],performance.now());this.drawMusic?.hands([],performance.now());
     this.stream?.getTracks().forEach(t=>t.stop());this.stream=null;this.video.srcObject=null;
     this.setTool('play');this.lastVideoTime=-1;this.cameraEnabled=false;this.hands=[];this.pinches.clear();this.creator.reset();this.cameraEditor.reset();this.anchors=[];this.editHighlights=[];this.collider.reset();this.smoothing.reset();this.pinchDown.clear();
     this.video.classList.remove('show');this.cameraVisible=false;
@@ -716,7 +718,7 @@ class AirHarpApp {
     try{
       this.hands=this.tracker.detect(this.video,now).hands;
       this.inferenceMs=performance.now()-start;
-    }catch(err){this.soundDesign.lost();this.setTool('play');this.smoothing.reset();this.status('手部跟踪暂时不可用：'+String(err),true);return;}
+    }catch(err){this.drawMusic.hands([],now);this.soundDesign.lost();this.setTool('play');this.smoothing.reset();this.status('手部跟踪暂时不可用：'+String(err),true);return;}
     const captureRect=$('stage-wrap').getBoundingClientRect();
     const capturePoints=this.hands.filter(h=>h.landmarks.length>=21).map(h=>{const lm=h.landmarks,a=mapCameraPoint(lm[8],this.video,captureRect,this.mirror),b=mapCameraPoint(lm[4],this.video,captureRect,this.mirror);return {id:h.hand,x:(a.x+b.x)/2,y:(a.y+b.y)/2,ratio:pinchRatio(lm,this.video.videoWidth||captureRect.width,this.video.videoHeight||captureRect.height)};});
     if(this.mode==='draw'){this.drawMusic.hands(capturePoints,now);return;}
