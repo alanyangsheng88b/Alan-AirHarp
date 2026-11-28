@@ -22,7 +22,7 @@ export function createFerrofluid():VJScene{
   float a=sin(n.x*11.+n.y*4.+uTime*.75)*sin(n.z*10.-n.y*5.-uTime*.55);
   float b=sin(n.y*12.+n.z*3.+uTime*.45)*cos(n.x*9.-n.z*2.);
   float spike=pow(clamp(.52+.28*a+.22*b,0.,1.),7.);
-  return 1.35+spike*(.43+uBass*1.85)+.045*sin(n.y*17.+uTime*2.)*uMid-.08*uKick;
+  return 1.35+spike*(.43+uBass*1.85)+.045*sin(n.y*17.+uTime*2.)*uMid-.24*uKick;
  }
  vec3 surf(vec3 n){return n*shape(n);}
  void main(){

@@ -11,7 +11,7 @@ export class AutoDirector{
   if(this.section==='drop'&&this.fast>this.slow*.95&&this.fast>.23&&now-this.last<2.5)next='drop';
   if(next!==this.candidate){this.candidate=next;this.since=now;}
   if(next!==this.section&&now-this.since>(next==='drop'?.28:next==='quiet'?.8:1.0)){this.section=next;this.last=now;if(next==='drop'||next==='quiet')this.pending=true;}
-  const switchScene=enabled&&boundary&&bar>=0&&bar-this.lastCut>=4&&this.silence<.9&&(this.pending||bar%8===0);if(switchScene){this.lastCut=bar;this.pending=false;}this.lastBar=bar;
+  const switchScene=enabled&&boundary&&bar>=0&&bar-this.lastCut>=4&&f.rms>=.004&&this.fast>.055&&this.silence<.9&&(this.pending||bar%8===0);if(switchScene){this.lastCut=bar;this.pending=false;}this.lastBar=bar;
   const power=this.section==='quiet'?.45:this.section==='build'?1.05:this.section==='drop'?1.32:.85,orbit=this.section==='quiet'?.25:this.section==='drop'?1.3:.75;
   return{section:this.section,energy:this.fast,power,orbit,switchScene};
  }

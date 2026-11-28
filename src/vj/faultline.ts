@@ -21,12 +21,12 @@ export function createFaultline():VJScene{
   for(let k=0;k<4;k++){const a=corners[k],b=corners[(k+1)%4],c=b.clone(),e=a.clone();c.y-=.32;e.y-=.32;tri(a,b,c,side,d,phase);tri(a,c,e,side,d,phase);}
  }
  geometry.setAttribute('position',new T.Float32BufferAttribute(positions,3));geometry.setAttribute('normal',new T.Float32BufferAttribute(normals,3));geometry.setAttribute('color',new T.Float32BufferAttribute(colors,3));geometry.setAttribute('aSeam',new T.Float32BufferAttribute(seam,1));geometry.setAttribute('aSeed',new T.Float32BufferAttribute(seed,1));
- const uniforms={uTime:{value:0},uKick:{value:0},uBass:{value:0},uTreble:{value:0}};
+ const uniforms={uTime:{value:0},uKick:{value:0},uBass:{value:0},uTreble:{value:0},uSnare:{value:0}};
  const material=new T.MeshStandardMaterial({vertexColors:true,metalness:.82,roughness:.31,emissive:0x25384f,emissiveIntensity:.12,side:T.DoubleSide});
- material.onBeforeCompile=shader=>{Object.assign(shader.uniforms,uniforms);shader.vertexShader='attribute float aSeam; attribute float aSeed; uniform float uTime,uKick,uBass,uTreble;\n'+shader.vertexShader;shader.vertexShader=shader.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
+ material.onBeforeCompile=shader=>{Object.assign(shader.uniforms,uniforms);shader.vertexShader='attribute float aSeam; attribute float aSeed; uniform float uTime,uKick,uBass,uTreble,uSnare;\n'+shader.vertexShader;shader.vertexShader=shader.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
  float ridge=exp(-aSeam*.95);
  float ripple=sin(aSeam*6.0-uTime*8.0)*exp(-aSeam*.55);
- transformed.y+=ridge*(uBass*1.02-uKick*.52)+ripple*uKick*.19+sin(uTime*.7+aSeed*6.283)*.035;
+ transformed.y+=ridge*(uBass*1.02-uKick*.52)+ripple*uKick*.19+uSnare*aSeed*.24+sin(uTime*.7+aSeed*6.283)*.035;
  `);};material.customProgramCacheKey=()=> 'alan-faultline-v2';
  const slabs=new T.Mesh(geometry,material);slabs.frustumCulled=false;root.add(slabs);
  const floor=new T.Mesh(new T.PlaneGeometry(14,12),new T.MeshStandardMaterial({color:0x101725,metalness:.7,roughness:.45}));floor.rotation.x=-Math.PI/2;floor.position.y=-1.27;root.add(floor);
@@ -38,5 +38,5 @@ export function createFaultline():VJScene{
  const pm=new T.ShaderMaterial({uniforms,transparent:true,depthWrite:false,blending:T.AdditiveBlending,vertexShader:`attribute float aSeed; uniform float uTime,uKick,uBass,uTreble; varying float vAlpha; void main(){vec3 p=position;float ridge=exp(-abs(p.x-.58*sin(p.z*.8))*1.6);float life=fract(aSeed+uTime*(.15+aSeed*.12));p.y=-.65+life*(.6+uBass*2.0+uKick*.6)*ridge;p.x+=sin(uTime*.8+aSeed*20.0)*.12;vec4 mv=modelViewMatrix*vec4(p,1.);gl_Position=projectionMatrix*mv;gl_PointSize=clamp((1.4+uTreble*2.0)*8.0/max(1.,-mv.z),1.,5.);vAlpha=(1.-life)*ridge*(.14+uKick*.48+uTreble*.38);}`,fragmentShader:`varying float vAlpha;void main(){float d=length(gl_PointCoord-.5);gl_FragColor=vec4(1.,.42,.16,(1.-smoothstep(.05,.5,d))*vAlpha);}`});
  const sparks=new T.Points(pg,pm);sparks.frustumCulled=false;root.add(sparks);
  let age=2,lastKick=0;
- return {root,update(f:Signal){const kick=Math.min(1.5,f.power*Math.max(f.kick,f.onset*.6)),bass=Math.min(1.5,f.power*Math.max(f.bass,f.low*.65));uniforms.uTime.value=f.time;uniforms.uKick.value=kick;uniforms.uBass.value=bass;uniforms.uTreble.value=Math.min(1,f.power*Math.max(f.hat,f.high));material.emissiveIntensity=.12+bass*.22;crack.material.color.setRGB(1,.18+bass*.17,.055);if(kick>lastKick+.17&&age>.12)age=0;lastKick=kick;age+=f.dt;wave.scale.setScalar(.25+age*6);waveMaterial.opacity=f.reduced?0:Math.max(0,1-age*2.7)*Math.min(.5,kick+.1);sparks.visible=!f.reduced;}};
+ return {root,update(f:Signal){const kick=Math.min(1.5,f.power*Math.max(f.kick,f.onset*.6)),bass=Math.min(1.5,f.power*Math.max(f.bass,f.low*.65));uniforms.uTime.value=f.time;uniforms.uSnare.value=f.snare*f.power;uniforms.uKick.value=kick;uniforms.uBass.value=bass;uniforms.uTreble.value=Math.min(1,f.power*Math.max(f.hat,f.high));material.emissiveIntensity=.12+bass*.22;crack.material.color.setRGB(1,.18+bass*.17,.055);if(kick>lastKick+.17&&age>.12)age=0;lastKick=kick;age+=f.dt;wave.scale.setScalar(.25+age*6);waveMaterial.opacity=f.reduced?0:Math.max(0,1-age*2.7)*Math.min(.5,kick+.1);sparks.visible=!f.reduced;}};
 }
