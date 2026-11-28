@@ -10,6 +10,7 @@ import { HarpModel, ContinuousStringCollider, distance, type Vec2, type LightStr
 import { LightStage, type StringFX } from './harp/visual';
 import { StageControls } from './harp/stage-controls';
 import { drawHands, mapCameraPoint } from './harp/skeleton';
+import {toneGestureRatio} from './draw-music-model';
 import { SeamlessGestures, pinchRatio, type GestureInput, type StringDraft } from './harp/seamless-gesture';
 import {closestCurve,curvePoint,curvePoints,elasticIsHeld,elasticStretch,strainPitchBend,type ElasticRelease} from './harp/elastic-string';
 import { CameraStringEditor } from './harp/camera-editor';
@@ -159,7 +160,7 @@ class AirHarpApp {
         stageStats: () => this.stage.getStats(),
         rhythmState:()=>this.rhythm.exportProject(),
         drawState:()=>this.drawMusic.exportProject(),
-        drawReplay:(frames:{at:number;hands:{id:string;x:number;y:number;ratio:number}[]}[])=>{for(const frame of frames)this.drawMusic.hands(frame.hands,frame.at);return this.drawMusic.exportProject();},
+        drawReplay:(frames:{at:number;hands:{id:string;x:number;y:number;ratio:number;toneRatio?:number;indexX?:number;indexY?:number}[]}[])=>{for(const frame of frames)this.drawMusic.hands(frame.hands,frame.at);return this.drawMusic.exportProject();},
         ballState:()=>({emitters:this.balls.exportEmitters(),balls:this.balls.balls.map(b=>({p:{...b.p},v:{...b.v}}))}),
         projectPoint: (p:Vec2) => this.stage.projectPoint(p),
         replay: (frames: {at:number;hands:{x:number;y:number;pinched:boolean;id:'left'|'right'}[]}[]) => {
@@ -473,7 +474,7 @@ class AirHarpApp {
     $('stage-title').textContent=mode==='harp'?'用指尖触碰光的频率':'挥动双手，塑造连续声音';
     $('stage-subtitle').textContent=mode==='harp'?'左手锚定 · 右手拉弦 · 松开固定 · 张开手指直接拨弦':'右手控制旋律 · 左手塑造滤波与共振';
     $('stage-wrap').classList.toggle('synth',mode==='synth');
-    this.status(mode==='draw'?'音乐绘画：单手捏合绘画，扫描线演奏；左上角捏合选择音色。':mode==='rhythm'?'节拍音乐：捏合顶点或音符编辑，点击播放开始。':mode==='harp'?'空中琴弦模式':'手势连续音模式');
+    this.status(mode==='draw'?'音乐绘画：单手捏合绘画，扫描线演奏；食指与中指并拢选择音色。':mode==='rhythm'?'节拍音乐：捏合顶点或音符编辑，点击播放开始。':mode==='harp'?'空中琴弦模式':'手势连续音模式');
   }
   private setTool(tool:Tool):void{
     this.tool=tool;this.creationPhase=tool==='create'?'CREATE_ARMED':'IDLE';this.editor.cancel();this.pinches.clear();this.pointerDraft=null;this.draft=null;this.creator.reset();this.cameraEditor.reset();this.anchors=[];this.editHighlights=[];this.handDrafts=[];this.handCollider.reset();this.collider.reset();this.pinchDown.clear();
@@ -720,7 +721,7 @@ class AirHarpApp {
       this.inferenceMs=performance.now()-start;
     }catch(err){this.drawMusic.hands([],now);this.soundDesign.lost();this.setTool('play');this.smoothing.reset();this.status('手部跟踪暂时不可用：'+String(err),true);return;}
     const captureRect=$('stage-wrap').getBoundingClientRect();
-    const capturePoints=this.hands.filter(h=>h.landmarks.length>=21).map(h=>{const lm=h.landmarks,a=mapCameraPoint(lm[8],this.video,captureRect,this.mirror),b=mapCameraPoint(lm[4],this.video,captureRect,this.mirror);return {id:h.hand,x:(a.x+b.x)/2,y:(a.y+b.y)/2,ratio:pinchRatio(lm,this.video.videoWidth||captureRect.width,this.video.videoHeight||captureRect.height)};});
+    const capturePoints=this.hands.filter(h=>h.landmarks.length>=21).map(h=>{const lm=h.landmarks,a=mapCameraPoint(lm[8],this.video,captureRect,this.mirror),b=mapCameraPoint(lm[4],this.video,captureRect,this.mirror);return {id:h.hand,x:(a.x+b.x)/2,y:(a.y+b.y)/2,ratio:pinchRatio(lm,this.video.videoWidth||captureRect.width,this.video.videoHeight||captureRect.height),indexX:a.x,indexY:a.y,toneRatio:toneGestureRatio(lm,this.video.videoWidth||captureRect.width,this.video.videoHeight||captureRect.height)};});
     if(this.mode==='draw'){this.drawMusic.hands(capturePoints,now);return;}
     const reserved=this.soundDesign.captureHands(capturePoints,now);
     const performanceHands=this.hands.filter(h=>!reserved.has(h.hand));

@@ -1,29 +1,29 @@
-import {appendPoint,compilePerformance,compileDrawing,drawingMidi,drawScales,midiFor,reverseEvents,finishPoints,unit,type DrawPoint,type DrawCurve,type DrawEvent,type DrawPlayback} from './draw-music-model';
+import {appendStrokePoint,compilePerformance,compileDrawing,drawingMidi,drawScales,midiFor,reverseEvents,finishPoints,unit,type DrawPoint,type DrawCurve,type DrawEvent,type DrawPlayback} from './draw-music-model';
 import {sanitize,presets,type Patch} from './sound-design-model';
 import type {AudioEngine} from './audio-engine';
 import {DrawingVisual,type DrawMaterial} from './draw-music-visual';
+import {OneEuro2D} from './harp/hand-smoothing';
 import './draw-music.css';
 
 const palette=['#f79adc','#55d7ff','#ffca75','#a1e99b','#fa688d','#c5a4ff','#70e8d0','#e9eefc'];
 const names=['钢琴','铃铛','弦乐','马林巴','贝斯','锯齿波','拨弦','我的音色'];
-const waves=['∿','≋','≈','⌁','∿','⋀','⌇','✦'];
 const patches:Partial<Patch>[]=[
  {wave:'triangle',attack:.003,decay:.45,sustain:.12,release:.28,cutoff:3300,env:.8},
  presets.Bell,{...presets.Pad,attack:.09,release:.35},{wave:'sine',attack:.002,decay:.17,sustain:.02,release:.12,cutoff:4200},presets.Bass,
  {wave:'sawtooth',attack:.015,decay:.2,sustain:.35,release:.18,cutoff:2200},presets.Pluck,{}
 ];
 type Curve=DrawCurve&{patch:Patch};
-type Hand={id:string;x:number;y:number;ratio:number};
+type Hand={id:string;x:number;y:number;ratio:number;toneRatio?:number;indexX?:number;indexY?:number};
 type Tool='draw'|'edit'|'move'|'erase';
-type Gesture={id:string;since:number;down:boolean;armed:boolean;action:'stroke'|'menu'|'select'|null};
+type Gesture={id:string;since:number;down:boolean;armed:boolean;action:'stroke'|'menu'|'select'|null;origin:DrawPoint|null;menuSince:number|null;menuArmed:boolean;last:number};
 export type DrawProject={curves:Curve[];bpm:number;bars:number;direction:'forward'|'reverse';grid:boolean;root:number;octaves:number;playback:DrawPlayback;scale:string;density:number;material:DrawMaterial;width:number};
 const copy=<T>(v:T):T=>structuredClone(v);
 export class DrawMusic {
  private curves:Curve[]=[];private history:Curve[][]=[];private redo:Curve[][]=[];private selectedId:number|null=null;private next=1;
  private canvas:HTMLCanvasElement;private ctx:CanvasRenderingContext2D;private panel:HTMLElement;private wheel:HTMLElement;private status:HTMLElement;private trigger:HTMLButtonElement;
  private draft:Curve|null=null;private editing:{curve:Curve;point:number;last:DrawPoint}|null=null;
- private active=false;private tool:Tool='draw';private tone=0;private menu=false;private hovered=-1;private gesture:Gesture|null=null;private cursor:DrawPoint|null=null;private pointer:number|null=null;
- private bpm=100;private bars=2;private direction:'forward'|'reverse'='forward';private grid=true;private root=48;private octaves=3;private width=7;private playback:DrawPlayback='notes';private scale='minorPentatonic';private density=16;private scheduled:{end:number;stop:()=>void}[]=[];
+ private active=false;private tool:Tool='draw';private tone=0;private menu=false;private hovered=-1;private gesture:Gesture|null=null;private cursor:DrawPoint|null=null;private pointer:number|null=null;private smoothing=new OneEuro2D(5,5,1);
+ private bpm=100;private bars=2;private direction:'forward'|'reverse'='forward';private grid=true;private root=48;private octaves=3;private width=7;private playback:DrawPlayback='glide';private scale='minorPentatonic';private density=16;private scheduled:{end:number;stop:()=>void}[]=[];
  private playing=false;private timer:number|undefined;private start=0;private cursorEvent=0;private cycle=0;private events:DrawEvent[]=[];private hits:{event:DrawEvent;at:number}[]=[];
  private visual:DrawingVisual|null=null;private material:DrawMaterial='glass';private pathCache=new Map<number,{points:DrawCurve['points'];count:number;w:number;h:number;path:Path2D}>();
  private audio:AudioEngine;private unlock:()=>Promise<void>;private currentPatch:()=>Patch;private stage:HTMLElement;private generation=0;
@@ -32,11 +32,15 @@ export class DrawMusic {
   this.canvas=document.createElement('canvas');this.canvas.className='dm-canvas';this.canvas.setAttribute('aria-label','音乐绘画舞台');this.ctx=this.canvas.getContext('2d')!;stage.append(this.canvas);
   this.trigger=document.createElement('button');this.trigger.className='dm-tone-trigger';this.trigger.textContent='◉ 音色';this.trigger.onclick=()=>this.showMenu(!this.menu);stage.append(this.trigger);
   this.wheel=document.createElement('div');this.wheel.className='dm-wheel';this.wheel.hidden=true;this.wheel.setAttribute('role','group');this.wheel.setAttribute('aria-label','环形音色菜单');
-  this.wheel.innerHTML='<div class="dm-wheel-center">选择音色</div>'+names.map((n,i)=>'<button data-dm-tone="'+i+'" style="--angle:'+i*45+'deg;--tone:'+palette[i]+'"><span>'+waves[i]+'</span>'+n+'</button>').join('');
+  const polar=(r:number,a:number)=>[100+Math.sin(a*Math.PI/180)*r,100-Math.cos(a*Math.PI/180)*r].join(' ');
+  const sectors=names.map((_,i)=>{const a=i*45-21,b=i*45+21;return '<path data-dm-sector="'+i+'" style="--tone:'+palette[i]+'" d="M '+polar(98,a)+' A 98 98 0 0 1 '+polar(98,b)+' L '+polar(33,b)+' A 33 33 0 0 0 '+polar(33,a)+' Z"/>';}).join('');
+  const wavePaths=['M0 12 Q5 0 10 12 T20 12 T30 12','M0 12 L3 2 L6 21 L9 6 L12 17 L15 8 L18 14 L21 10 L24 13 L30 12','M0 12 Q4 1 8 12 T16 12 T24 12 T32 12','M0 12 L3 3 L6 20 L9 7 L12 15 L15 10 L18 13 L30 12','M0 12 Q8 -5 16 12 T32 12','M0 22 L8 2 L8 22 L16 2 L16 22 L24 2 L24 22 L32 2','M0 12 L3 1 L6 20 L10 7 L14 16 L18 10 L22 13 L32 12','M0 12 Q5 1 10 12 T20 12 L25 5 L32 12'];
+  this.wheel.innerHTML='<svg class="dm-sectors" viewBox="0 0 200 200" aria-hidden="true">'+sectors+'</svg><div class="dm-wheel-center">选择音色</div>'+names.map((n,i)=>'<button aria-label="'+n+'" data-dm-tone="'+i+'" style="--angle:'+i*45+'deg;--tone:'+palette[i]+'"><svg viewBox="0 0 34 24" aria-hidden="true"><path d="'+wavePaths[i]+'"/></svg>'+n+'</button>').join('')+'<span class="dm-menu-hint">移动手指 · 捏合确认</span>';
+  this.wheel.addEventListener('pointermove',e=>{const r=this.wheel.getBoundingClientRect();this.highlight(this.sector(e.clientX-r.left-r.width/2,e.clientY-r.top-r.height/2));});
   stage.append(this.wheel);
   for(const b of Array.from(this.wheel.querySelectorAll<HTMLButtonElement>('button')))b.onclick=()=>void this.choose(Number(b.dataset.dmTone));
   this.panel=document.createElement('section');this.panel.className='dm-controls';this.panel.hidden=true;
-  this.panel.innerHTML='<div class="dm-row"><button data-dm="play">▶ 播放绘画</button><button data-dm="stop">■ 停止</button><button data-dm="draw" aria-pressed="true">画</button><button data-dm="edit">改形</button><button data-dm="move">移动</button><button data-dm="erase">删除</button><button data-dm="undo">↶</button><button data-dm="redo">↷</button><button data-dm="copy">复制</button><button data-dm="clear">清空</button></div><div class="dm-row"><label>节奏 <input data-dm-bpm type="number" min="40" max="200" value="100"></label><label>小节 <select data-dm-bars><option>1</option><option selected>2</option><option>4</option></select></label><label>方向 <select data-dm-direction><option value="forward">向右</option><option value="reverse">向左</option></select></label><label>演奏 <select data-dm-playback><option value="notes">离散音符</option><option value="glide">连续滑音</option><option value="hybrid">混合</option></select></label><label>音阶 <select data-dm-scale><option value="minorPentatonic">小调五声</option><option value="majorPentatonic">大调五声</option><option value="major">大调</option><option value="minor">小调</option><option value="chromatic">半音阶</option></select></label><label>根音 <select data-dm-root><option value="48">C</option><option value="49">C♯</option><option value="50">D</option><option value="51">E♭</option><option value="52">E</option><option value="53">F</option><option value="54">F♯</option><option value="55">G</option><option value="56">A♭</option><option value="57">A</option><option value="58">B♭</option><option value="59">B</option></select></label><label>密度 <select data-dm-density><option value="8">八分音符</option><option value="16" selected>十六分音符</option><option value="32">三十二分音符</option></select></label><label>八度 <select data-dm-octaves><option>2</option><option selected>3</option><option>4</option></select></label><label>材质 <select data-dm-material><option value="glass">玻璃光管</option><option value="metal">金属</option><option value="neon">霓虹</option><option value="crystal">水晶</option><option value="liquid">液态光线</option></select></label><label>粗细 <input data-dm-width type="range" min="3" max="14" value="7"></label><label><input data-dm-grid type="checkbox" checked> 音高网格</label></div><div class="dm-row"><button data-dm="scaleUp">放大</button><button data-dm="scaleDown">缩小</button><button data-dm="rotate">旋转</button><button data-dm="patch">将当前实验室音色赋予选中曲线</button><button data-dm="export">导出绘画 JSON</button><button data-dm="midi" title="滑音将量化为离散音符">导出 MIDI</button><label>导入 <input data-dm-import type="file" accept=".json,application/json"></label></div><output class="dm-status" role="status">捏合绘画或直接拖动；左上角捏合打开音色菜单。</output>';
+  this.panel.innerHTML='<div class="dm-row"><button data-dm="play">▶ 播放绘画</button><button data-dm="stop">■ 停止</button><button data-dm="draw" aria-pressed="true">画</button><button data-dm="edit">改形</button><button data-dm="move">移动</button><button data-dm="erase">删除</button><button data-dm="undo">↶</button><button data-dm="redo">↷</button><button data-dm="copy">复制</button><button data-dm="clear">清空</button></div><div class="dm-row"><label>节奏 <input data-dm-bpm type="number" min="40" max="200" value="100"></label><label>小节 <select data-dm-bars><option>1</option><option selected>2</option><option>4</option></select></label><label>方向 <select data-dm-direction><option value="forward">向右</option><option value="reverse">向左</option></select></label><label>演奏 <select data-dm-playback><option value="notes">离散音符</option><option value="glide" selected>连续滑音</option><option value="hybrid">混合</option></select></label><label>音阶 <select data-dm-scale><option value="minorPentatonic">小调五声</option><option value="majorPentatonic">大调五声</option><option value="major">大调</option><option value="minor">小调</option><option value="chromatic">半音阶</option></select></label><label>根音 <select data-dm-root><option value="48">C</option><option value="49">C♯</option><option value="50">D</option><option value="51">E♭</option><option value="52">E</option><option value="53">F</option><option value="54">F♯</option><option value="55">G</option><option value="56">A♭</option><option value="57">A</option><option value="58">B♭</option><option value="59">B</option></select></label><label>密度 <select data-dm-density><option value="8">八分音符</option><option value="16" selected>十六分音符</option><option value="32">三十二分音符</option></select></label><label>八度 <select data-dm-octaves><option>2</option><option selected>3</option><option>4</option></select></label><label>材质 <select data-dm-material><option value="glass">玻璃光管</option><option value="metal">金属</option><option value="neon">霓虹</option><option value="crystal">水晶</option><option value="liquid">液态光线</option></select></label><label>粗细 <input data-dm-width type="range" min="3" max="14" value="7"></label><label><input data-dm-grid type="checkbox" checked> 音高网格</label></div><div class="dm-row"><button data-dm="scaleUp">放大</button><button data-dm="scaleDown">缩小</button><button data-dm="rotate">旋转</button><button data-dm="patch">将当前实验室音色赋予选中曲线</button><button data-dm="export">导出绘画 JSON</button><button data-dm="midi" title="滑音将量化为离散音符">导出 MIDI</button><label>导入 <input data-dm-import type="file" accept=".json,application/json"></label></div><output class="dm-status" role="status">捏合绘画或直接拖动；食指与中指并拢打开音色菜单。</output>';
   stage.after(this.panel);this.status=this.panel.querySelector('output')!;
   this.panel.onclick=e=>{const b=(e.target as HTMLElement).closest<HTMLButtonElement>('button[data-dm]');if(b)void this.command(b.dataset.dm!);};
   this.panel.onchange=e=>{const el=e.target as HTMLInputElement;if(el.hasAttribute('data-dm-import')){const f=el.files?.[0];if(f)void f.text().then(v=>this.restore(JSON.parse(v))).catch(()=>this.message('无效绘画文件'));return;}this.stop();this.bpm=Math.max(40,Math.min(200,Number(this.field('bpm').value)||100));this.bars=Number(this.field('bars').value);this.octaves=Number(this.field('octaves').value);this.direction=this.field('direction').value==='reverse'?'reverse':'forward';this.grid=this.field('grid').checked;this.width=Number(this.field('width').value);this.playback=this.field('playback').value as DrawPlayback;this.scale=this.field('scale').value;this.root=Number(this.field('root').value);this.density=Number(this.field('density').value);this.material=this.field('material').value as DrawMaterial;};
@@ -49,9 +53,10 @@ export class DrawMusic {
  private field(k:string){return this.panel.querySelector<HTMLInputElement>('[data-dm-'+k+']')!;}
  private message(s:string){this.status.textContent=s;}
  private point(e:PointerEvent){const r=this.canvas.getBoundingClientRect();return{x:unit((e.clientX-r.left)/r.width),y:unit((e.clientY-r.top)/r.height)};}
- setActive(on:boolean){this.active=on;this.stage.classList.toggle('draw-music-mode',on);this.panel.hidden=!on;this.canvas.hidden=!on;this.trigger.hidden=!on;if(on&&!this.visual){try{this.visual=new DrawingVisual(this.stage);}catch{this.visual=null;this.message('当前设备使用兼容曲线渲染');}}if(!on){this.visual?.dispose();this.visual=null;this.pathCache.clear();this.stop();this.finish();this.showMenu(false);this.gesture=null;this.pointer=null;this.cursor=null;}}
- private showMenu(on:boolean){this.finish();this.menu=on;this.wheel.hidden=!on;this.hovered=-1;this.highlight(-1);if(on){this.stop();this.message('移动手指选择扇区，松开后再次捏合确认。');}}
- private highlight(i:number){this.hovered=i;for(const b of Array.from(this.wheel.querySelectorAll<HTMLButtonElement>('button')))b.classList.toggle('active',Number(b.dataset.dmTone)===i);this.wheel.querySelector('.dm-wheel-center')!.textContent=names[i]??names[this.tone];}
+ setActive(on:boolean){this.active=on;this.stage.classList.toggle('draw-music-mode',on);this.panel.hidden=!on;this.canvas.hidden=!on;this.trigger.hidden=!on;if(on&&!this.visual){try{this.visual=new DrawingVisual(this.stage);}catch{this.visual=null;this.message('当前设备使用兼容曲线渲染');}}if(!on){this.visual?.dispose();this.visual=null;this.pathCache.clear();this.stop();this.finish();this.showMenu(false);this.gesture=null;this.smoothing.reset();this.pointer=null;this.cursor=null;}}
+ private showMenu(on:boolean){this.finish();if(this.gesture){this.gesture.armed=false;this.gesture.menuArmed=false;this.gesture.menuSince=null;}this.menu=on;this.wheel.hidden=!on;this.hovered=-1;this.highlight(-1);if(on){this.stop();this.message('移动手指选择扇区，松开后再次捏合确认。');}}
+ private sector(dx:number,dy:number){return Math.hypot(dx,dy)<24?-1:Math.round((Math.atan2(dx,-dy)*180/Math.PI+360)/45)%8;}
+ private highlight(i:number){if(i===this.hovered&&i>=0)return;this.hovered=i;for(const s of Array.from(this.wheel.querySelectorAll<SVGPathElement>('[data-dm-sector]')))s.classList.toggle('active',Number(s.dataset.dmSector)===i);for(const b of Array.from(this.wheel.querySelectorAll<HTMLButtonElement>('button')))b.classList.toggle('active',Number(b.dataset.dmTone)===i);this.wheel.querySelector('.dm-wheel-center')!.textContent=names[i]??names[this.tone];}
  private patchFor(i:number){return sanitize(i===7?{...this.currentPatch(),enabled:true}:{...patches[i],enabled:true,mix:.7});}
  private async choose(i:number){if(i<0||i>=names.length)return;this.tone=i;const c=this.selected();if(c){this.checkpoint();c.tone=i;c.color=palette[i];c.patch=this.patchFor(i);}this.showMenu(false);this.stop();const gen=this.generation;this.trigger.textContent='◉ '+names[i];this.message('当前音色：'+names[i]);try{await this.unlock();if(this.active&&gen===this.generation){const v=this.audio.scheduleDrawing(69,.6,.32,(this.audio.modulationClock??0)+.02,this.patchFor(i));if(v)this.scheduled.push(v);}}catch{if(gen===this.generation)this.message('音频未启动，请点击开始演奏');}}
  private selected(){return this.curves.find(c=>c.id===this.selectedId);}
@@ -59,23 +64,37 @@ export class DrawMusic {
  private nearest(p:DrawPoint){let best:{curve:Curve;point:number;d:number}|null=null;for(const curve of this.curves)for(let i=0;i<curve.points.length;i++){const q=curve.points[i],d=Math.hypot(q.x-p.x,q.y-p.y);if(d<.045&&(!best||d<best.d))best={curve,point:i,d};}return best;}
  private begin(p:DrawPoint){if(this.menu||!this.active)return;this.stop();if(this.tool==='draw'){if(this.curves.length>=64){this.message('最多 64 条曲线');return;}this.selectedId=null;this.draft={id:this.next++,tone:this.tone,color:palette[this.tone],patch:this.patchFor(this.tone),points:[p]};return;}
   const hit=this.nearest(p);if(!hit){this.selectedId=null;return;}this.selectedId=hit.curve.id;this.checkpoint();if(this.tool==='erase'){this.curves=this.curves.filter(c=>c.id!==hit.curve.id);this.selectedId=null;}else this.editing={curve:hit.curve,point:hit.point,last:p};}
- private move(p:DrawPoint){if(this.draft){appendPoint(this.draft.points,p);return;}const e=this.editing;if(!e)return;const dx=p.x-e.last.x,dy=p.y-e.last.y;e.curve.points=e.curve.points.map((q,i)=>{const w=this.tool==='move'?1:Math.max(0,1-Math.abs(i-e.point)/12);return{x:unit(q.x+dx*w),y:unit(q.y+dy*w)};});e.last=p;}
+ private move(p:DrawPoint){if(this.draft){appendStrokePoint(this.draft.points,p);return;}const e=this.editing;if(!e)return;const dx=p.x-e.last.x,dy=p.y-e.last.y;e.curve.points=e.curve.points.map((q,i)=>{const w=this.tool==='move'?1:Math.max(0,1-Math.abs(i-e.point)/12);return{x:unit(q.x+dx*w),y:unit(q.y+dy*w)};});e.last=p;}
  private finish(){if(this.draft){if(this.draft.points.length>1){this.checkpoint();this.draft.points=finishPoints(this.draft.points);this.curves.push(this.draft);this.selectedId=this.draft.id;this.message('已绘制 '+this.curves.length+' 条曲线');}this.draft=null;}this.editing=null;}
  hands(points:Hand[],now:number){if(!this.active||this.pointer!==null)return;
   const h=points.find(p=>p.id===this.gesture?.id)??points.find(p=>p.id==='right')??points[0];
-  if(!h){this.finish();this.gesture=null;this.cursor=null;return;}
-  if(this.gesture?.id!==h.id){this.finish();this.gesture={id:h.id,since:now,down:false,armed:false,action:null};}
-  const g=this.gesture!,p={x:unit(h.x),y:unit(h.y)};this.cursor=p;
-  if(this.menu){const dx=(p.x-.5)*this.stage.clientWidth,dy=(p.y-.5)*this.stage.clientHeight;const i=Math.hypot(dx,dy)<24?-1:(Math.round((Math.atan2(dx,-dy)*180/Math.PI+360)/45)%8);this.highlight(i);}
+  if(!h){if(this.gesture&&now-this.gesture.last<140)return;this.finish();this.gesture=null;this.smoothing.reset();this.cursor=null;return;}
+  if(this.gesture?.id!==h.id||now-this.gesture.last>250||now<this.gesture.last){this.finish();this.smoothing.reset();this.gesture={id:h.id,since:now,down:false,armed:false,action:null,origin:null,menuSince:null,menuArmed:false,last:now};}
+  const g=this.gesture!;g.last=now;
   const down=h.ratio<(g.down?.43:.30);
-  if(!down){if(g.action==='stroke')this.finish();g.down=false;g.armed=true;g.action=null;g.since=now;return;}
-  if(!g.down){g.down=true;g.since=now;}
+  const raw={x:unit(h.x),y:unit(h.y)};
+  const index={x:unit(h.indexX??h.x),y:unit(h.indexY??h.y)};
+  const p=this.smoothing.sample(h.id,down?raw:index,now);this.cursor=p;
+  const proximity=h.toneRatio??Infinity;
+  if(this.menu){this.highlight(this.sector((index.x-.5)*this.stage.clientWidth,(index.y-.5)*this.stage.clientHeight));}
+  if(!down){
+   if(g.action==='stroke')this.finish();
+   g.down=false;g.armed=true;g.action=null;g.origin=null;g.since=now;
+   if(proximity>.34){g.menuArmed=true;g.menuSince=null;}
+   else if(!this.menu&&g.menuArmed&&proximity<.23){
+    if(g.menuSince===null)g.menuSince=now;
+    else if(now-g.menuSince>=160){g.action='menu';this.showMenu(true);}
+   }else if(proximity>=.23)g.menuSince=null;
+   return;
+  }
+  g.menuSince=null;g.menuArmed=false;
+  if(!g.down){g.down=true;g.since=now;g.origin=raw;}
   if(!g.armed)return;
   if(g.action==='stroke'){this.move(p);return;}
   if(g.action||now-g.since<100)return;
   if(this.menu){g.action='select';g.armed=false;if(this.hovered>=0)void this.choose(this.hovered);return;}
-  if(p.x<.20&&p.y<.15){g.action='menu';g.armed=false;this.showMenu(true);return;}
-  g.action='stroke';this.begin(p);
+  if(raw.x<.20&&raw.y<.15){g.action='menu';g.armed=false;this.showMenu(true);return;}
+  g.action='stroke';this.begin(g.origin??raw);this.move(p);
  }
  private async command(k:string){
   if(k==='play'){await this.play();return;}if(k==='stop'){this.stop();return;}
@@ -108,6 +127,7 @@ export class DrawMusic {
   const alive=new Set(curves.map(p=>p.id));for(const id of this.pathCache.keys())if(!alive.has(id))this.pathCache.delete(id);
   for(const curve of curves){if(curve.points.length<2)continue;let cache=this.pathCache.get(curve.id);if(!cache||cache.points!==curve.points||cache.count!==curve.points.length||cache.w!==w||cache.h!==h){const path=new Path2D();curve.points.forEach((p,i)=>i?path.lineTo(p.x*w,p.y*h):path.moveTo(p.x*w,p.y*h));cache={points:curve.points,count:curve.points.length,w,h,path};this.pathCache.set(curve.id,cache);}const path=cache.path;c.lineCap='round';c.lineJoin='round';c.shadowColor=curve.color;c.shadowBlur=12;c.strokeStyle=curve.color;c.lineWidth=this.width+3;c.globalAlpha=this.visual?.12:.35;c.stroke(path);c.globalAlpha=1;c.shadowBlur=3;if(!this.visual){c.strokeStyle=curve.color;c.lineWidth=this.width;c.stroke(path);c.shadowBlur=0;c.strokeStyle='#ffffffb0';c.lineWidth=Math.max(1,this.width*.26);c.stroke(path);}c.shadowBlur=0;if(this.selectedId===curve.id){c.strokeStyle='#ffffff55';c.lineWidth=this.width+7;c.setLineDash([3,9]);c.stroke(path);c.setLineDash([]);}}
   if(this.playing&&now!==null){const phase=unit(((Math.max(0,now-this.start))%(this.steps*this.stepSeconds))/(this.steps*this.stepSeconds));const x=(this.direction==='reverse'?1-phase:phase)*w;c.strokeStyle='#fff';c.lineWidth=2;c.shadowColor='#eef8ff';c.shadowBlur=15;c.beginPath();c.moveTo(x,0);c.lineTo(x,h);c.stroke();for(const hit of this.hits){const age=now-hit.at,duration=hit.event.length*this.stepSeconds*(hit.event.glide?1:.92);if(age<0||age>Math.max(.3,duration))continue;const progress=Math.min(hit.event.length,age/this.stepSeconds);const step=hit.event.step+progress;const hx=(this.direction==='reverse'?1-step/this.steps:step/this.steps)*w;let y=hit.event.y;const glide=hit.event.glide;if(glide?.length){let j=1;while(j<glide.length&&glide[j].step<progress)j++;const a=glide[j-1],b=glide[Math.min(j,glide.length-1)];const f=b.step>a.step?unit((progress-a.step)/(b.step-a.step)):0;y=unit(1-(a.midi+(b.midi-a.midi)*f-this.root)/(12*this.octaves));}const hy=y*h;const radius=12+Math.min(.3,age)*28;const glow=c.createRadialGradient(hx,hy,0,hx,hy,radius);glow.addColorStop(0,'#ffffff');glow.addColorStop(.25,'#bceaffb0');glow.addColorStop(1,'#bceaff00');c.fillStyle=glow;c.globalAlpha=age<duration?1:Math.max(0,1-age/.3);c.beginPath();c.arc(hx,hy,radius,0,Math.PI*2);c.fill();}c.globalAlpha=1;c.shadowBlur=0;}
-  if(this.cursor){c.strokeStyle='#fff';c.lineWidth=1.5;c.beginPath();c.arc(this.cursor.x*w,this.cursor.y*h,7,0,Math.PI*2);c.stroke();}
+  if(this.draft&&this.draft.points.length>1){const p=this.draft.points;const path=new Path2D();p.forEach((q,i)=>i?path.lineTo(q.x*w,q.y*h):path.moveTo(q.x*w,q.y*h));c.lineCap='round';c.lineJoin='round';c.shadowColor=this.draft.color;c.shadowBlur=18;c.strokeStyle=this.draft.color;c.lineWidth=this.width*.78;c.stroke(path);c.shadowBlur=0;c.strokeStyle='#ffffffd9';c.lineWidth=Math.max(1,this.width*.22);c.stroke(path);}
+  if(this.cursor){const x=this.cursor.x*w,y=this.cursor.y*h,painting=!!this.draft,color=this.menu?'#78dcff':palette[this.tone];c.shadowColor=color;c.shadowBlur=painting?18:6;c.strokeStyle=color;c.lineWidth=painting?2.5:1.5;c.beginPath();c.arc(x,y,painting?12:8,0,Math.PI*2);c.stroke();c.shadowBlur=0;c.fillStyle='#fff';c.beginPath();c.arc(x,y,painting?3:2,0,Math.PI*2);c.fill();}
  }
 }

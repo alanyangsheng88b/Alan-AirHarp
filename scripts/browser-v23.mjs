@@ -24,6 +24,15 @@ try{
  {at:0,hands:hand(.3,.45,.6)},{at:20,hands:hand(.3,.45,.2)},{at:140,hands:hand(.3,.45,.2)},
  {at:200,hands:hand(.45,.35,.2)},{at:260,hands:hand(.55,.45,.2)},{at:320,hands:hand(.55,.45,.6)}]);
  assert.equal((await state()).curves.length,3);
+ const fingers=(x,y,ratio,toneRatio)=>[{id:'right',x,y,ratio,toneRatio,indexX:x,indexY:y}];
+ const replay=frames=>page.evaluate(frames=>window.__airHarpTest.drawReplay(frames),frames);
+ await replay([{at:400,hands:fingers(.5,.5,.6,.6)},{at:440,hands:fingers(.5,.5,.6,.15)},{at:620,hands:fingers(.5,.5,.6,.15)}]);
+ assert.ok(await page.locator('.dm-wheel').isVisible(),'index/middle gesture opens menu');
+ await replay([{at:640,hands:fingers(.8,.5,.6,.15)},{at:660,hands:fingers(.8,.5,.2,.15)},{at:780,hands:fingers(.8,.5,.2,.15)}]);
+ assert.ok(await page.locator('.dm-wheel').isHidden(),'thumb/index confirms menu');
+ assert.equal((await state()).curves.length,3,'menu does not draw');
+ await replay([{at:810,hands:fingers(.8,.5,.6,.6)}]);
+ assert.equal(await page.locator('[data-dm-playback]').inputValue(),'glide');
  await page.locator('[data-dm=play]').click();
  await page.waitForFunction(()=>document.querySelector('.dm-status').textContent.includes('正在扫描'),{},{timeout:20000});
  let peak=0;for(let i=0;i<20;i++){await page.waitForTimeout(120);const s=await page.evaluate(()=>window.__airHarpTest.soundSamples());peak=Math.max(peak,s?.layer?.peak??0);}

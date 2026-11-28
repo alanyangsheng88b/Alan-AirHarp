@@ -15,6 +15,25 @@ export function appendPoint(points:DrawPoint[],p:DrawPoint,spacing=.003){
  if(last&&Math.hypot(last.x-q.x,last.y-q.y)<spacing)return false;
  points.push(q);return true;
 }
+/** Fill fast input gaps without inventing extra corners or exceeding the project limit. */
+export function appendStrokePoint(points:DrawPoint[],p:DrawPoint,spacing=.012){
+ if(!Number.isFinite(p.x)||!Number.isFinite(p.y)||points.length>=4096)return false;
+ const q={x:unit(p.x),y:unit(p.y)},last=points.at(-1);
+ if(!last)return appendPoint(points,q);
+ const distance=Math.hypot(q.x-last.x,q.y-last.y);
+ if(distance<.002)return false;
+ const count=Math.min(4096-points.length,Math.max(1,Math.ceil(distance/spacing)));
+ for(let i=1;i<=count;i++)points.push({x:last.x+(q.x-last.x)*i/count,y:last.y+(q.y-last.y)*i/count});
+ return true;
+}
+/** Scale-independent index/middle proximity; require extended fingers, not a fist. */
+export function toneGestureRatio(lm:readonly {x:number;y:number}[],w:number,h:number){
+ if(lm.length<21||!lm.every(p=>Number.isFinite(p.x)&&Number.isFinite(p.y)))return Infinity;
+ const d=(a:number,b:number)=>Math.hypot((lm[a].x-lm[b].x)*w,(lm[a].y-lm[b].y)*h);
+ const palm=Math.max(d(0,9),d(5,17),1);
+ if(d(8,5)<palm*.48||d(12,9)<palm*.48)return Infinity;
+ return d(8,12)/palm;
+}
 export function smoothPoints(points:DrawPoint[]):DrawPoint[]{
  return points.map((p,i)=>i===0||i===points.length-1?{...p}:{x:(points[i-1].x+2*p.x+points[i+1].x)/4,y:(points[i-1].y+2*p.y+points[i+1].y)/4});
 }
