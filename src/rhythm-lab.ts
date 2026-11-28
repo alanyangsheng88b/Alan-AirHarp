@@ -127,6 +127,7 @@ export class RhythmLab{
  setWarm(warm:boolean){this.root.classList.toggle('rl-warm',warm);}
  get bpm(){return this.p.bpm;}
  get playbackPhase(){return wrap(this.position());}
+ get playbackPosition(){return Math.max(0,this.position());}
  get isPlaying(){return this.playing;}
  private position(){return this.playing?this.offset+(Tone.immediate()-this.anchor)/this.bar:this.offset;}
  private async toggle(){if(this.playing){this.pause();return;}try{await this.unlock();if(!this.active||this.audio.audioState!=='running')return;this.anchor=Tone.immediate()+.04;this.scheduled=this.offset;this.playing=true;this.timer=window.setInterval(()=>this.schedule(),20);this.schedule();this.el('play').textContent='Ⅱ 暂停';}catch(e){this.message(String(e));}}
