@@ -1,0 +1,11 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {appendPoint,compileDrawing,midiFor,reverseEvents,smoothPoints,type DrawCurve} from '../src/draw-music-model.ts';
+const curve=(points:DrawCurve['points'],id=1):DrawCurve=>({id,points,tone:0,color:'#fff'});
+test('higher position maps to higher pentatonic note',()=>{assert.ok(midiFor(0)>midiFor(1));assert.equal(midiFor(1),48);assert.equal(midiFor(0),84);});
+test('horizontal line merges adjacent steps into a single held gate',()=>{const e=compileDrawing([curve([{x:0,y:.5},{x:1,y:.5}])],16);assert.equal(e.length,1);assert.equal(e[0].length,16);assert.equal(e[0].step,0);});
+test('closed shape yields simultaneous distinct notes, deduplicates shared points',()=>{const e=compileDrawing([curve([{x:.1,y:.2},{x:.9,y:.2},{x:.9,y:.8},{x:.1,y:.8},{x:.1,y:.2}])],16);const mid=e.filter(a=>a.step<=8&&a.step+a.length>8);assert.equal(mid.length,2);assert.notEqual(mid[0].midi,mid[1].midi);assert.equal(new Set(e.map(a=>a.curveId+':'+a.step+':'+a.midi)).size,e.length);});
+test('vertical segment triggers one bounded event',()=>{const e=compileDrawing([curve([{x:.5,y:.1},{x:.5,y:.9}])],16);assert.equal(e.length,1);assert.equal(e[0].step,8);});
+test('two different curves may trigger the same pitch simultaneously',()=>{const p=[{x:.2,y:.5},{x:.7,y:.5}];const e=compileDrawing([curve(p,1),curve(p,2)],16);assert.equal(e.length,2);assert.equal(e[0].step,e[1].step);assert.notEqual(e[0].curveId,e[1].curveId);});
+test('reverse scan preserves duration and reverses event start',()=>{const e=compileDrawing([curve([{x:.1,y:.2},{x:.4,y:.2}])],16);const r=reverseEvents(e,16);assert.equal(r[0].step,16-e[0].step-e[0].length);assert.equal(r[0].length,e[0].length);assert.deepEqual(reverseEvents(r,16),e);});
+test('point sampling rejects invalid and jitter points; smoothing preserves endpoints',()=>{const p=[{x:0,y:0}];assert.equal(appendPoint(p,{x:.0001,y:.0001}),false);assert.equal(appendPoint(p,{x:NaN,y:0}),false);assert.equal(appendPoint(p,{x:.5,y:.8}),true);appendPoint(p,{x:1,y:1});const q=smoothPoints(p);assert.deepEqual(q[0],p[0]);assert.deepEqual(q[2],p[2]);assert.ok(q[1].y<p[1].y);});
