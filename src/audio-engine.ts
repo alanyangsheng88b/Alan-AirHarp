@@ -1,3 +1,4 @@
+import {VisualEventBus,rhythmKind} from './vj/audio-reactive';
 import * as Tone from 'tone';
 import {sanitizeNodeDSP,type NodeDSP} from './node-dsp-model';
 import {TrackRack} from './track-fx-engine';
@@ -265,6 +266,7 @@ export class AudioEngine {
   }
   rhythmHit(kind:'kick'|'snare'|'hat'|'pluck'|'clap'|'open'|'tom'|'rim'|'bell'|'bass'|'synth',velocity:number,at:number,track?:number,midi=60,gate=.1,patch?:Patch,dsp?:NodeDSP):void {
     if(!this.started)return;
+    this.visualEvents.emit({kind:rhythmKind(kind),at,velocity,midi});
     if(kind==='pluck'||kind==='bass'||kind==='synth'){this.pluckAt(kind==='bass'?midi-12:midi,velocity*.55,Math.max(25,gate*1000),at,undefined,track,patch,dsp);return;}
     const event=this.eventRoute(track,dsp,at,gate),input=event?.input??this.trackInput(track),id=track??-1;let drums=event?undefined:this.rhythmDrums.get(id);
     if(!drums){
@@ -296,6 +298,7 @@ export class AudioEngine {
   get modulationClock(){return this.started&&this.audioState==='running'?Tone.immediate():null;}
   get modulationEnvelope(){return this.soundDesign?.envelope??0;}
   get effectiveSoundPatch(){return {...this.soundPatch};}
+  readonly visualEvents=new VisualEventBus();
   private analysisTaps=new Map<string,AnalyserNode>();private analysisSplitters=new Map<string,ChannelSplitterNode>();
   private analysisPoint(key:string):Tone.ToneAudioNode|AudioNode|undefined{
     if(key==='voice')return this.voiceBus;if(key==='performance')return this.masterGain;if(key==='mix')return this.outputBus;if(key==='prelimit')return this.compressor;if(key==='postlimit')return this.limiter;if(key==='distortion')return this.saturator;if(key==='filter')return this.filter;if(key==='eq')return this.eq;
@@ -316,6 +319,7 @@ export class AudioEngine {
   scheduleDrawing(midi:number,velocity:number,duration:number,at:number,patch:Patch,pitchPath?:readonly {seconds:number;midi:number}[]){
     if(!this.started||this.audioState!=='running')return null;
     const voice=this.soundDesign?.trigger(midiToFreq(midi),velocity,at,duration,sanitize({...patch,enabled:true}),false,undefined,false,pitchPath?.map(p=>({seconds:p.seconds,hz:midiToFreq(p.midi)})));
+    if(voice)this.visualEvents.emit({kind:'melody',at,velocity,midi});
     return voice?{end:voice.end,stop:()=>voice.fade()}:null;
   }
   auditionTrack(track:number){if(!this.started||this.audioState!=='running'||this.switching||!this.voices.length||!this.trackInput(track))return false;/* Use the scheduled audio clock and allow slow-attack voices to become audible, including under software-rendered browser load. */this.pluckAt(69,.7,1200,Tone.now()+.05,undefined,track);return true;}
@@ -530,6 +534,7 @@ export class AudioEngine {
 
   noteOn(midi: number, velocity: number,patch?:Patch): void {
     if (!this.started || this.switching || this.voices.length === 0) return;
+    if(track===undefined)this.visualEvents.emit({kind:'melody',at,velocity,midi});
     const voice = this.voices[this.nextVoiceIndex];
     this.nextVoiceIndex = (this.nextVoiceIndex + 1) % this.voices.length;
     this.generation.set(voice, (this.generation.get(voice) ?? 0) + 1);
