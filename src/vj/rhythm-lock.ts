@@ -10,7 +10,7 @@ export class RhythmLock{
   const dt=Math.max(0,Math.min(.1,i.dt)),period=60/Math.max(30,Math.min(240,i.bpm)),drive=clamp(i.drive);
   if(i.internal!==this.wasInternal){this.external=0;this.phaseAnchor=null;this.prev=-1;this.prevBar=-1;}
   if(!i.audible&&!i.internal){this.phaseAnchor=null;this.prev=-1;this.prevBar=-1;}
-  const locked=i.internal||(i.audible&&i.confidence>=.7);
+  const locked=i.internal||(i.audible&&i.confidence>=.7);if(!locked&&!i.internal){this.phaseAnchor=null;this.prev=-1;this.prevBar=-1;}
   if(!i.internal&&locked){if(this.phaseAnchor===null){if(i.onset)this.phaseAnchor=i.now;}else if(i.onset){const n=(i.now-this.phaseAnchor)/period,err=n-Math.round(n);if(Math.abs(err)<.25)this.phaseAnchor+=err*period*.2;}if(this.phaseAnchor!==null)this.external=Math.max(0,(i.now-this.phaseAnchor)/period);}
   const beatsPerBar=i.internal?Math.max(.25,i.beatsPerBar??4):4;
   const pos=i.internal?Math.max(0,i.position)*beatsPerBar:this.external,bar=Math.floor(pos/beatsPerBar+1e-9),index=Math.floor(pos+1e-9);

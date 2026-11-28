@@ -9,7 +9,7 @@ export const rhythmKind=(k:string):VJKind=>k==='kick'?'kick':k==='bass'?'bass':k
 export class VisualEventBus{
  private queue:VJEvent[]=[];
  emit(e:VJEvent){if(!Number.isFinite(e.at))return;this.queue.push({...e,velocity:clamp(e.velocity)});this.queue.sort((a,b)=>a.at-b.at);if(this.queue.length>256)this.queue.splice(0,this.queue.length-256);}
- drain(now:number,offset=0){const result:VJEvent[]=[];const t=now+offset;while(this.queue.length&&this.queue[0].at<=t){const e=this.queue.shift()!;if(t-e.at<.25)result.push(e);}return result;}
+ drain(now:number,offset=0,maxAge=.25){const result:VJEvent[]=[];const t=now+offset;while(this.queue.length&&this.queue[0].at<=t){const e=this.queue.shift()!;if(t-e.at<maxAge)result.push(e);}return result;}
  clear(){this.queue.length=0;}
 }
 export class AudioReactiveEngine{

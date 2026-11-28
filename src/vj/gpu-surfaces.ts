@@ -10,17 +10,17 @@ vec3 sky(vec3 d){
  return c;
 }
 `;
-const uniformSet=()=>({uTime:{value:0},uBass:{value:0},uKick:{value:0},uHigh:{value:0},uMid:{value:0}});
+const uniformSet=()=>({uTime:{value:0},uBass:{value:0},uKick:{value:0},uHigh:{value:0},uMid:{value:0},uSnare:{value:0},uMelody:{value:0},uBeatPhase:{value:0}});
 type U=ReturnType<typeof uniformSet>;
-function feed(u:U,f:Signal){u.uTime.value=f.time;u.uBass.value=Math.min(1.4,f.power*Math.max(f.bass,f.low*.8));u.uKick.value=Math.min(1.4,f.power*Math.max(f.kick,f.onset*.6));u.uHigh.value=Math.min(1.4,f.power*Math.max(f.hat,f.high));u.uMid.value=Math.min(1.4,f.power*f.mid);}
-const head=`uniform float uTime,uBass,uKick,uHigh,uMid; varying vec3 vWorld,vNormal; varying float vHeight;`;
+function feed(u:U,f:Signal){u.uTime.value=f.time;u.uBass.value=Math.min(1.4,f.power*Math.max(f.bass,f.low*.8));u.uKick.value=Math.min(1.4,f.power*Math.max(f.kick,f.onset*.6));u.uHigh.value=Math.min(1.4,f.power*Math.max(f.hat,f.high));u.uMid.value=Math.min(1.4,f.power*f.mid);u.uSnare.value=f.snare*f.power;u.uMelody.value=f.melody*f.power;u.uBeatPhase.value=f.beatPhase;}
+const head=`uniform float uTime,uBass,uKick,uHigh,uMid,uSnare,uMelody,uBeatPhase; varying vec3 vWorld,vNormal; varying float vHeight;`;
 export function createFerrofluid():VJScene{
  const root=new T.Group(),u=uniformSet();
  const g=new T.SphereGeometry(1.38,112,72);
  const material=new T.ShaderMaterial({uniforms:u,vertexShader:head+`
  float shape(vec3 n){
   float a=sin(n.x*11.+n.y*4.+uTime*.75)*sin(n.z*10.-n.y*5.-uTime*.55);
-  float b=sin(n.y*12.+n.z*3.+uTime*.45)*cos(n.x*9.-n.z*2.);
+  float b=sin(n.y*12.+n.z*3.+uTime*.45+uMelody*2.)*cos(n.x*9.-n.z*2.);
   float spike=pow(clamp(.52+.28*a+.22*b,0.,1.),7.);
   return 1.35+spike*(.43+uBass*1.85)+.045*sin(n.y*17.+uTime*2.)*uMid-.24*uKick;
  }
@@ -54,7 +54,7 @@ export function createOcean():VJScene{
  q+=wave(p,normalize(vec2(1.,.4)),1.4,amp,1.55);
  q+=wave(p,normalize(vec2(-.3,1.)),2.1,amp*.6,2.1);
  q+=wave(p,normalize(vec2(.7,-.8)),4.3,.06+uMid*.07,3.1);
- q.y+=sin(length(p)*4.-uTime*5.)*uKick*.18*exp(-length(p)*.18);return q;}
+ q.y+=sin(length(p)*4.-uBeatPhase*6.283)*uKick*.32*exp(-length(p)*.18);q.y+=sin(p.x*19.+p.y*13.-uTime*8.)*uHigh*.025+sin(length(p)*9.-uTime*4.)*uSnare*.08;return q;}
  void main(){vec2 p=position.xz;vec3 q=water(p),dx=water(p+vec2(.025,0.))-q,dz=water(p+vec2(0.,.025))-q;
  vNormal=normalize(mat3(modelMatrix)*normalize(cross(dz,dx)));vWorld=(modelMatrix*vec4(q,1.)).xyz;vHeight=q.y;
  gl_Position=projectionMatrix*viewMatrix*vec4(vWorld,1.);}
