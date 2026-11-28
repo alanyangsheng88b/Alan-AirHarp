@@ -1,6 +1,6 @@
 export type DrawPoint={x:number;y:number};
 export type DrawCurve={id:number;points:DrawPoint[];tone:number;color:string};
-export type DrawEvent={step:number;midi:number;curveId:number;length:number;y:number;glide?:{step:number;midi:number}[]};
+export type DrawEvent={step:number;midi:number;curveId:number;length:number;y:number;endY?:number;glide?:{step:number;midi:number}[]};
 export const unit=(n:number)=>Math.max(0,Math.min(1,n));
 export const pentatonic=[0,3,5,7,10];
 export const drawScales:Record<string,readonly number[]>={minorPentatonic:pentatonic,majorPentatonic:[0,2,4,7,9],major:[0,2,4,5,7,9,11],minor:[0,2,3,5,7,8,10],chromatic:[0,1,2,3,4,5,6,7,8,9,10,11]};
@@ -73,7 +73,7 @@ export function compileGlides(curves:readonly DrawCurve[],steps=32,root=48,octav
   const sample:DrawPoint[]=[from];
   for(let i=1;i<p.length-1;i++)if(p[i].x-sample[sample.length-1].x>=.002)sample.push(p[i]);
   sample.push(to);
-  events.push({step:from.x*steps,midi:pitch(from.y),curveId:c.id,length:width,y:from.y,glide:sample.map(q=>({step:(q.x-from.x)*steps,midi:pitch(q.y)}))});
+  events.push({step:from.x*steps,midi:pitch(from.y),curveId:c.id,length:width,y:from.y,endY:to.y,glide:sample.map(q=>({step:(q.x-from.x)*steps,midi:pitch(q.y)}))});
  }
  return events.sort((a,b)=>a.step-b.step||a.midi-b.midi||a.curveId-b.curveId);
 }
@@ -87,5 +87,25 @@ export function compilePerformance(curves:readonly DrawCurve[],steps:number,root
 export function reverseEvents(events:readonly DrawEvent[],steps:number):DrawEvent[]{
  return events.map(e=>{const g=e.glide;if(!g?.length)return {...e,step:steps-e.step-e.length};
  const glide=g.map(p=>({step:e.length-p.step,midi:p.midi})).reverse();
- return {...e,step:steps-e.step-e.length,midi:glide[0].midi,y:e.y,glide};}).sort((a,b)=>a.step-b.step||a.midi-b.midi||a.curveId-b.curveId);
+ return {...e,step:steps-e.step-e.length,midi:glide[0].midi,y:e.endY??e.y,endY:e.y,glide};}).sort((a,b)=>a.step-b.step||a.midi-b.midi||a.curveId-b.curveId);
+}
+
+/** Standard MIDI file, format 0; glides are exported as quantized note events by caller. */
+export function drawingMidi(events:readonly DrawEvent[],curves:readonly DrawCurve[],bpm:number,density:number):Uint8Array{
+ const ppq=480,programs=[0,9,48,12,33,81,46,80],tick=ppq*4/density;
+ const entries:{at:number;order:number;bytes:number[]}[]=[];
+ const tempo=Math.round(60000000/Math.max(40,Math.min(200,bpm)));
+ entries.push({at:0,order:0,bytes:[0xff,0x51,3,(tempo>>16)&255,(tempo>>8)&255,tempo&255]});
+ for(let ch=0;ch<8;ch++)entries.push({at:0,order:0,bytes:[0xc0|ch,programs[ch]]});
+ const notes=new Map<string,{ch:number;midi:number;start:number;end:number}[]>();
+ for(const e of events){const ch=curves.find(c=>c.id===e.curveId)?.tone??0,midi=Math.round(e.midi),start=Math.max(0,Math.round(e.step*tick)),end=Math.max(start+1,Math.round((e.step+e.length*.92)*tick));const k=ch+':'+midi;const list=notes.get(k)??[];list.push({ch,midi,start,end});notes.set(k,list);}
+ for(const group of notes.values()){
+  group.sort((a,b)=>a.start-b.start);const merged:typeof group=[];
+  for(const n of group){const p=merged[merged.length-1];if(p&&p.end>=n.start)p.end=Math.max(p.end,n.end);else merged.push({...n});}
+  for(const n of merged){entries.push({at:n.start,order:2,bytes:[0x90|n.ch,n.midi,90]},{at:n.end,order:1,bytes:[0x80|n.ch,n.midi,0]});}
+ }
+ entries.sort((a,b)=>a.at-b.at||a.order-b.order);
+ const vlq=(n:number)=>{const b=[n&127];while((n>>=7)>0)b.unshift((n&127)|128);return b;};
+ const track:number[]=[];let previous=0;for(const e of entries){track.push(...vlq(e.at-previous),...e.bytes);previous=e.at;}track.push(0,0xff,0x2f,0);
+ const l=track.length;return Uint8Array.from([0x4d,0x54,0x68,0x64,0,0,0,6,0,0,0,1,ppq>>8,ppq&255,0x4d,0x54,0x72,0x6b,(l>>>24)&255,(l>>>16)&255,(l>>>8)&255,l&255,...track]);
 }
