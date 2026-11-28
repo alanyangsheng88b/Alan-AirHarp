@@ -1,5 +1,5 @@
 export type DrawPoint={x:number;y:number};
-export type DrawCurve={id:number;points:DrawPoint[];tone:number;color:string};
+export type DrawCurve={id:number;points:DrawPoint[];tone:number;color:string;rawPoints?:DrawPoint[]};
 export type DrawEvent={step:number;midi:number;curveId:number;length:number;y:number;endY?:number;glide?:{step:number;midi:number}[]};
 export const unit=(n:number)=>Math.max(0,Math.min(1,n));
 export const pentatonic=[0,3,5,7,10];
@@ -137,4 +137,75 @@ export function drawingMidi(events:readonly DrawEvent[],curves:readonly DrawCurv
  const vlq=(n:number)=>{const b=[n&127];while((n>>=7)>0)b.unshift((n&127)|128);return b;};
  const track:number[]=[];let previous=0;for(const e of entries){track.push(...vlq(e.at-previous),...e.bytes);previous=e.at;}track.push(0,0xff,0x2f,0);
  const l=track.length;return Uint8Array.from([0x4d,0x54,0x68,0x64,0,0,0,6,0,0,0,1,ppq>>8,ppq&255,0x4d,0x54,0x72,0x6b,(l>>>24)&255,(l>>>16)&255,(l>>>8)&255,l&255,...track]);
+}
+
+export type ShapeRepair='off'|'light'|'standard'|'strong';
+export type ShapeKind='free'|'circle'|'heart'|'star'|'fish'|'arc'|'wave';
+const dist=(a:DrawPoint,b:DrawPoint)=>Math.hypot(a.x-b.x,a.y-b.y);
+function resample(p:readonly DrawPoint[],count:number):DrawPoint[]{
+ if(p.length<2)return p.map(q=>({...q}));
+ const lengths=[0];for(let i=1;i<p.length;i++)lengths.push(lengths[i-1]+dist(p[i-1],p[i]));
+ const total=lengths.at(-1)!;if(total<1e-8)return p.map(q=>({...q}));
+ let j=1;return Array.from({length:count},(_,i)=>{const d=total*i/(count-1);while(j<p.length-1&&lengths[j]<d)j++;const f=(d-lengths[j-1])/Math.max(1e-8,lengths[j]-lengths[j-1]);return{x:p[j-1].x+(p[j].x-p[j-1].x)*f,y:p[j-1].y+(p[j].y-p[j-1].y)*f};});
+}
+function bounds(p:readonly DrawPoint[]){let x=Infinity,y=Infinity,r=-Infinity,b=-Infinity;for(const q of p){x=Math.min(x,q.x);y=Math.min(y,q.y);r=Math.max(r,q.x);b=Math.max(b,q.y);}return{x,y,w:r-x,h:b-y};}
+const normalized=(p:readonly DrawPoint[])=>{const b=bounds(p);return p.map(q=>({x:(q.x-b.x)/Math.max(.0001,b.w),y:(q.y-b.y)/Math.max(.0001,b.h)}));};
+const templates: {kind:ShapeKind;closed:boolean;p:DrawPoint[]}[]=[];
+for(const kind of ['circle','heart','star','fish','arc','wave'] as const){
+ const closed=kind!=='arc'&&kind!=='wave';
+ const p=Array.from({length:129},(_,i)=>{const u=i/128,t=u*Math.PI*2;
+  if(kind==='circle')return{x:Math.cos(t),y:Math.sin(t)};
+  if(kind==='heart')return{x:16*Math.sin(t)**3,y:-(13*Math.cos(t)-5*Math.cos(2*t)-2*Math.cos(3*t)-Math.cos(4*t))};
+  if(kind==='star'){const k=Math.min(9,Math.floor(u*10)),f=u*10-k;const v=(n:number)=>({x:Math.sin(n*Math.PI/5)*(n%2?.42:1),y:-Math.cos(n*Math.PI/5)*(n%2?.42:1)});const a=v(k),b=v(k+1);return{x:a.x+(b.x-a.x)*f,y:a.y+(b.y-a.y)*f};}
+  if(kind==='fish')return{x:Math.cos(t),y:.6*Math.sin(t)+.45*Math.sin(2*t)};
+  if(kind==='arc')return{x:Math.cos(Math.PI*u),y:-Math.sin(Math.PI*u)};
+  return{x:u,y:Math.sin(t*2)};
+ });
+ templates.push({kind,closed,p:normalized(resample(p,closed?65:64))});
+}
+/** Arc-length smoothing and confidence-gated template blending, never mutates the original. */
+export function repairDrawing(raw:readonly DrawPoint[],level:ShapeRepair):{points:DrawPoint[];kind:ShapeKind}{
+ const original=raw.map(p=>({...p}));if(level==='off'||raw.length<3)return{points:original,kind:'free'};
+ const b=bounds(raw),extent=Math.hypot(b.w,b.h);if(extent<.015)return{points:original,kind:'free'};
+ const closed=raw.length>=5&&Math.min(b.w,b.h)>.055&&dist(raw[0],raw[raw.length-1])<=Math.min(.065,extent*(level==='strong'?.18:level==='standard'?.11:.06));
+ const count=Math.min(512,Math.max(12,raw.length));let points=resample(raw,count);
+ for(let i=0;i<(level==='strong'?4:level==='standard'?2:1);i++)points=smoothPoints(points);
+ if(closed)points[points.length-1]={...points[0]};
+ if(level==='light'||Math.min(b.w,b.h)<.06)return{points,kind:'free'};
+ const sample=normalized(resample(points,closed?65:64)).slice(0,64);
+ let best:{kind:ShapeKind;error:number;p:DrawPoint[]}|null=null;
+ for(const t of templates){if(t.closed!==closed)continue;const base=t.p.slice(0,64);
+  for(const reverse of [false,true])for(const flip of [false,true])for(let shift=0;shift<(closed?64:1);shift++){
+   const p=sample.map((_,i)=>{const k=closed?(shift+(reverse?64-i:i))%64:reverse?63-i:i;const q=base[k];return{x:q.x,y:flip?1-q.y:q.y};});
+   const error=Math.sqrt(p.reduce((s,q,i)=>s+dist(q,sample[i])**2,0)/64);
+   if(!best||error<best.error)best={kind:t.kind,error,p};
+  }
+ }
+ if(!best||best.error>(level==='strong'?.135:.085))return{points,kind:'free'};
+ const mix=level==='strong'?.82:.42,src=resample(points,closed?65:64);
+ const result=src.map((q,i)=>{const v=best!.p[i%64];return{x:unit(q.x*(1-mix)+(b.x+v.x*b.w)*mix),y:unit(q.y*(1-mix)+(b.y+v.y*b.h)*mix)};});
+ if(closed)result[result.length-1]={...result[0]};else{result[0]={...raw[0]};result[result.length-1]={...raw[raw.length-1]};}
+ return{points:result,kind:best.kind};
+}
+export function nearestScaleNote(midi:number,root:number,scale:readonly number[]):number{
+ let best=root;for(let n=Math.floor(midi)-12;n<=Math.ceil(midi)+12;n++)if(scale.includes(((n-root)%12+12)%12)&&Math.abs(n-midi)<Math.abs(best-midi))best=n;
+ return best;
+}
+/** Keep scan-time alignment and polyphony; simplify rapid pitch changes per curve. */
+export function optimizeDrawing(events:readonly DrawEvent[],steps:number,root:number,scale:readonly number[],density:number,melody:boolean,rhythm:boolean):DrawEvent[]{
+ const q=rhythm?Math.max(1,density/8):1;
+ const result:DrawEvent[]=[];const prev=new Map<number,DrawEvent>();
+ for(const e of [...events].sort((a,b)=>a.step-b.step||a.midi-b.midi)){
+  const step=rhythm?Math.min(steps-q,Math.round(e.step/q)*q):e.step;
+  let midi=nearestScaleNote(e.midi,root,scale);const last=prev.get(e.curveId);
+  if(melody&&last&&last.step<step&&step-last.step<=q*2&&Math.abs(midi-last.midi)>7){
+   midi=nearestScaleNote(last.midi+Math.sign(midi-last.midi)*7,root,scale);
+  }
+  const length=Math.max(.25,Math.min(steps-step,rhythm?Math.max(q,Math.round(e.length/q)*q):e.length));
+  const duplicate=result.find(v=>v.curveId===e.curveId&&v.midi===midi&&v.step+v.length>=step&&v.step<=step);
+  if(duplicate){duplicate.length=Math.min(steps-duplicate.step,Math.max(duplicate.length,step+length-duplicate.step));continue;}
+  const next:DrawEvent={...e,step,midi,length,glide:undefined,endY:undefined};
+  result.push(next);prev.set(e.curveId,next);
+ }
+ return result.sort((a,b)=>a.step-b.step||a.midi-b.midi);
 }
