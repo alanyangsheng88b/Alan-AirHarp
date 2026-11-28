@@ -1,0 +1,6 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {AutoDirector} from '../src/vj/auto-director.ts';
+test('silence never cuts and section settles quietly',()=>{const d=new AutoDirector();for(let i=0;i<120;i++){const s=d.update({rms:0,low:0,high:0,onset:0},.1,i*.1,Math.floor(i/10),true);assert.equal(s.switchScene,false);assert.equal(s.section,'quiet');}});
+test('energy rise is recognized and cuts only on bar boundaries with cooldown',()=>{const d=new AutoDirector();let drop=false,build=false;const cuts:number[]=[];let prev=-1;for(let i=0;i<300;i++){const strong=i>=60&&i<180;const bar=Math.floor(i/20);const s=d.update(strong?{rms:.22,low:.8,high:.5,onset:.8}:{rms:.02,low:.05,high:.04,onset:.03},.1,i*.1,bar,true);drop||=s.section==='drop';build||=s.section==='build';if(s.switchScene){assert.notEqual(bar,prev);cuts.push(bar);}prev=bar;}assert.ok(drop||build);assert.ok(cuts.length>0);for(let i=1;i<cuts.length;i++)assert.ok(cuts[i]-cuts[i-1]>=4);});
+test('manual mode never changes scene',()=>{const d=new AutoDirector();for(let i=0;i<100;i++)assert.equal(d.update({rms:.3,low:.9,high:.8,onset:1},.1,i*.1,Math.floor(i/10),false).switchScene,false);});

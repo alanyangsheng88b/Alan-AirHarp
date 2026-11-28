@@ -5,7 +5,7 @@ const browser=await chromium.launch({headless:true,args:['--use-gl=angle','--use
 const report={scenes:[],errors:[]};
 try{
  const page=await browser.newPage({viewport:{width:1280,height:900}});
- page.on('pageerror',e=>report.errors.push(e.message));
+ page.on('pageerror',e=>report.errors.push(e.message));page.on('console',m=>{if(m.type()==='error'&&/Shader Error|VALIDATE_STATUS|GL_INVALID|shader compilation/i.test(m.text()))report.errors.push(m.text());});
  await page.goto('http://127.0.0.1:4173/?smoke',{waitUntil:'domcontentloaded'});
  await page.locator('#mode-vj').click({timeout:30000});
  await page.locator('#vj-canvas').waitFor({state:'visible'});
@@ -28,7 +28,7 @@ try{
  await page.locator('#vj-power').evaluate(el=>{el.value='10';el.dispatchEvent(new Event('input',{bubbles:true}));});
  await page.locator('#vj-load').click();
  assert.equal(await page.locator('#vj-power').inputValue(),'145');
- await page.locator('#vj-reduce').uncheck();
+ await page.locator('#vj-reduce').uncheck();await page.locator('#vj-film summary').click();await page.locator('#vj-second').selectOption('6');await page.locator('#vj-blend-mode').selectOption('screen');await page.locator('#vj-education summary').click();await page.locator('#vj-education .vj-waveforms').waitFor({state:'visible'});
  await page.locator('#vj-scene').selectOption('11');
  await page.waitForFunction(()=>document.querySelector('#vj-name')?.textContent==='粒子星系');
  await mkdir('screenshots',{recursive:true});
