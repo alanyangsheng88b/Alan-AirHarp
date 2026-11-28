@@ -1,0 +1,39 @@
+import { chromium } from 'playwright';
+import { mkdir, writeFile } from 'node:fs/promises';
+import assert from 'node:assert/strict';
+const browser=await chromium.launch({headless:true,args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--autoplay-policy=no-user-gesture-required']});
+const report={scenes:[],errors:[]};
+try{
+ const page=await browser.newPage({viewport:{width:1280,height:900}});
+ page.on('pageerror',e=>report.errors.push(e.message));
+ await page.goto('http://127.0.0.1:4173/?smoke',{waitUntil:'domcontentloaded'});
+ await page.locator('#mode-vj').click({timeout:30000});
+ await page.locator('#vj-canvas').waitFor({state:'visible'});
+ await page.waitForFunction(()=>document.querySelector('#vj-fps')?.textContent?.includes('FPS')&&!document.querySelector('#vj-fps')?.textContent?.includes('—'),{},{timeout:20000});
+ const options=await page.locator('#vj-scene option').count();assert.equal(options,20);
+ // Fast scene switching intentionally bypasses fades in reduced-motion mode.
+ await page.locator('#vj-reduce').check();
+ for(let i=0;i<options;i++){
+   const label=await page.locator('#vj-scene option').nth(i).textContent();
+   await page.locator('#vj-scene').selectOption(String(i));
+   await page.waitForTimeout(140);
+   const title=await page.locator('#vj-name').textContent();
+   assert.ok(label.includes(title),label+' != '+title);
+   assert.ok(await page.locator('#vj-canvas').evaluate(c=>c.width>1&&c.height>1));
+   report.scenes.push(title);
+ }
+ await page.locator('#vj-style').selectOption('hard-techno');
+ assert.equal(await page.locator('#vj-bpm').inputValue(),'160');
+ await page.locator('#vj-save').click();
+ await page.locator('#vj-power').fill('10');
+ await page.locator('#vj-load').click();
+ assert.equal(await page.locator('#vj-power').inputValue(),'145');
+ await page.locator('#vj-reduce').uncheck();
+ await page.locator('#vj-scene').selectOption('11');
+ await page.waitForFunction(()=>document.querySelector('#vj-name')?.textContent==='粒子星系');
+ await mkdir('screenshots',{recursive:true});
+ await page.locator('.vj-studio').screenshot({path:'screenshots/v24-vj.png'});
+ await page.locator('#vj-close').click();assert.equal(await page.locator('.vj-studio').isVisible(),false);
+ await page.locator('#mode-harp').click();await page.locator('#mode-vj').click();await page.locator('#vj-canvas').waitFor({state:'visible'});
+ assert.deepEqual(report.errors,[]);
+}finally{await mkdir('screenshots',{recursive:true});await writeFile('screenshots/v24-vj-report.json',JSON.stringify(report,null,2));await browser.close();}
