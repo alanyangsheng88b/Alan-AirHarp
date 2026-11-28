@@ -12,8 +12,19 @@ try{
  const b=await canvas.boundingBox();assert.ok(b);
  const point=(x,y)=>({x:b.x+x*b.width,y:b.y+y*b.height});
  const draw=async points=>{let p=point(...points[0]);await page.mouse.move(p.x,p.y);await page.mouse.down();for(const q of points.slice(1)){p=point(...q);await page.mouse.move(p.x,p.y,{steps:6});}await page.mouse.up();};
- await draw([[.15,.3],[.75,.3],[.75,.7],[.15,.7],[.15,.3]]);
+ assert.equal(await page.locator('[data-dm-live]').inputValue(),'live');
+ assert.equal(await page.locator('[data-dm-repair]').inputValue(),'standard');
+ const p0=point(.15,.3),p1=point(.75,.3);
+ await page.mouse.move(p0.x,p0.y);await page.mouse.down();await page.mouse.move(p1.x,p1.y,{steps:12});
+ let livePeak=0;
+ for(let i=0;i<20;i++){await page.waitForTimeout(120);const s=await page.evaluate(()=>window.__airHarpTest.soundSamples());livePeak=Math.max(livePeak,s?.layer?.peak??0);if(livePeak>0.00001)break;}
+ assert.ok(livePeak>0.00001,'sound must be audible before pointer release');
+ assert.equal((await state()).curves.length,0,'draft not yet finalized');
+ for(const q of [[.75,.7],[.15,.7],[.15,.3]]){const p=point(...q);await page.mouse.move(p.x,p.y,{steps:6});}await page.mouse.up();
  assert.equal((await state()).curves.length,1);
+ const repaired=(await state()).curves[0];assert.ok(repaired.rawPoints?.length>2,'raw geometry retained');
+ await page.locator('[data-dm=original]').click();assert.deepEqual((await state()).curves[0].points,repaired.rawPoints);
+ await page.locator('[data-dm=undo]').click();assert.deepEqual((await state()).curves[0].points,repaired.points);
  await page.locator('.dm-tone-trigger').click();assert.ok(await page.locator('.dm-wheel').isVisible());
  await page.locator('[data-dm-tone="1"]').click();assert.equal((await state()).curves[0].tone,1);
  await draw([[.25,.45],[.85,.2]]);assert.equal((await state()).curves.length,2);
@@ -33,6 +44,7 @@ try{
  assert.equal((await state()).curves.length,3,'menu does not draw');
  await replay([{at:810,hands:fingers(.8,.5,.6,.6)}]);
  assert.equal(await page.locator('[data-dm-playback]').inputValue(),'glide');
+ await page.locator('[data-dm-live]').selectOption('scan');
  await page.locator('[data-dm=play]').click();
  await page.waitForFunction(()=>document.querySelector('.dm-status').textContent.includes('正在扫描'),{},{timeout:20000});
  let peak=0;for(let i=0;i<20;i++){await page.waitForTimeout(120);const s=await page.evaluate(()=>window.__airHarpTest.soundSamples());peak=Math.max(peak,s?.layer?.peak??0);}
