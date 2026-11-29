@@ -347,6 +347,8 @@ export class AudioEngine {
   private eq!: Tone.EQ3;
   private backingGain!: Tone.Gain;
   private backingPlayer: Tone.Player | null = null;
+  private backingMap: import('./vj/beat-map').BeatMap|null=null;
+  private backingStart=0;
   private backingObjectUrl: string | null = null;
 
   private engineType: EngineType = 'superwave';
@@ -702,9 +704,12 @@ export class AudioEngine {
     this.backingObjectUrl = url;
     player.loop = true;
     player.connect(this.backingGain);
-    player.start();
-    this.backingPlayer = player;
+    this.backingStart=Tone.now();player.start(this.backingStart);
+    this.backingPlayer = player;this.backingMap=null;
+    const buffer=player.buffer.get();if(buffer){void import('./vj/beat-map').then(({analyzeBeatMap})=>analyzeBeatMap(buffer.getChannelData(0),buffer.sampleRate)).then(map=>{if(this.backingPlayer===player)this.backingMap=map;}).catch(()=>{});}
   }
+
+  get backingBeatMap(){const map=this.backingMap;if(!map||!this.backingTrackPlaying)return null;return {map,seconds:Math.max(0,Tone.now()-this.backingStart)%map.duration};}
 
   get hasBackingTrack(): boolean {
     return this.backingPlayer !== null;
@@ -719,7 +724,7 @@ export class AudioEngine {
     if (this.backingPlayer.state === 'started') {
       this.backingPlayer.stop();
     } else {
-      this.backingPlayer.start();
+      this.backingStart=Tone.now();this.backingPlayer.start(this.backingStart);
     }
     return this.backingTrackPlaying;
   }
