@@ -34,12 +34,17 @@ try{
  await page.locator('#vj-scene').selectOption('11');
  await page.waitForFunction(()=>document.querySelector('#vj-name')?.textContent==='粒子星系');
  const supportsGpu=await page.locator('#vj-canvas').evaluate(c=>Boolean(c.getContext('webgl2')?.getExtension('EXT_color_buffer_float')));
+ await page.locator('#vj-physics summary').click();await page.locator('#vj-trail').evaluate(e=>{e.value='70';e.dispatchEvent(new Event('input',{bubbles:true}));});
  report.galaxyMode=await page.locator('#vj-physical-mode').textContent();
  if(supportsGpu)assert.match(report.galaxyMode,/GPU 粒子动力学/);
  await page.locator('#vj-test-play').click();
  await page.waitForTimeout(700);
  await page.locator('#vj-test-stop').click();
 
+ await page.locator('#vj-scene').selectOption('5');await page.waitForFunction(()=>document.querySelector('#vj-name')?.textContent==='磁性流体');
+ await page.locator('#vj-magnet-angle').evaluate(e=>{e.value='90';e.dispatchEvent(new Event('input',{bubbles:true}));});
+ await page.locator('#vj-magnet').evaluate(e=>{e.value='150';e.dispatchEvent(new Event('input',{bubbles:true}));});
+ report.magneticMode=await page.locator('#vj-physical-mode').textContent();if(supportsGpu)assert.match(report.magneticMode,/多磁极/);
  await mkdir('screenshots',{recursive:true});
  await page.locator('.vj-studio').screenshot({path:'screenshots/v24-vj.png'});
  await page.locator('#vj-close').click();assert.equal(await page.locator('.vj-studio').isVisible(),false);

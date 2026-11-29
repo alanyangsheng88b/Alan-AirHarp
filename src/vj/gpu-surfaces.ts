@@ -16,16 +16,20 @@ type U=ReturnType<typeof uniformSet>;
 function feed(u:U,f:Signal){u.uTime.value=f.time;u.uBass.value=Math.min(1.4,f.power*Math.max(f.bass,f.low*.8));u.uKick.value=Math.min(1.4,f.power*Math.max(f.kick,f.onset*.6));u.uHigh.value=Math.min(1.4,f.power*Math.max(f.hat,f.high));u.uMid.value=Math.min(1.4,f.power*f.mid);u.uSnare.value=f.snare*f.power;u.uMelody.value=f.melody*f.power;u.uBeatPhase.value=f.beatPhase;u.uImpact.value=(f.physics?.impact??0)*f.power;u.uElastic.value=(f.physics?.elastic??0)*f.power;u.uShock.value=(f.physics?.shock??0)*f.power;}
 const head=`uniform float uTime,uBass,uKick,uHigh,uMid,uSnare,uMelody,uBeatPhase,uImpact,uElastic,uShock; uniform sampler2D uState; uniform float uPhysical; varying vec3 vWorld,vNormal; varying float vHeight;`;
 export function createFerrofluid(renderer?:T.WebGLRenderer):VJScene{
- const root=new T.Group(),u=uniformSet(),field=createWaveField(renderer);
- root.userData.physicalMode=field?'GPU 弹性表面（非磁流体求解）':'程序化磁性表面';
+ const root=new T.Group(),u=uniformSet(),field=createWaveField(renderer,64,true);
+ root.userData.physicalMode=field?'GPU 多磁极压力 / 弹性近似（非完整磁流体）':'程序化磁性表面';
  if(field){u.uPhysical.value=1;u.uState.value=field.texture;root.userData.disposeGpu=()=>field.dispose();}
  const g=new T.SphereGeometry(1.38,112,72);
- const material=new T.ShaderMaterial({uniforms:u,vertexShader:head+`
+ const magnet={uMagnet:{value:1},uAngle:{value:0},uSpacing:{value:.22}};
+ const material=new T.ShaderMaterial({uniforms:{...u,...magnet},vertexShader:head+`
+ uniform float uMagnet,uAngle,uSpacing;
+ vec3 pole(vec3 q,vec3 p,float signValue){vec3 d=q-p;return signValue*d/pow(dot(d,d)+.09,1.5);}
+ float fieldPressure(vec3 n){vec3 a=vec3(cos(uAngle),.12,sin(uAngle))*(.8+uSpacing*2.);vec3 b=vec3(-a.z,.35,a.x);vec3 B=pole(n*1.35,a,1.)+pole(n*1.35,-a,-1.)+.6*pole(n*1.35,b,1.)+.6*pole(n*1.35,-b,-1.);return clamp(dot(B,B)*.07,0.,1.);}
  float shape(vec3 n){
   float a=sin(n.x*11.+n.y*4.+uTime*.75)*sin(n.z*10.-n.y*5.-uTime*.55);
   float b=sin(n.y*12.+n.z*3.+uTime*.45+uMelody*2.)*cos(n.x*9.-n.z*2.);
   float spike=pow(clamp(.52+.28*a+.22*b,0.,1.),7.);
-  return 1.35+spike*(.43+uBass*1.85)+.045*sin(n.y*17.+uTime*2.)*uMid-.24*uKick+.14*uImpact+spike*.45*uElastic+uPhysical*texture2D(uState,n.xz*.48+.5).r*.6;
+  float pressure=fieldPressure(n)*uMagnet;return 1.35+spike*(.43+uBass*1.35)+pressure*(.08+spike*.9)+.045*sin(n.y*17.+uTime*2.)*uMid-.24*uKick+.14*uImpact+spike*.45*uElastic+uPhysical*texture2D(uState,n.xz*.48+.5).r*.6;
  }
  vec3 surf(vec3 n){return n*shape(n);}
  void main(){
@@ -46,7 +50,7 @@ export function createFerrofluid(renderer?:T.WebGLRenderer):VJScene{
  }`});
  const body=new T.Mesh(g,material);body.frustumCulled=false;root.add(body);
  const dish=new T.Mesh(new T.TorusGeometry(1.9,.045,12,100),new T.MeshStandardMaterial({color:0x617287,metalness:.8,roughness:.3,emissive:0x163f5e,emissiveIntensity:.3}));dish.rotation.x=Math.PI/2;dish.position.y=-1.48;root.add(dish);
- return{root,update(f){feed(u,f);if(field){field.update(f);u.uState.value=field.texture;}if(!f.reduced)body.rotation.y+=f.dt*.13;dish.scale.setScalar(1+u.uKick.value*.07);}};
+ return{root,update(f){feed(u,f);magnet.uMagnet.value=Math.max(0,Math.min(2,f.magnetStrength??1))*(.25+Math.min(1,u.uBass.value));magnet.uAngle.value=(f.magnetAngle??0)+f.time*.18;magnet.uSpacing.value=Math.max(.12,Math.min(.38,f.magnetSpacing??.22));if(field){field.update(f);u.uState.value=field.texture;}if(!f.reduced)body.rotation.y+=f.dt*.13;dish.scale.setScalar(1+u.uKick.value*.07);}};
 }
 export function createOcean(renderer?:T.WebGLRenderer):VJScene{
  const root=new T.Group(),u=uniformSet(),field=createWaveField(renderer);

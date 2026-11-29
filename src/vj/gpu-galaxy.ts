@@ -68,12 +68,15 @@ export function createGpuGalaxy(renderer?:T.WebGLRenderer):VJScene|null{
  gpu.setDataType(T.FloatType);
  const p0=gpu.createTexture(),v0=gpu.createTexture();
  const data=p0.image.data as Float32Array,vel=v0.image.data as Float32Array;
- const coords=new Float32Array(size*size*3);
+ const coords=new Float32Array(size*size*3);const trailCoords=new Float32Array(size*size*6);
  for(let i=0;i<size*size;i++){
   const a=i*2.399963,r=.25+2.1*Math.sqrt((i+.5)/(size*size));
   data[i*4]=Math.cos(a)*r;data[i*4+1]=Math.sin(i*.91)*.35;data[i*4+2]=Math.sin(a)*r;data[i*4+3]=(i%70)/10;
   vel[i*4]=-data[i*4+2]*.35;vel[i*4+2]=data[i*4]*.35;
-  coords[i*3]=(i%size+.5)/size;coords[i*3+1]=(Math.floor(i/size)+.5)/size;
+  // Permute drawing order so reducing draw range retains the full galaxy radius.
+  const j=(i* (size===64?2053:4621))%(size*size);
+  coords[i*3]=(j%size+.5)/size;coords[i*3+1]=(Math.floor(j/size)+.5)/size;
+  trailCoords.set([coords[i*3],coords[i*3+1],0,coords[i*3],coords[i*3+1],1],i*6);
  }
  const p=gpu.addVariable('particlePosition',positionShader,p0),v=gpu.addVariable('particleVelocity',velocityShader,v0);
  gpu.setVariableDependencies(p,[p,v]);gpu.setVariableDependencies(v,[p,v]);
@@ -101,10 +104,20 @@ export function createGpuGalaxy(renderer?:T.WebGLRenderer):VJScene|null{
   #include <colorspace_fragment>
  }`});
  const points=new T.Points(geometry,material);points.frustumCulled=false;
- const root=new T.Group();root.add(points);root.rotation.x=.4;
+ const trailGeometry=new T.BufferGeometry();trailGeometry.setAttribute('position',new T.BufferAttribute(trailCoords,3));
+ const trailUniforms={uPosition:uniforms.uPosition,uVelocity:uniforms.uVelocity,uTrail:{value:.25}};
+ const trailMaterial=new T.ShaderMaterial({uniforms:trailUniforms,transparent:true,depthWrite:false,blending:T.AdditiveBlending,vertexShader:`
+ uniform sampler2D uPosition,uVelocity;uniform float uTrail;varying float vAlpha;
+ void main(){vec4 p=texture2D(uPosition,position.xy),v=texture2D(uVelocity,position.xy);
+ float t=position.z;vec3 q=p.xyz-v.xyz*t*uTrail*.18;
+ vAlpha=(1.-t)*clamp(length(v.xyz)*.17+v.w*.15,0.,.65)*clamp(p.w*2.,0.,1.);
+ gl_Position=projectionMatrix*modelViewMatrix*vec4(q,1.);}
+ `,fragmentShader:`varying float vAlpha;void main(){gl_FragColor=vec4(.28,.58,1.,vAlpha);}`});
+ const streaks=new T.LineSegments(trailGeometry,trailMaterial);streaks.frustumCulled=false;
+ const root=new T.Group();root.add(points,streaks);root.rotation.x=.4;
  root.userData.physicalMode='GPU 粒子动力学 · '+size*size+' 粒子';
  root.userData.disposeGpu=()=>gpu.dispose();
- let epoch=-1,time=0;
+ let epoch=-1,time=0,lastCount=size*size,lastHz=120;
  return{root,update(f:Signal){
   if(epoch!==(f.physicalEpoch??0)){
    for(const [variable,initial] of [[p,p0],[v,v0]] as const){
@@ -116,13 +129,17 @@ export function createGpuGalaxy(renderer?:T.WebGLRenderer):VJScene|null{
   const clamp=(x:number)=>Math.max(0,Math.min(2,Number.isFinite(x)?x:0));
   vu.uBass.value=clamp(Math.max(f.bass,f.low*.8)*f.power);
   vu.uMelody.value=clamp(f.melody*f.power);vu.uHigh.value=clamp(Math.max(f.hat,f.high)*f.power);
-  for(const step of physicalSteps(f.physicalDt??f.dt,f.physicalHits??[],f.physicalFrozen??false)){
+  const quality=Math.max(.4,Math.min(1,f.gpuQuality??1)),hz=quality<.75?60:120;
+  const count=Math.max(512,Math.floor(size*size*quality));
+  if(count!==lastCount||hz!==lastHz){geometry.setDrawRange(0,count);trailGeometry.setDrawRange(0,count*2);root.userData.physicalMode='GPU 粒子动力学 · 绘制 '+count+'/'+size*size+' · '+hz+'Hz 子步上限';lastCount=count;lastHz=hz;}
+  for(const step of physicalSteps(f.physicalDt??f.dt,f.physicalHits??[],f.physicalFrozen??false,hz)){
    const hit=step.hit;time+=step.dt;pu.uDt.value=vu.uDt.value=step.dt;pu.uTime.value=vu.uTime.value=time%3600;
    vu.uChannel.value=hit?.channel??0;vu.uHit.value=hit?clamp(hit.strength*f.power):0;
    const note=Number.isFinite(hit?.midi)?hit!.midi:60;
    vu.uPitch.value=(note??60)*.5235987756;
    gpu.compute();
   }
+  trailUniforms.uTrail.value=Math.max(0,Math.min(1,f.trail??.25));streaks.visible=!f.reduced&&trailUniforms.uTrail.value>.01;
   uniforms.uPosition.value=gpu.getCurrentRenderTarget(p).texture;
   uniforms.uVelocity.value=gpu.getCurrentRenderTarget(v).texture;uniforms.uHigh.value=vu.uHigh.value;
  }};

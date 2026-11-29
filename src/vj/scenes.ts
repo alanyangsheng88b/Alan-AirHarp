@@ -4,7 +4,7 @@ import {createFaultline} from './faultline';
 import * as T from 'three';
 import type {PhysicsFrame} from './rhythm-physics';
 import type {PhysicalHit} from './gpu-step-plan';
-export type Signal={physicalHits?:readonly PhysicalHit[];physicalDt?:number;physicalFrozen?:boolean;physicalEpoch?:number;physics?:PhysicsFrame;time:number;dt:number;kick:number;bass:number;snare:number;hat:number;melody:number;low:number;mid:number;high:number;rms:number;pitch:number;onset:number;power:number;reduced:boolean;beat:number;beatPhase:number;barPhase:number;downbeat:number;offbeat:number;locked:boolean};
+export type Signal={gpuQuality?:number;trail?:number;magnetStrength?:number;magnetAngle?:number;magnetSpacing?:number;physicalHits?:readonly PhysicalHit[];physicalDt?:number;physicalFrozen?:boolean;physicalEpoch?:number;physics?:PhysicsFrame;time:number;dt:number;kick:number;bass:number;snare:number;hat:number;melody:number;low:number;mid:number;high:number;rms:number;pitch:number;onset:number;power:number;reduced:boolean;beat:number;beatPhase:number;barPhase:number;downbeat:number;offbeat:number;locked:boolean};
 export type VJScene={root:T.Group;update:(f:Signal)=>void};
 type Factory=(renderer?:T.WebGLRenderer)=>VJScene;
 const sin=Math.sin,cos=Math.cos,pi=Math.PI;
