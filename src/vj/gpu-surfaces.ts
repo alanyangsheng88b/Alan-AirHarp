@@ -1,6 +1,7 @@
 import * as T from 'three';
 import type {Signal,VJScene} from './scenes';
 import {createWaveField} from './gpu-wave-field';
+import {createGpuDroplets} from './gpu-droplets';
 // Original GPU procedural surfaces. Analytic environment, not a captured reflection.
 const common=`
 vec3 sky(vec3 d){
@@ -16,6 +17,7 @@ type U=ReturnType<typeof uniformSet>;
 function feed(u:U,f:Signal){u.uTime.value=f.time;u.uBass.value=Math.min(1.4,f.power*Math.max(f.bass,f.low*.8));u.uKick.value=Math.min(1.4,f.power*Math.max(f.kick,f.onset*.6));u.uHigh.value=Math.min(1.4,f.power*Math.max(f.hat,f.high));u.uMid.value=Math.min(1.4,f.power*f.mid);u.uSnare.value=f.snare*f.power;u.uMelody.value=f.melody*f.power;u.uBeatPhase.value=f.beatPhase;u.uImpact.value=(f.physics?.impact??0)*f.power;u.uElastic.value=(f.physics?.elastic??0)*f.power;u.uShock.value=(f.physics?.shock??0)*f.power;}
 const head=`uniform float uTime,uBass,uKick,uHigh,uMid,uSnare,uMelody,uBeatPhase,uImpact,uElastic,uShock; uniform sampler2D uState; uniform float uPhysical; varying vec3 vWorld,vNormal; varying float vHeight;`;
 export function createFerrofluid(renderer?:T.WebGLRenderer):VJScene{
+ const droplets=createGpuDroplets(renderer);if(droplets)return droplets;
  const root=new T.Group(),u=uniformSet(),field=createWaveField(renderer,64,true);
  root.userData.physicalMode=field?'GPU 多磁极压力 / 弹性近似（非完整磁流体）':'程序化磁性表面';
  if(field){u.uPhysical.value=1;u.uState.value=field.texture;root.userData.disposeGpu=()=>field.dispose();}

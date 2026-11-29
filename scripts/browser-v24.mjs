@@ -26,10 +26,12 @@ try{
  }
  await page.locator('#vj-style').selectOption('hard-techno');
  assert.equal(await page.locator('#vj-bpm').inputValue(),'160');
+ await page.locator('#vj-feedback').evaluate(el=>{el.value='60';el.dispatchEvent(new Event('input',{bubbles:true}));});
  await page.locator('#vj-save').click();
+ await page.locator('#vj-feedback').evaluate(el=>{el.value='0';el.dispatchEvent(new Event('input',{bubbles:true}));});
  await page.locator('#vj-power').evaluate(el=>{el.value='10';el.dispatchEvent(new Event('input',{bubbles:true}));});
  await page.locator('#vj-load').click();
- assert.equal(await page.locator('#vj-power').inputValue(),'145');
+ assert.equal(await page.locator('#vj-power').inputValue(),'145');assert.equal(await page.locator('#vj-feedback').inputValue(),'60');
  await page.locator('#vj-reduce').uncheck();await page.locator('#vj-film summary').click();await page.locator('#vj-second').selectOption('6');await page.locator('#vj-blend-mode').selectOption('screen');await page.locator('#vj-education summary').click();await page.locator('#vj-education .vj-waveforms').waitFor({state:'visible'});
  await page.locator('#vj-scene').selectOption('11');
  await page.waitForFunction(()=>document.querySelector('#vj-name')?.textContent==='粒子星系');
@@ -44,7 +46,7 @@ try{
  await page.locator('#vj-scene').selectOption('5');await page.waitForFunction(()=>document.querySelector('#vj-name')?.textContent==='磁性流体');
  await page.locator('#vj-magnet-angle').evaluate(e=>{e.value='90';e.dispatchEvent(new Event('input',{bubbles:true}));});
  await page.locator('#vj-magnet').evaluate(e=>{e.value='150';e.dispatchEvent(new Event('input',{bubbles:true}));});
- report.magneticMode=await page.locator('#vj-physical-mode').textContent();if(supportsGpu)assert.match(report.magneticMode,/多磁极/);
+ report.magneticMode=await page.locator('#vj-physical-mode').textContent();if(supportsGpu)assert.match(report.magneticMode,/GPU 多磁极.*SDF/);
  await mkdir('screenshots',{recursive:true});
  await page.locator('.vj-studio').screenshot({path:'screenshots/v24-vj.png'});
  await page.locator('#vj-close').click();assert.equal(await page.locator('.vj-studio').isVisible(),false);
