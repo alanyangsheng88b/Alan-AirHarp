@@ -33,6 +33,13 @@ try{
  await page.locator('#vj-reduce').uncheck();await page.locator('#vj-film summary').click();await page.locator('#vj-second').selectOption('6');await page.locator('#vj-blend-mode').selectOption('screen');await page.locator('#vj-education summary').click();await page.locator('#vj-education .vj-waveforms').waitFor({state:'visible'});
  await page.locator('#vj-scene').selectOption('11');
  await page.waitForFunction(()=>document.querySelector('#vj-name')?.textContent==='粒子星系');
+ const supportsGpu=await page.locator('#vj-canvas').evaluate(c=>Boolean(c.getContext('webgl2')?.getExtension('EXT_color_buffer_float')));
+ report.galaxyMode=await page.locator('#vj-physical-mode').textContent();
+ if(supportsGpu)assert.match(report.galaxyMode,/GPU 粒子动力学/);
+ await page.locator('#vj-test-play').click();
+ await page.waitForTimeout(700);
+ await page.locator('#vj-test-stop').click();
+
  await mkdir('screenshots',{recursive:true});
  await page.locator('.vj-studio').screenshot({path:'screenshots/v24-vj.png'});
  await page.locator('#vj-close').click();assert.equal(await page.locator('.vj-studio').isVisible(),false);
