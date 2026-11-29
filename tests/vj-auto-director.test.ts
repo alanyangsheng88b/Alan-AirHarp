@@ -12,3 +12,19 @@ test('steady musical section does not cause periodic scene cuts',()=>{
  for(let i=0;i<1200;i++){const s=d.update(frame,.1,i*.1,Math.floor(i/20),true);if(i>=400&&s.switchScene)lateCuts++;}
  assert.equal(lateCuts,0);
 });
+
+test('director does not cut when rhythm confidence is too low',()=>{
+ const d=new AutoDirector();
+ for(let i=0;i<300;i++){
+  const s=d.update({rms:i>60?.3:.03,low:i>60?.9:.1,high:.5,onset:.8},.1,i*.1,Math.floor(i/20),true,.5);
+  assert.equal(s.switchScene,false);
+ }
+});
+test('sustained low energy after strong groove can enter estimated outro',()=>{
+ const d=new AutoDirector();let outro=false;
+ for(let i=0;i<240;i++){
+  const s=d.update(i<160?{rms:.22,low:.6,high:.3,onset:.3}:{rms:.03,low:.03,high:.01,onset:0},.1,i*.1,Math.floor(i/20),true);
+  outro||=s.section==='outro';
+ }
+ assert.ok(outro);
+});

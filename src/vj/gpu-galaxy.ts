@@ -64,7 +64,8 @@ export function createGpuGalaxy(renderer?:T.WebGLRenderer):VJScene|null{
  if(!renderer||!renderer.capabilities.isWebGL2||!renderer.extensions.has('EXT_color_buffer_float'))return null;
  const size=typeof matchMedia==='function'&&matchMedia('(pointer:coarse)').matches?64:96;
  const gpu=new GPUComputationRenderer(size,size,renderer);
- gpu.setDataType(T.HalfFloatType);
+ // 32-bit state avoids half-float age/position accumulation stalling on small steps.
+ gpu.setDataType(T.FloatType);
  const p0=gpu.createTexture(),v0=gpu.createTexture();
  const data=p0.image.data as Float32Array,vel=v0.image.data as Float32Array;
  const coords=new Float32Array(size*size*3);

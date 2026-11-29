@@ -26,3 +26,9 @@ test('local tempo changes retain continuous beat position',async()=>{
  assert.ok(beatMapPosition(m,8.01)>beatMapPosition(m,7.99));
  assert.ok(beatMapPosition(m,12)>beatMapPosition(m,8));
 });
+
+test('after the last grid beat extrapolate using local tempo, not a short onset interval',()=>{
+ const map={bpm:120,confidence:.9,origin:0,duration:4,onsets:[0,.5,1,1.4],beats:[0,.5,1,1.4],tempoSegments:[{start:0,end:4,bpm:120,confidence:.9}]};
+ assert.equal(beatMapPosition(map,1.4),.75);
+ assert.ok(Math.abs(beatMapPosition(map,1.9)-1)<1e-9);
+});

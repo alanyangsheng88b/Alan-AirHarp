@@ -70,6 +70,7 @@ export function beatMapPosition(map:BeatMap,seconds:number){
  const beats=map.beats;
  if(!beats||beats.length<2)return Math.max(0,(seconds-map.origin)*map.bpm/240);
  if(seconds<=beats[0])return 0;
+ if(seconds>=beats[beats.length-1])return (beats.length-1+(seconds-beats[beats.length-1])*beatMapTempo(map,Math.min(seconds,Math.max(0,map.duration-1e-6)))/60)/4;
  let lo=0,hi=beats.length-1;while(lo+1<hi){const m=(lo+hi)>>1;if(beats[m]<=seconds)lo=m;else hi=m;}
  return (lo+(seconds-beats[lo])/Math.max(.001,beats[hi]-beats[lo]))/4;
 }
