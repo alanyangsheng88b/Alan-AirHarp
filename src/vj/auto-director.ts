@@ -8,7 +8,7 @@ export class AutoDirector{
   const e=Math.min(1,Math.max(0,f.rms*3+f.low*.35+f.high*.15));this.fast+=(e-this.fast)*(1-Math.exp(-dt/0.45));this.slow+=(e-this.slow)*(1-Math.exp(-dt/5));this.density+=(Math.min(1,f.onset)-this.density)*(1-Math.exp(-dt/1.8));this.silence=f.rms<.004?this.silence+dt:0;
   if(bar<this.lastBar){this.lastCut=bar-8;this.pending=false;}const boundary=bar!==this.lastBar;
   let next:Section=this.silence>.9||this.fast<.055?'quiet':this.fast>Math.max(.29,this.slow*1.38)&&f.low>.23&&this.density>.15?'drop':this.fast>this.slow+.07?'build':'groove';
-  if(next==='groove'&&!this.hasGroove&&this.fast<.25)next='intro';else if(next==='groove'&&this.hasGroove&&this.fast<this.slow*.58)next='breakdown';
+  if((next==='groove'||next==='build')&&!this.hasGroove&&this.fast<.25)next='intro';else if(next==='groove'&&this.hasGroove&&this.fast<this.slow*.58)next='breakdown';
   if(this.section==='drop'&&this.fast>this.slow*.95&&this.fast>.23&&now-this.last<2.5)next='drop';
   if(next!==this.candidate){this.candidate=next;this.since=now;}
   if(next!==this.section&&now-this.since>(next==='drop'?.28:next==='quiet'?.8:1.0)){this.section=next;this.last=now;if(next==='groove'||next==='build'||next==='drop')this.hasGroove=true;if(next==='drop'||next==='breakdown'||next==='groove')this.pending=true;if(next==='quiet')this.pending=false;}
