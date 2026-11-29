@@ -1,7 +1,7 @@
 // Original multiband spectral-flux/interval tracker for mixed audio. All meter labels are estimates.
 export type TempoSegment={start:number;end:number;bpm:number;confidence:number};
 export type BeatMap={bpm:number;confidence:number;origin:number;duration:number;onsets:number[];beats?:number[];tempoSegments?:TempoSegment[]};
-function estimateTempo(onsets){
+function estimateTempo(onsets:number[]){
  if(onsets.length<5)return {bpm:120,confidence:0,period:.5};
  const gaps=onsets.slice(1).map((t,i)=>t-onsets[i]).filter(d=>d>=.12&&d<=2.5);
  if(gaps.length<4)return {bpm:120,confidence:0,period:.5};
@@ -15,14 +15,14 @@ function estimateTempo(onsets){
  if(near.length){period=near.reduce((sum,x)=>sum+x.p*x.n,0)/near.reduce((sum,x)=>sum+x.n,0);}
  return {bpm:60/period,confidence:Math.max(0,Math.min(1,best)),period};
 }
-function extractOnsets(samples,sampleRate){
+function extractOnsets(samples:Float32Array,sampleRate:number):number[]{
  const dec=Math.max(1,Math.floor(sampleRate/12000)),sr=sampleRate/dec,n=512,hop=Math.max(1,Math.round(sr*.01)),step=hop/sr;
  const pcm=new Float32Array(Math.ceil(samples.length/dec));
  for(let i=0;i<pcm.length;i++){let sum=0,count=0;for(let j=i*dec;j<Math.min(samples.length,(i+1)*dec);j++){sum+=samples[j];count++;}pcm[i]=sum/Math.max(1,count);}
  const re=new Float32Array(n),im=new Float32Array(n),prev=new Float32Array(n/2),window=new Float32Array(n),rev=new Uint16Array(n),cos=new Float32Array(n/2),sin=new Float32Array(n/2);
  for(let i=0;i<n;i++){window[i]=.5-.5*Math.cos(2*Math.PI*i/(n-1));let v=i,r=0;for(let b=0;b<9;b++){r=r*2+(v&1);v>>=1;}rev[i]=r;}
  for(let i=0;i<n/2;i++){cos[i]=Math.cos(-2*Math.PI*i/n);sin[i]=Math.sin(-2*Math.PI*i/n);}
- const novelty=[],rmsFlux=[];let oldRms=0;
+ const novelty:number[]=[],rmsFlux:number[]=[];let oldRms=0;
  for(let pos=0;pos<pcm.length;pos+=hop){
   let energy=0,count=0;for(let j=pos;j<Math.min(pcm.length,pos+hop);j++){energy+=pcm[j]*pcm[j];count++;}
   const rms=Math.sqrt(energy/Math.max(1,count)),rise=Math.max(0,rms-oldRms);oldRms=rms;
@@ -33,7 +33,7 @@ function extractOnsets(samples,sampleRate){
   const spectral=bands.reduce((a,v,i)=>a+v/Math.max(1,counts[i]),0);
   novelty.push(rise*3+spectral);rmsFlux.push(rise);
  }
- const onsets=[];let mean=0,last=-1;
+ const onsets:number[]=[];let mean=0,last=-1;
  for(let i=0;i<novelty.length;i++){
   const v=novelty[i];mean+=.025*(v-mean);
   if(v<Math.max(.014,mean*2.7)||v<(novelty[i-1]??0)||v<(novelty[i+1]??0))continue;
@@ -42,8 +42,8 @@ function extractOnsets(samples,sampleRate){
  }
  return onsets;
 }
-function buildBeatMap(samples,sampleRate){
- const duration=samples.length/sampleRate,onsets=extractOnsets(samples,sampleRate),global=estimateTempo(onsets),segments=[];
+function buildBeatMap(samples:Float32Array,sampleRate:number):BeatMap{
+ const duration=samples.length/sampleRate,onsets=extractOnsets(samples,sampleRate),global=estimateTempo(onsets),segments:TempoSegment[]=[];
  for(let start=0;start<duration;start+=8){
   const end=Math.min(duration,start+8),local=estimateTempo(onsets.filter(t=>t>=start&&t<end));
   const fit=local.confidence>=.55?local:global;
@@ -51,7 +51,7 @@ function buildBeatMap(samples,sampleRate){
  }
  const reliable=segments.filter(s=>s.confidence>=.55);
  const confidence=onsets.length>=6?(reliable.length?reliable.reduce((a,s)=>a+s.confidence,0)/reliable.length*Math.min(1,reliable.length/Math.max(1,segments.length)*1.5):global.confidence):0;
- const bpm=global.bpm,origin=onsets[0]??0,beats=[];
+ const bpm=global.bpm,origin=onsets[0]??0,beats:number[]=[];
  if(confidence>=.55&&onsets.length){
   let t=origin,oi=0;
   while(t<duration&&beats.length<Math.ceil(duration*5)+10){
