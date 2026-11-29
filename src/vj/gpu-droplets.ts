@@ -1,7 +1,7 @@
 import * as T from 'three';
 import {GPUComputationRenderer} from 'three/addons/misc/GPUComputationRenderer.js';
 import {physicalSteps} from './gpu-step-plan';
-import type {Signal,VJScene} from './scenes';
+import type {VJScene} from './scenes';
 
 // Nine persistent droplets, softened pair forces and a smooth-union SDF.
 // This is an artistic liquid approximation, not a pressure/SPH/MHD solver.
