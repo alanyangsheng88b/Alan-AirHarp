@@ -120,6 +120,7 @@ class AirHarpApp {
     this.drawMusic=new DrawMusic($('stage-wrap'),this.audio,async()=>{if(!this.audioReady)await this.activate(false);else if(this.audio.audioState!=='running')await this.resumeAudio();},()=>this.soundDesign.getProject().patch);
     const vjContainer=document.createElement('div');$('stage-wrap').before(vjContainer);
     const vj=this.vj=new VJStudio(vjContainer,{levels:()=>this.audio.getVisualLevels(),clock:()=>this.audio.modulationClock,events:this.audio.visualEvents,backing:()=>this.audio.backingBeatMap,timeline:()=>this.audio.backingTimeline,seekBacking:seconds=>this.audio.seekBackingTrack(seconds),toggleBacking:()=>this.audio.toggleBackingTrackPlayback(),bpm:()=>this.rhythm.bpm,beatsPerBar:()=>this.rhythm.beatsPerBar,testHit:(kind,velocity,at,midi)=>this.audio.rhythmHit(kind==='melody'?'pluck':kind,velocity,at,undefined,midi,kind==='bass'?.13:.10),playing:()=>this.mode==='rhythm'&&this.rhythm.isPlaying,phase:()=>this.rhythm.playbackPosition,unlock:async()=>{if(!this.audioReady)await this.activate(false);else if(this.audio.audioState!=='running')await this.resumeAudio();},recordAudio:()=>this.audio.getRecordingDestinationStream(),tracks:()=>this.audio.getTrackSamples(),waveforms:()=>{const result:Float32Array[]=[];const scratch=new Float32Array(1024);for(const key of ['postlimit',...Array.from({length:10},(_,i)=>'track'+i+'post')]){const x=new Float32Array(1024);this.audio.readAnalysis(key,key,x,scratch,'mono','mono','vj-education');result.push(x);}return result;}});
+    vj.mountBackground($('stage-wrap'));
     $('mode-vj').addEventListener('click',()=>vj.open());
     new StageControls($('control-body'),$('stage-wrap'),this.stage);
     this.bindCameraFX();
@@ -363,7 +364,7 @@ class AirHarpApp {
       }
     });
     $('resume-audio').addEventListener('click',()=>void this.resumeAudio());
-    window.addEventListener('pagehide',()=>{this.arp.stop();this.rhythm.stop();this.vj?.close();});
+    window.addEventListener('pagehide',()=>{this.arp.stop();this.rhythm.stop();this.vj?.shutdown();});
     document.addEventListener('keydown',(e)=>{
       if(e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return;
       if((e.ctrlKey || e.metaKey) && e.key.toLowerCase()==='z'){
@@ -556,7 +557,7 @@ class AirHarpApp {
       const patch=this.stringPatches.get(string.id)??(hand?this.handPatches[hand]:undefined);const rootVelocity=Math.min(1,velocity*string.volume),duration=release?.durationMs??180*string.sustain;
       const tuning=tensionPitch(this.model.tension);
       const bend=release?.pitchBend??strainPitchBend(string);
-      const profile={brightness:release?.brightness??Math.min(.95,.22+.28*this.model.tension+.35*velocity),decay:Math.min(.9985,.990+.006*Math.min(1,string.sustain/2)+.002*this.model.tension),pitchBend:bend,position,damping:this.model.damping,sustain:string.sustain,instrument:this.instrument,stringId:string.id};
+      const profile={brightness:release?.brightness??Math.min(.95,.22+.28*this.model.tension+.35*velocity),decay:Math.min(.9985,.990+.006*Math.min(1,string.sustain/2)+.002*this.model.tension),pitchBend:bend,position,damping:this.model.damping,sustain:string.sustain,instrument:this.instrument,stringId:string.id,visualPosition:{x:p.x,y:p.y,source:this.ballMode?'ball' as const:'harp' as const}};
       if(selected('play-mode').value==='chord'){
         const kind=selected('chord-type').value as ChordKind;
         const at=this.audio.currentEngine==='physical'?Tone.immediate()+.008:Tone.now();

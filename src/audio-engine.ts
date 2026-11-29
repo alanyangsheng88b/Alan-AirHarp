@@ -38,7 +38,7 @@ function midiToFreq(midi: number): number {
 }
 
 export type Instrument = 'classical'|'steel'|'harp'|'guzheng'|'electric'|'light';
-export type PluckProfile={brightness:number;decay:number;pitchBend:number;position?:number;damping?:number;sustain?:number;instrument?:Instrument;stringId?:number;holdPitch?:boolean};
+export type PluckProfile={brightness:number;decay:number;pitchBend:number;position?:number;damping?:number;sustain?:number;instrument?:Instrument;stringId?:number;holdPitch?:boolean;visualPosition?:import('./vj/audio-reactive').VJPosition};
 interface Voice {
   readonly output: Tone.ToneAudioNode;
   trigger(freq: number, velocity: number, at?: number, profile?:PluckProfile): void;
@@ -266,7 +266,7 @@ export class AudioEngine {
   }
   rhythmHit(kind:'kick'|'snare'|'hat'|'pluck'|'clap'|'open'|'tom'|'rim'|'bell'|'bass'|'synth',velocity:number,at:number,track?:number,midi=60,gate=.1,patch?:Patch,dsp?:NodeDSP):void {
     if(!this.started)return;
-    this.visualEvents.emit({kind:rhythmKind(kind),at,velocity,midi});
+    this.visualEvents.emit({kind:rhythmKind(kind),at,velocity,midi,duration:gate,track});
     if(kind==='pluck'||kind==='bass'||kind==='synth'){this.pluckAt(kind==='bass'?midi-12:midi,velocity*.55,Math.max(25,gate*1000),at,undefined,track,patch,dsp,null);return;}
     const event=this.eventRoute(track,dsp,at,gate),input=event?.input??this.trackInput(track),id=track??-1;let drums=event?undefined:this.rhythmDrums.get(id);
     if(!drums){
@@ -559,7 +559,7 @@ export class AudioEngine {
   /** Tone.Transport passes a timestamp on the audio clock for tight arpeggio timing. */
   pluckAt(midi: number, velocity = 0.75, durationMs = 180, at = Tone.now(),profile?:PluckProfile,track?:number,patch?:Patch,dsp?:NodeDSP,visualKind:'melody'|'bass'|null='melody'): void {
     if (!this.started || this.switching || this.voices.length === 0) return;
-    if(visualKind)this.visualEvents.emit({kind:visualKind,at,velocity,midi});
+    if(visualKind)this.visualEvents.emit({kind:visualKind,at,velocity,midi,duration:durationMs/1000,track,position:profile?.visualPosition});
     const voice = this.voices[this.nextVoiceIndex];
     this.nextVoiceIndex = (this.nextVoiceIndex + 1) % this.voices.length;
     const token = (this.generation.get(voice) ?? 0) + 1;

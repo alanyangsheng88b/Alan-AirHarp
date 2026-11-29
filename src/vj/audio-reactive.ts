@@ -1,16 +1,20 @@
 // Original V1.24 feature bus: scheduled events are separate from measured audio.
 export type VJKind='kick'|'bass'|'snare'|'hat'|'melody';
-export type VJEvent={kind:VJKind;at:number;velocity:number;midi:number};
+export type VJPosition={x:number;y:number;source:'harp'|'ball'|'draw'|'rhythm'|'synth'};
+export type VJEvent={kind:VJKind;at:number;velocity:number;midi:number;id?:number;duration?:number;track?:number;position?:VJPosition};
 export type SixBands={sub:number;bass:number;lowMid:number;mid:number;highMid:number;treble:number};
 export type VJLevels={bands?:SixBands;rms:number;peak:number;low:number;mid:number;high:number;spectrum:number[]};
 export const silent=():VJLevels=>({rms:0,peak:0,low:0,mid:0,high:0,spectrum:[]});
 export const clamp=(x:number)=>Math.max(0,Math.min(1,Number.isFinite(x)?x:0));
 export const rhythmKind=(k:string):VJKind=>k==='kick'?'kick':k==='bass'?'bass':k==='hat'||k==='open'?'hat':k==='snare'||k==='clap'||k==='tom'||k==='rim'?'snare':'melody';
 export class VisualEventBus{
- private queue:VJEvent[]=[];
- emit(e:VJEvent){if(!Number.isFinite(e.at))return;this.queue.push({...e,velocity:clamp(e.velocity)});this.queue.sort((a,b)=>a.at-b.at);if(this.queue.length>256)this.queue.splice(0,this.queue.length-256);}
- drain(now:number,offset=0,maxAge=.25){const result:VJEvent[]=[];const t=now+offset;while(this.queue.length&&this.queue[0].at<=t){const e=this.queue.shift()!;if(t-e.at<maxAge)result.push(e);}return result;}
- clear(){this.queue.length=0;}
+ private queues=new Map<string,VJEvent[]>([['default',[]]]);
+ private sequence=0;
+ subscribe(name:string){if(!this.queues.has(name))this.queues.set(name,[]);}
+ unsubscribe(name:string){if(name!=='default')this.queues.delete(name);}
+ emit(e:VJEvent){if(!Number.isFinite(e.at)||!Number.isFinite(e.midi))return;const id=++this.sequence;for(const queue of this.queues.values()){queue.push({...e,id,velocity:clamp(e.velocity),position:e.position?{...e.position,x:clamp(e.position.x),y:clamp(e.position.y)}:undefined});queue.sort((a,b)=>a.at-b.at||(a.id??0)-(b.id??0));if(queue.length>1024)queue.splice(0,queue.length-1024);}}
+ drain(now:number,offset=0,maxAge=.25,consumer='default'){const result:VJEvent[]=[];const queue=this.queues.get(consumer);if(!queue||!Number.isFinite(now)||!Number.isFinite(offset))return result;const t=now+offset;while(queue.length&&queue[0].at<=t){const e=queue.shift()!;if(t-e.at<maxAge)result.push(e);}return result;}
+ clear(consumer?:string){if(consumer!==undefined){const q=this.queues.get(consumer);if(q)q.length=0;}else for(const q of this.queues.values())q.length=0;}
 }
 export class AudioReactiveEngine{
  readonly envelopes:Record<VJKind,number>={kick:0,bass:0,snare:0,hat:0,melody:0};
