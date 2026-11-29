@@ -236,7 +236,7 @@ class AirHarpApp {
     button.disabled=cameraButton.disabled=true;
     try{
       if(this.guideStep===0){if(!this.audioReady)await this.activate(false);else if(this.audio.audioState!=='running')await this.resumeAudio();if(!this.audioReady||this.audio.audioState!=='running')return;}
-      if(this.guideStep===1&&camera){if(!this.cameraEnabled)await this.startCamera();}
+      if(this.guideStep===1&&camera){if(!this.cameraEnabled)await this.startCamera();if(!this.cameraEnabled){$('first-play-description').textContent='摄像头未连接。可重试启用手势，或选择下一步使用鼠标／触屏。';return;}}
       if(this.guideStep===2){if(this.audio.audioState!=='running')await this.resumeAudio();if(this.audio.audioState!=='running')return;await this.testNote();}
       if(this.guideStep===3){this.setMode('harp');if(!this.model.strings.length)$('reset-strings').click();await this.testNote();}
       if(this.guideStep===4){const source=$<HTMLSelectElement>('global-vj-background');source.value='vj';source.dispatchEvent(new Event('change',{bubbles:true}));if(source.value!=='vj')return;this.finishFirstPlay();return;}
@@ -253,7 +253,7 @@ class AirHarpApp {
     if(!seen&&!this.smokeMode)$('first-play-open').click();
   }
   private async quickPlay(){
-    if(this.busy)return;
+    if(this.busy||this.guideBusy)return;
     if(!this.audioReady)await this.activate(false);else if(this.audio.audioState!=='running')await this.resumeAudio();
     if(!this.audioReady||this.audio.audioState!=='running')return;
     if(this.mode==='rhythm'){if(!this.rhythm.isPlaying)$('rl-play').click();return;}
@@ -534,8 +534,8 @@ class AirHarpApp {
     this.setTool('play');this.mode=mode;if(mode!=='synth')this.audio.setMuted($('mute-button').classList.contains('active'));this.stage.setHarpVisible(mode==='harp');this.collider.reset();this.pinches.clear();this.creator.reset();this.cameraEditor.reset();this.anchors=[];this.editHighlights=[];this.smoothing.reset();this.draft=null;
     if(mode!=='harp')this.arp.stop();
     $('mode-harp').classList.toggle('active',mode==='harp');$('mode-synth').classList.toggle('active',mode==='synth');
-    $('stage-title').textContent=mode==='harp'?'用指尖触碰光的频率':'挥动双手，塑造连续声音';
-    $('stage-subtitle').textContent=mode==='harp'?'左手锚定 · 右手拉弦 · 松开固定 · 张开手指直接拨弦':'右手控制旋律 · 左手塑造滤波与共振';
+    $('stage-title').textContent=({harp:'用指尖触碰光的频率',synth:'挥动双手，塑造连续声音',rhythm:'创造自己的节奏与旋律',draw:'把音乐画出来'})[mode];
+    $('stage-subtitle').textContent=({harp:'左手锚定 · 右手拉弦 · 松开固定 · 张开手指直接拨弦',synth:'右手控制旋律 · 左手塑造滤波与共振',rhythm:'点击播放 · 拖动节拍顶点 · 上下移动音符',draw:'拖动画线即发声 · 双指并拢选择音色 · 扫描回放'})[mode];
     $('stage-wrap').classList.toggle('synth',mode==='synth');
     this.updateModeTip();
     this.status(mode==='draw'?'音乐绘画：单手捏合绘画，扫描线演奏；食指与中指并拢选择音色。':mode==='rhythm'?'节拍音乐：捏合顶点或音符编辑，点击播放开始。':mode==='harp'?'空中琴弦模式':'手势连续音模式');
@@ -575,6 +575,8 @@ class AirHarpApp {
   private async testNote():Promise<void>{
     if(!this.audioReady)await this.activate(false);
     if(!this.audioReady)return;
+    if(this.audio.audioState!=='running')await this.resumeAudio();
+    if(this.audio.audioState!=='running')return;
     this.audio.pluck(this.rootMidi+7,.7,180,{brightness:.6,decay:.995,pitchBend:0,position:.5,damping:this.model.damping,sustain:1,instrument:this.instrument});
     const first=this.model.strings[0];if(first){const at=performance.now();this.model.strike(first.id,at,.9,.5);this.stage.emitPluck(first,{x:(first.a.x+first.b.x)/2,y:(first.a.y+first.b.y)/2},.9,.5,at);}
   }
