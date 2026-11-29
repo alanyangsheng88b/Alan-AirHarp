@@ -92,6 +92,7 @@ export class VJStudio{
    source.value=value;enabled.checked=value==='vj';this.backgroundEnabled=enabled.checked;
    host.dataset.backgroundSource=value;
    if(value==='vj')this.open(false);else if(this.inBackground)this.shutdown();
+   host.dispatchEvent(new Event('stage-background-selected'));
   };
   source.onchange=()=>{if(source.value!=='vj')previous=source.value;apply(source.value);};
   enabled.onchange=()=>apply(enabled.checked?'vj':previous);
