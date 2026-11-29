@@ -4,14 +4,14 @@ export type RhythmFrame={beat:number;beatPhase:number;barPhase:number;downbeat:n
 const wrap=(x:number)=>x-Math.floor(x);
 const clamp=(x:number)=>Math.max(0,Math.min(1,x));
 export class RhythmLock{
- private external=0;private phaseAnchor:number|null=null;private prev=-1;private prevBar=-1;private time=0;private wasInternal=false;private speed=0;private visualPos=0;private visualLocked=false;
- reset(){this.external=0;this.phaseAnchor=null;this.prev=-1;this.prevBar=-1;this.time=0;this.wasInternal=false;this.speed=0;this.visualPos=0;this.visualLocked=false;}
+ private external=0;private externalLast:number|null=null;private correction=0;private rate=2;private phaseAnchor:number|null=null;private prev=-1;private prevBar=-1;private time=0;private wasInternal=false;private speed=0;private visualPos=0;private visualLocked=false;
+ reset(){this.external=0;this.externalLast=null;this.correction=0;this.rate=2;this.phaseAnchor=null;this.prev=-1;this.prevBar=-1;this.time=0;this.wasInternal=false;this.speed=0;this.visualPos=0;this.visualLocked=false;}
  update(i:LockInput):RhythmFrame{
   const dt=Math.max(0,Math.min(.1,i.dt)),period=60/Math.max(30,Math.min(240,i.bpm)),drive=clamp(i.drive);
   if(i.internal!==this.wasInternal){this.external=0;this.phaseAnchor=null;this.prev=-1;this.prevBar=-1;}
   if(!i.audible&&!i.internal){this.phaseAnchor=null;this.prev=-1;this.prevBar=-1;}
   const locked=i.internal||(i.audible&&i.confidence>=.7);if(!locked&&!i.internal){this.phaseAnchor=null;this.prev=-1;this.prevBar=-1;}
-  if(!i.internal&&locked){if(this.phaseAnchor===null){if(i.onset)this.phaseAnchor=i.now;}else if(i.onset){const n=(i.now-this.phaseAnchor)/period,err=n-Math.round(n);if(Math.abs(err)<.25)this.phaseAnchor+=err*period*.2;}if(this.phaseAnchor!==null)this.external=Math.max(0,(i.now-this.phaseAnchor)/period);}
+  if(!i.internal&&locked){if(this.phaseAnchor===null){if(i.onset){this.phaseAnchor=i.now;this.external=0;this.externalLast=i.now;this.rate=1/period;this.correction=0;}}else{const elapsed=Math.max(0,Math.min(.25,i.now-(this.externalLast??i.now)));this.externalLast=i.now;this.rate+=(1/period-this.rate)*(1-Math.exp(-elapsed*3));const adjust=this.correction*(1-Math.exp(-elapsed*8));this.correction-=adjust;this.external+=Math.max(0,elapsed*this.rate+adjust);if(i.onset){const err=Math.round(this.external)-this.external;if(Math.abs(err)<.25)this.correction=Math.max(-.15,Math.min(.15,this.correction+err*.45));}}}
   const beatsPerBar=i.internal?Math.max(.25,i.beatsPerBar??4):4;
   const pos=i.internal?Math.max(0,i.position)*beatsPerBar:this.external,bar=Math.floor(pos/beatsPerBar+1e-9),index=Math.floor(pos+1e-9);
   const phaseValid=locked&&(i.internal||this.phaseAnchor!==null);
