@@ -741,7 +741,7 @@ class AirHarpApp {
     }
     if(this.mode==='synth'){
       const ctrl=this.mapper.update(performanceHands,now,{scale:this.scale,rootMidi:this.rootMidi});
-      if(ctrl.note.justTriggered)this.audio.noteOn(ctrl.note.midi,ctrl.note.velocity,this.handPatches.right);
+      if(ctrl.note.justTriggered){const hand=capturePoints.find(h=>h.id==='right')??capturePoints[0];this.audio.noteOn(ctrl.note.midi,ctrl.note.velocity,this.handPatches.right,hand?{x:hand.x,y:hand.y,source:'synth'}:undefined);}
       else if(ctrl.note.active)this.audio.glideTo(ctrl.note.midi);
       if(ctrl.note.justReleased)this.audio.noteOff();
       this.audio.setFilter(ctrl.timbre.cutoffHz,ctrl.timbre.resonanceQ);

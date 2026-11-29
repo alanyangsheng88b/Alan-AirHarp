@@ -51,5 +51,25 @@ try{
  await page.locator('.vj-studio').screenshot({path:'screenshots/v24-vj.png'});
  await page.locator('#vj-close').click();assert.equal(await page.locator('.vj-studio').isVisible(),false);
  await page.locator('#mode-harp').click();await page.locator('#mode-vj').click();await page.locator('#vj-canvas').waitFor({state:'visible'});
+ await page.locator('#vj-close').click();
+ await page.locator('#global-vj-scene').selectOption('0');
+ await page.locator('#global-vj-enabled').check();
+ const bg=page.locator('#stage-wrap > #vj-canvas');
+ await bg.waitFor({state:'visible'});
+ await bg.evaluate(c=>c.dataset.continuity='same-renderer');
+ assert.equal(await page.locator('#global-vj-scene option').count(),20);
+ for(const id of ['mode-ball','mode-synth','mode-rhythm','mode-draw','mode-harp']){
+   await page.locator('#'+id).click();
+   assert.equal(await bg.getAttribute('data-continuity'),'same-renderer');
+   assert.equal(await bg.evaluate(c=>getComputedStyle(c).pointerEvents),'none');
+ }
+ await page.locator('#mode-vj').click();
+ assert.equal(await page.locator('.vj-screen #vj-canvas').getAttribute('data-continuity'),'same-renderer');
+ await page.locator('#vj-close').click();
+ assert.equal(await bg.getAttribute('data-continuity'),'same-renderer');
+ await page.locator('#stage-wrap').screenshot({path:'screenshots/v27-global-vj.png'});
+ await page.locator('#global-vj-enabled').uncheck();
+ assert.equal(await bg.count(),0);
+ report.globalVjContinuity=true;
  assert.deepEqual(report.errors,[]);
 }finally{await mkdir('screenshots',{recursive:true});await writeFile('screenshots/v24-vj-report.json',JSON.stringify(report,null,2));await browser.close();}

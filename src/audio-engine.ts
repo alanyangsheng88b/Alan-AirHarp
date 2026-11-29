@@ -264,9 +264,9 @@ export class AudioEngine {
     input.connect(filter);filter.connect(dry);filter.connect(shape);shape.connect(wet);dry.connect(pan);wet.connect(pan);pan.connect(out);pan.connect(delay);delay.connect(echo);echo.connect(out);Tone.connect(out,this.trackInput(track)??this.voiceBus);
     this.activeEventGraphs++;const nodes=[input,filter,pan,shape,dry,wet,out,delay,echo];const lifetime=Math.max(0,at-Tone.immediate())+Math.max(5,gate+5)+p.echoTime;let done=false;const cleanup=()=>{if(done)return;done=true;for(const n of nodes)n.disconnect();this.activeEventGraphs--;};window.setTimeout(cleanup,lifetime*1000);return {input,cleanup,lifetime};
   }
-  rhythmHit(kind:'kick'|'snare'|'hat'|'pluck'|'clap'|'open'|'tom'|'rim'|'bell'|'bass'|'synth',velocity:number,at:number,track?:number,midi=60,gate=.1,patch?:Patch,dsp?:NodeDSP):void {
+  rhythmHit(kind:'kick'|'snare'|'hat'|'pluck'|'clap'|'open'|'tom'|'rim'|'bell'|'bass'|'synth',velocity:number,at:number,track?:number,midi=60,gate=.1,patch?:Patch,dsp?:NodeDSP,position?:import('./vj/audio-reactive').VJPosition):void {
     if(!this.started)return;
-    this.visualEvents.emit({kind:rhythmKind(kind),at,velocity,midi,duration:gate,track});
+    this.visualEvents.emit({kind:rhythmKind(kind),at,velocity,midi,duration:gate,track,position});
     if(kind==='pluck'||kind==='bass'||kind==='synth'){this.pluckAt(kind==='bass'?midi-12:midi,velocity*.55,Math.max(25,gate*1000),at,undefined,track,patch,dsp,null);return;}
     const event=this.eventRoute(track,dsp,at,gate),input=event?.input??this.trackInput(track),id=track??-1;let drums=event?undefined:this.rhythmDrums.get(id);
     if(!drums){
@@ -316,10 +316,10 @@ export class AudioEngine {
   stopSoundAudition(){this.soundDesign?.stopAudition();}
   auditionComparison(p:Patch,duration:number,midi=69):boolean{if(!this.started||this.audioState!=='running')return false;return Boolean(this.soundDesign?.trigger(midiToFreq(midi),.75,Tone.immediate()+.008,duration,sanitize({...p,enabled:true}),false,undefined,true));}
   stopComparison(){this.soundDesign?.stopComparison();}
-  scheduleDrawing(midi:number,velocity:number,duration:number,at:number,patch:Patch,pitchPath?:readonly {seconds:number;midi:number}[]){
+  scheduleDrawing(midi:number,velocity:number,duration:number,at:number,patch:Patch,pitchPath?:readonly {seconds:number;midi:number}[],position?:import('./vj/audio-reactive').VJPosition){
     if(!this.started||this.audioState!=='running')return null;
     const voice=this.soundDesign?.trigger(midiToFreq(midi),velocity,at,duration,sanitize({...patch,enabled:true}),false,undefined,false,pitchPath?.map(p=>({seconds:p.seconds,hz:midiToFreq(p.midi)})));
-    if(voice)this.visualEvents.emit({kind:'melody',at,velocity,midi});
+    if(voice)this.visualEvents.emit({kind:'melody',at,velocity,midi,duration,position});
     return voice?{end:voice.end,stop:()=>voice.fade()}:null;
   }
   auditionTrack(track:number){if(!this.started||this.audioState!=='running'||this.switching||!this.voices.length||!this.trackInput(track))return false;/* Use the scheduled audio clock and allow slow-attack voices to become audible, including under software-rendered browser load. */this.pluckAt(69,.7,1200,Tone.now()+.05,undefined,track);return true;}
@@ -539,9 +539,9 @@ export class AudioEngine {
     }
   }
 
-  noteOn(midi: number, velocity: number,patch?:Patch): void {
+  noteOn(midi: number, velocity: number,patch?:Patch,position?:import('./vj/audio-reactive').VJPosition): void {
     if (!this.started || this.switching || this.voices.length === 0) return;
-    this.visualEvents.emit({kind:'melody',at:Tone.immediate(),velocity,midi});
+    this.visualEvents.emit({kind:'melody',at:Tone.immediate(),velocity,midi,position});
     const voice = this.voices[this.nextVoiceIndex];
     this.nextVoiceIndex = (this.nextVoiceIndex + 1) % this.voices.length;
     this.generation.set(voice, (this.generation.get(voice) ?? 0) + 1);
@@ -557,9 +557,9 @@ export class AudioEngine {
     this.pluckAt(midi, velocity, durationMs, this.engineType==='physical'?Tone.immediate()+.008:Tone.now(),profile,undefined,patch);
   }
   /** Tone.Transport passes a timestamp on the audio clock for tight arpeggio timing. */
-  pluckAt(midi: number, velocity = 0.75, durationMs = 180, at = Tone.now(),profile?:PluckProfile,track?:number,patch?:Patch,dsp?:NodeDSP,visualKind:'melody'|'bass'|null='melody'): void {
+  pluckAt(midi: number, velocity = 0.75, durationMs = 180, at = Tone.now(),profile?:PluckProfile,track?:number,patch?:Patch,dsp?:NodeDSP,visualKind:'melody'|'bass'|null='melody',visualPosition?:import('./vj/audio-reactive').VJPosition): void {
     if (!this.started || this.switching || this.voices.length === 0) return;
-    if(visualKind)this.visualEvents.emit({kind:visualKind,at,velocity,midi,duration:durationMs/1000,track,position:profile?.visualPosition});
+    if(visualKind)this.visualEvents.emit({kind:visualKind,at,velocity,midi,duration:durationMs/1000,track,position:visualPosition??profile?.visualPosition});
     const voice = this.voices[this.nextVoiceIndex];
     this.nextVoiceIndex = (this.nextVoiceIndex + 1) % this.voices.length;
     const token = (this.generation.get(voice) ?? 0) + 1;
