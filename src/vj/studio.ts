@@ -1,6 +1,6 @@
 import * as T from 'three';
 import {RhythmTest} from './rhythm-test';
-import {beatMapPosition} from './beat-map';
+import {beatMapPosition,beatMapTempo} from './beat-map';
 import {RhythmPhysics} from './rhythm-physics';
 import {RhythmLock} from './rhythm-lock';
 import {AudioReactiveEngine,silent,clamp,analyzeSpectrum,type VJLevels,type VisualEventBus,type VJKind} from './audio-reactive';
@@ -84,8 +84,8 @@ export class VJStudio{
   const mic=this.el<HTMLSelectElement>('vj-source').value==='mic',clock=this.host.clock(),levels=mic?this.microphone():clock===null?silent():this.host.levels(),events=this.host.events.drain(clock??0,Number(this.el<HTMLInputElement>('vj-offset').value)/1000,2);
   const kinds=['kick','bass','snare','hat','melody'] as const;for(const k of kinds)this.engine.release[k]=Number(this.el<HTMLInputElement>('vj-release-'+k).value)/1000;
   const fresh=events.filter(e=>clock!==null&&clock-e.at<.25);const rawEnv=this.engine.update(levels,mic?[]:fresh,dt,now/1000),env={...rawEnv};for(const k of kinds)env[k]=Math.min(2,Math.max(0,rawEnv[k]*Number(this.el<HTMLInputElement>('vj-gain-'+k).value)/100));const reduced=this.el<HTMLInputElement>('vj-reduce').checked,auto=this.el<HTMLInputElement>('vj-auto').checked;
-  const testing=this.rhythmTest.running&&clock!==null,internal=!mic&&(testing||this.host.playing()),backing=!mic&&!internal?this.host.backing?.():null,mapped=!!backing&&backing.map.confidence>=.65,reference=Math.max(40,Math.min(240,Number(this.el<HTMLInputElement>('vj-bpm').value)||120)),bpm=internal?(testing?this.rhythmTest.bpm:this.host.bpm()):mapped&&backing?backing.map.bpm:this.engine.confidence>=.7?Math.max(40,Math.min(240,this.engine.estimatedBpm)):reference;
-  const phase=testing?this.rhythmTest.position(clock!):mapped&&backing?beatMapPosition(backing.map,backing.seconds):this.host.phase();const revision=backing?.revision??-1;
+  const testing=this.rhythmTest.running&&clock!==null,internal=!mic&&(testing||this.host.playing()),backing=!mic&&!internal?this.host.backing?.():null,mapped=!!backing&&backing.map.confidence>=.65,reference=Math.max(40,Math.min(240,Number(this.el<HTMLInputElement>('vj-bpm').value)||120)),bpm=internal?(testing?this.rhythmTest.bpm:this.host.bpm()):mapped&&backing?beatMapTempo(backing.map,backing.seconds):this.engine.confidence>=.7?Math.max(40,Math.min(240,this.engine.estimatedBpm)):reference;
+  const phase=testing?this.rhythmTest.position(clock!):mapped&&backing?beatMapPosition(backing.map,Math.max(0,backing.seconds+Number(this.el<HTMLInputElement>('vj-offset').value)/1000)):this.host.phase();const revision=backing?.revision??-1;
   const discontinuity=revision!==this.timelineRevision||!!backing&&backing.seconds+.1<this.lastBackingSeconds;
   if((internal||mapped)!==this.lastTransportPlaying||discontinuity){this.director.reset();this.rhythmLock.reset();this.physics.reset();}
   this.lastTransportPlaying=internal||mapped;this.timelineRevision=revision;this.lastBackingSeconds=backing?.seconds??-1;
@@ -119,9 +119,12 @@ export class VJStudio{
   seek.max=String(duration);if(!this.timelineScrubbing)seek.value=String(seconds);
   toggle.textContent=playing?'暂停':'继续播放';
   const fmt=(s:number)=>Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0');
-  status.textContent=fmt(this.timelineScrubbing?Number(seek.value):seconds)+' / '+fmt(duration)+' · '+(data.status==='analyzing'?'后台分析中':data.status==='failed'?'分析失败，使用实时估计':map?Math.round(map.bpm)+' BPM（估计） · '+Math.round(map.confidence*100)+'% 置信度':'等待分析');
+  status.textContent=fmt(this.timelineScrubbing?Number(seek.value):seconds)+' / '+fmt(duration)+' · '+(data.status==='analyzing'?'后台分析中':data.status==='failed'?'分析失败，使用实时估计':map?Math.round(beatMapTempo(map,seconds))+' BPM（局部估计） · '+Math.round(map.confidence*100)+'% 置信度':'等待分析');
   ctx.fillStyle='#64748b';for(let i=0;i<peaks.length;i++){const v=Math.min(1,peaks[i])*(h*.44);ctx.fillRect(i*w/peaks.length,h/2-v,Math.max(1,w/peaks.length),2*v);}
-  if(map&&map.confidence>=.65&&map.bpm>0){const period=60/map.bpm,count=Math.max(0,Math.floor((duration-map.origin)/period)+1),stride=Math.max(1,Math.ceil(count/(w/2)));for(let i=0;i<count;i+=stride){const x=(map.origin+i*period)/duration*w;ctx.fillStyle=i%4===0?'#fbbf24':'#22d3ee';ctx.fillRect(x,0,1,i%4===0?h:h*.25);}}
+  if(map&&map.confidence>=.65&&map.bpm>0){
+   const period=60/map.bpm,count=map.beats?.length??Math.max(0,Math.floor((duration-map.origin)/period)+1),stride=Math.max(1,Math.ceil(count/(w/2)));
+   for(let i=0;i<count;i+=stride){const x=(map.beats?.[i]??map.origin+i*period)/duration*w;ctx.fillStyle=i%4===0?'#fbbf24':'#22d3ee';ctx.fillRect(x,0,1,i%4===0?h:h*.25);}
+  }
   ctx.fillStyle='#fff';ctx.fillRect(Math.min(w-2,seconds/duration*w),0,2,h);
  }
  private syncSecond(){const i=Number(this.el<HTMLSelectElement>('vj-second').value);if(i===this.secondIndex&&this.secondary)return;if(this.secondary){disposeScene(this.secondary.root);this.secondary=null;}this.secondIndex=i;if(this.active&&scenes[i]){this.secondary=scenes[i].create();this.secondaryStage.add(this.secondary.root);}}
