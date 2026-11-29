@@ -6,3 +6,9 @@ test('energy rise is recognized and cuts only on bar boundaries with cooldown',(
 test('manual mode never changes scene',()=>{const d=new AutoDirector();for(let i=0;i<100;i++)assert.equal(d.update({rms:.3,low:.9,high:.8,onset:1},.1,i*.1,Math.floor(i/10),false).switchScene,false);});
 
 test('director power changes smoothly and recognizes intro',()=>{const d=new AutoDirector();let intro=false,prev=.45;for(let i=0;i<80;i++){const s=d.update({rms:.035,low:.1,high:.05,onset:.05},.05,i*.05,Math.floor(i/40),true);intro||=s.section==='intro';assert.ok(Math.abs(s.power-prev)<.2);prev=s.power;}assert.ok(intro);});
+
+test('steady musical section does not cause periodic scene cuts',()=>{
+ const d=new AutoDirector();const frame={rms:.12,low:.2,high:.12,onset:.1};let lateCuts=0;
+ for(let i=0;i<1200;i++){const s=d.update(frame,.1,i*.1,Math.floor(i/20),true);if(i>=400&&s.switchScene)lateCuts++;}
+ assert.equal(lateCuts,0);
+});
