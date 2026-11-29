@@ -349,6 +349,11 @@ export class AudioEngine {
   private backingPlayer: Tone.Player | null = null;
   private backingMap: import('./vj/beat-map').BeatMap|null=null;
   private backingStart=0;
+  private backingOffset=0;
+  private backingPeaks:number[]=[];
+  private backingWorker:Worker|null=null;
+  private backingAnalysis:'idle'|'analyzing'|'ready'|'failed'='idle';
+  private backingRevision=0;
   private backingObjectUrl: string | null = null;
 
   private engineType: EngineType = 'superwave';
@@ -699,17 +704,61 @@ export class AudioEngine {
     // Only tear down the previous track once the new one has loaded
     // successfully, so a failed file doesn't silently stop whatever was
     // already playing.
+    this.backingWorker?.terminate();
+    this.backingWorker=null;
     this.backingPlayer?.dispose();
     if (this.backingObjectUrl) URL.revokeObjectURL(this.backingObjectUrl);
     this.backingObjectUrl = url;
     player.loop = true;
     player.connect(this.backingGain);
+    this.backingOffset=0;this.backingRevision++;
     this.backingStart=Tone.now();player.start(this.backingStart);
-    this.backingPlayer = player;this.backingMap=null;
-    const buffer=player.buffer.get();if(buffer){void import('./vj/beat-map').then(({analyzeBeatMap})=>analyzeBeatMap(buffer.getChannelData(0),buffer.sampleRate)).then(map=>{if(this.backingPlayer===player)this.backingMap=map;}).catch(()=>{});}
+    this.backingPlayer = player;this.backingMap=null;this.backingPeaks=[];
+    this.backingAnalysis='analyzing';
+    const buffer=player.buffer.get();
+    if(!buffer){this.backingAnalysis='failed';return;}
+    try{
+      const worker=new Worker(new URL('./vj/beat-map.worker.ts',import.meta.url),{type:'module'});
+      this.backingWorker=worker;
+      const finish=(data?:{map?:import('./vj/beat-map').BeatMap;peaks?:number[]})=>{
+        worker.terminate();
+        if(this.backingWorker!==worker||this.backingPlayer!==player)return;
+        this.backingWorker=null;
+        if(data?.map){this.backingMap=data.map;this.backingPeaks=data.peaks??[];this.backingAnalysis='ready';}
+        else this.backingAnalysis='failed';
+      };
+      worker.onmessage=e=>finish(e.data);
+      worker.onerror=()=>finish();
+      worker.onmessageerror=()=>finish();
+      const samples=buffer.getChannelData(0).slice();
+      worker.postMessage({samples,sampleRate:buffer.sampleRate},[samples.buffer]);
+    }catch{
+      this.backingWorker?.terminate();this.backingWorker=null;this.backingAnalysis='failed';
+    }
   }
 
-  get backingBeatMap(){const map=this.backingMap;if(!map||!this.backingTrackPlaying)return null;return {map,seconds:Math.max(0,Tone.now()-this.backingStart)%map.duration};}
+  private backingPosition(at=Tone.immediate()){
+    const duration=this.backingPlayer?.buffer.duration??0;
+    if(!(duration>0))return 0;
+    const elapsed=this.backingTrackPlaying?Math.max(0,at-this.backingStart):0;
+    return (this.backingOffset+elapsed)%duration;
+  }
+
+  get backingTimeline(){
+    const player=this.backingPlayer;if(!player)return null;
+    return {map:this.backingMap,peaks:this.backingPeaks,seconds:this.backingPosition(),duration:player.buffer.duration,playing:this.backingTrackPlaying,status:this.backingAnalysis,revision:this.backingRevision};
+  }
+
+  get backingBeatMap(){const map=this.backingMap;if(!map||!this.backingTrackPlaying)return null;return {map,seconds:this.backingPosition(),revision:this.backingRevision};}
+
+  seekBackingTrack(seconds:number):void{
+    const player=this.backingPlayer,duration=player?.buffer.duration??0;
+    if(!player||!(duration>0)||!Number.isFinite(seconds))return;
+    const offset=Math.max(0,Math.min(Math.max(0,duration-.001),seconds));
+    const at=Tone.now();
+    if(this.backingTrackPlaying)player.seek(offset,at);
+    this.backingOffset=offset;this.backingStart=at;this.backingRevision++;
+  }
 
   get hasBackingTrack(): boolean {
     return this.backingPlayer !== null;
@@ -722,10 +771,12 @@ export class AudioEngine {
   toggleBackingTrackPlayback(): boolean {
     if (!this.backingPlayer) return false;
     if (this.backingPlayer.state === 'started') {
-      this.backingPlayer.stop();
+      const at=Tone.now();this.backingOffset=this.backingPosition(at);
+      this.backingPlayer.stop(at);
     } else {
-      this.backingStart=Tone.now();this.backingPlayer.start(this.backingStart);
+      this.backingStart=Tone.now();this.backingPlayer.start(this.backingStart,this.backingOffset);
     }
+    this.backingRevision++;
     return this.backingTrackPlaying;
   }
 
