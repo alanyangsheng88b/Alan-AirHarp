@@ -78,5 +78,33 @@ try{
  assert.equal(await page.locator('#stage-wrap').getAttribute('data-background-source'),'original');
  assert.equal(await bg.count(),0);
  report.globalVjContinuity=true;
+ // First Play operates the real audio and stage rather than a parallel demo.
+ await page.locator('#first-play-open').click();
+ await page.locator('#first-play').waitFor({state:'visible'});
+ for(let step=1;step<=4;step++){
+   assert.match(await page.locator('#first-play-progress').textContent(),new RegExp(step+' / 5'));
+   await page.locator('#first-play-next').click();
+   await page.waitForFunction(n=>document.querySelector('#first-play-progress')?.textContent?.includes(n+' / 5'),step+1);
+ }
+ await page.locator('#first-play-next').click();
+ await page.locator('#first-play').waitFor({state:'hidden'});
+ assert.equal(await page.locator('#global-vj-background').inputValue(),'vj');
+ assert.equal(await page.evaluate(()=>localStorage.getItem('alan-first-play-v27')),'complete');
+ await page.locator('#global-vj-enabled').uncheck();
+ await page.locator('#first-play-open').click();
+ await page.locator('#first-play-skip').click();
+ await page.locator('#first-play').waitFor({state:'hidden'});
+ await page.setViewportSize({width:390,height:844});
+ const nav=page.locator('.mode-tabs');
+ const before=await nav.boundingBox();
+ await page.locator('#mode-draw').click();
+ const after=await nav.boundingBox();
+ assert.equal(before.height,after.height);
+ assert.equal(await page.locator('#mode-draw').getAttribute('aria-pressed'),'true');
+ await page.locator('#control-body').evaluate(el=>el.classList.add('collapsed'));
+ await page.locator('#mode-library').click();
+ assert.equal(await page.locator('#control-body').evaluate(el=>el.classList.contains('collapsed')),false);
+ assert.equal(await page.locator('[data-lib-select]').isVisible(),true);
+ report.firstPlayAndMobileNavigation=true;
  assert.deepEqual(report.errors,[]);
 }finally{await mkdir('screenshots',{recursive:true});await writeFile('screenshots/v24-vj-report.json',JSON.stringify(report,null,2));await browser.close();}
