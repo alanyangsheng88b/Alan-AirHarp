@@ -261,7 +261,7 @@ class AirHarpApp {
     if(this.mode==='rhythm'){if(!this.rhythm.isPlaying)$('rl-play').click();return;}
     if(this.mode==='draw'){this.status('在舞台上拖动画线即可实时演奏；已有曲线可扫描回放。');if(this.drawMusic.exportProject().curves.length)document.querySelector<HTMLButtonElement>('[data-dm="play"]')?.click();else await this.testNote();return;}
     if(this.mode==='harp'&&!this.model.strings.length)$('reset-strings').click();
-    if(this.ballMode){$('ball-launch').click();return;}
+    if(this.ballMode){if(this.balls.paused){this.balls.paused=false;$('ball-pause').textContent='暂停';}$('ball-launch').click();this.status('弹球已发射 · 碰撞光弦即可发声');return;}
     await this.testNote();
   }
   private updateModeTip(){
@@ -343,7 +343,8 @@ class AirHarpApp {
     $('flip-camera').addEventListener('click',()=>{this.frontCamera=!this.frontCamera;void this.startCamera();});
     $('mirror-toggle').addEventListener('click',()=>{this.setTool('play');this.smoothing.reset();this.mirror=!this.mirror;this.video.classList.toggle('mirrored',this.mirror);$('mirror-toggle').textContent='镜像：'+(this.mirror?'开':'关');});
     this.video.classList.toggle('mirrored',this.mirror);
-    $('camera-toggle').addEventListener('click',()=>{this.cameraVisible=!this.cameraVisible;this.video.classList.toggle('show',this.cameraVisible);$('camera-toggle').textContent='摄像头画面：'+(this.cameraVisible?'显示':'隐藏');$('stage-wrap').dispatchEvent(new Event('stage-camera-visibility'));});
+    $('camera-toggle').addEventListener('click',()=>{const source=selected('global-vj-background');if(source.value==='vj'){source.value='camera';source.dispatchEvent(new Event('change',{bubbles:true}));return;}this.setCameraBackground(!this.cameraVisible);if(this.cameraVisible&&!this.cameraEnabled)void this.startCamera();});
+    $('stage-wrap').addEventListener('stage-background-selected',()=>{const source=$('stage-wrap').dataset.backgroundSource;if(source==='original'){this.setCameraBackground(false);}else if(source==='camera'){this.setCameraBackground(true);if(!this.cameraEnabled)void this.startCamera();}else if(source==='vj'){this.cameraVisible=false;this.video.classList.remove('show');$('camera-toggle').textContent='摄像头画面：隐藏';}});
     $('mode-harp').addEventListener('click',()=>this.setMode('harp'));
     $('mode-synth').addEventListener('click',()=>this.setMode('synth'));
     $('mode-draw').addEventListener('click',()=>this.setMode('draw'));
@@ -583,6 +584,7 @@ class AirHarpApp {
     this.audio.pluck(this.rootMidi+7,.7,180,{brightness:.6,decay:.995,pitchBend:0,position:.5,damping:this.model.damping,sustain:1,instrument:this.instrument});
     const first=this.model.strings[0];if(first){const at=performance.now();this.model.strike(first.id,at,.9,.5);this.stage.emitPluck(first,{x:(first.a.x+first.b.x)/2,y:(first.a.y+first.b.y)/2},.9,.5,at);}
   }
+  private setCameraBackground(show:boolean){this.cameraVisible=show;this.video.classList.toggle('show',show);$('camera-toggle').textContent='摄像头画面：'+(show?'显示':'隐藏');$('stage-wrap').dispatchEvent(new Event('stage-camera-visibility'));}
   private async startCamera():Promise<void> {
     if(!navigator.mediaDevices?.getUserMedia){this.status('当前环境没有摄像头 API，可用鼠标／触屏演奏。',true);return;}
     this.stopCamera(false);
@@ -594,10 +596,8 @@ class AirHarpApp {
       this.stream=stream;this.video.srcObject=stream;
       await this.video.play();
       await this.tracker.init();
-      this.cameraEnabled=true;this.cameraVisible=!this.smokeMode;
-      this.video.classList.toggle('show',this.cameraVisible);$('stage-wrap').dispatchEvent(new Event('stage-camera-visibility'));
+      this.cameraEnabled=true;this.setCameraBackground(!this.smokeMode&&$('stage-wrap').dataset.backgroundSource!=='vj');
       $('camera-button').textContent='■ 关闭摄像头';
-      $('camera-toggle').textContent='摄像头画面：显示';
       this.status('摄像头已连接，手势识别在浏览器本地运行。');
     }catch(err){this.stopCamera(false);this.cameraPermission=err instanceof DOMException&&err.name==='NotAllowedError'?'已拒绝':'启动失败';this.status('摄像头未能启动（'+String(err)+'），可以继续使用鼠标／触屏演奏。',true);}
   }
@@ -911,7 +911,7 @@ class AirHarpApp {
     if(host.classList.contains('paper-stage')&&host.dataset.backgroundSource!=='vj'){ctx.fillStyle='#f3f0e7';ctx.fillRect(0,0,rect.width,rect.height);}
     const layer=(el:HTMLCanvasElement|HTMLVideoElement|null,mirror=false)=>{if(!el)return;const style=getComputedStyle(el),r=el.getBoundingClientRect();if(style.display==='none'||style.visibility==='hidden'||!r.width||!r.height)return;if(el instanceof HTMLVideoElement&&el.readyState<2)return;ctx.save();try{ctx.globalAlpha=Number(style.opacity);ctx.filter=style.filter;const x=r.left-rect.left,y=r.top-rect.top;if(mirror){ctx.translate(2*x+r.width,0);ctx.scale(-1,1);}ctx.drawImage(el,x,y,r.width,r.height);}finally{ctx.restore();}};
     try{
-      if(host.dataset.backgroundSource==='vj')layer(host.querySelector<HTMLCanvasElement>('#vj-canvas'));
+      if(host.dataset.backgroundSource==='vj'){layer(host.querySelector<HTMLCanvasElement>('#vj-canvas'));layer(host.querySelector<HTMLCanvasElement>('.global-vj-spatial'));}
       else if(this.cameraVisible&&host.dataset.backgroundSource==='camera')layer(this.video,this.mirror);
       if(this.mode==='rhythm')layer(host.querySelector<HTMLCanvasElement>('.rhythm-lab canvas'));
       else if(this.mode==='draw'){layer(host.querySelector<HTMLCanvasElement>('.dm-three'));layer(host.querySelector<HTMLCanvasElement>('.dm-canvas'));}
