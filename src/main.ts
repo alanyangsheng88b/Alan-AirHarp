@@ -195,6 +195,7 @@ class AirHarpApp {
     this.bindPointer();
     this.setTool('play');
     this.setMode('harp');
+    this.bindFirstPlay();
     this.status('空白舞台：点击「＋ 拉弦」创建琴弦，或主动加载八弦预设。摄像头只在本机处理。');
     requestAnimationFrame(this.loop);
   }
@@ -211,19 +212,75 @@ class AirHarpApp {
     this.model.restore(strings.map(s=>({...s,energy:0,born:performance.now(),lastPluck:-Infinity,phase:0,lastPosition:.5})));this.selectString(null);this.updateArpNotes();this.rhythm.restoreProject(rhythm);if(emitters){this.balls.restoreEmitters(emitters);this.syncEmitterUI();}this.stringPatches=new Map((Array.isArray(p.stringPatches)?p.stringPatches:[]).filter(v=>Array.isArray(v)&&strings.some(s=>s.id===v[0])).map(v=>[v[0],sanitize(v[1])]));this.handPatches={};for(const side of ['left','right'] as const)if(p.handPatches?.[side])this.handPatches[side]=sanitize(p.handPatches[side]);
     this.drawMusic.restore(p.drawing);if(p.mode==='ball')$('mode-ball').click();else this.setMode(p.mode as Mode);
   }
+  private guideStep=0;
+  private guideBusy=false;
+  private guideSteps=[
+    ['开启声音','先解锁音频，不需要摄像头权限。','开启声音'],
+    ['选择操作方式','鼠标和触屏可直接操作；手势演奏才需要摄像头。','鼠标 / 触屏'],
+    ['听到第一个音符','点击试听，听听当前真实音色。','♪ 试听音符'],
+    ['开始第一段音乐','空舞台可加载八条协调音阶的光弦，划过琴弦演奏；已有作品不会被覆盖。','体验光弦'],
+    ['让音乐点亮舞台','开启音乐视觉背景，演奏时观察声音驱动的变化。','开启 VJ']
+  ];
+  private refreshFirstPlay(){
+    const step=this.guideSteps[this.guideStep];
+    $('first-play-progress').textContent='FIRST PLAY · '+(this.guideStep+1)+' / '+this.guideSteps.length;
+    $('first-play-title').textContent=step[0];$('first-play-description').textContent=step[1];
+    $('first-play-next').textContent=step[2];$('first-play-camera').hidden=this.guideStep!==1;
+  }
+  private finishFirstPlay(){
+    $('first-play').hidden=true;try{localStorage.setItem('alan-first-play-v27','complete');}catch{}
+  }
+  private async advanceFirstPlay(camera=false){
+    if(this.guideBusy)return;this.guideBusy=true;
+    const button=$<HTMLButtonElement>('first-play-next'),cameraButton=$<HTMLButtonElement>('first-play-camera');
+    button.disabled=cameraButton.disabled=true;
+    try{
+      if(this.guideStep===0){if(!this.audioReady)await this.activate(false);else if(this.audio.audioState!=='running')await this.resumeAudio();if(!this.audioReady||this.audio.audioState!=='running')return;}
+      if(this.guideStep===1&&camera){if(!this.cameraEnabled)await this.startCamera();}
+      if(this.guideStep===2){if(this.audio.audioState!=='running')await this.resumeAudio();if(this.audio.audioState!=='running')return;await this.testNote();}
+      if(this.guideStep===3){this.setMode('harp');if(!this.model.strings.length)$('reset-strings').click();await this.testNote();}
+      if(this.guideStep===4){const source=$<HTMLSelectElement>('global-vj-background');source.value='vj';source.dispatchEvent(new Event('change',{bubbles:true}));if(source.value!=='vj')return;this.finishFirstPlay();return;}
+      if(!$('first-play').hidden){this.guideStep++;this.refreshFirstPlay();}
+    }finally{this.guideBusy=false;button.disabled=cameraButton.disabled=false;}
+  }
+  private bindFirstPlay(){
+    $('first-play-open').onclick=()=>{this.guideStep=0;this.refreshFirstPlay();$('first-play').hidden=false;};
+    $('first-play-next').onclick=()=>void this.advanceFirstPlay();
+    $('first-play-camera').onclick=()=>void this.advanceFirstPlay(true);
+    $('first-play-skip').onclick=()=>this.finishFirstPlay();
+    $('quick-play').onclick=()=>void this.quickPlay();
+    let seen=false;try{seen=localStorage.getItem('alan-first-play-v27')==='complete';}catch{}
+    if(!seen&&!this.smokeMode)$('first-play-open').click();
+  }
+  private async quickPlay(){
+    if(this.busy)return;
+    if(!this.audioReady)await this.activate(false);else if(this.audio.audioState!=='running')await this.resumeAudio();
+    if(!this.audioReady||this.audio.audioState!=='running')return;
+    if(this.mode==='rhythm'){if(!this.rhythm.isPlaying)$('rl-play').click();return;}
+    if(this.mode==='draw'){this.status('在舞台上拖动画线即可实时演奏；已有曲线可扫描回放。');if(this.drawMusic.exportProject().curves.length)document.querySelector<HTMLButtonElement>('[data-dm="play"]')?.click();else await this.testNote();return;}
+    if(this.mode==='harp'&&!this.model.strings.length)$('reset-strings').click();
+    if(this.ballMode){$('ball-launch').click();return;}
+    await this.testNote();
+  }
+  private updateModeTip(){
+    const mode=this.ballMode?'ball':this.mode;
+    const tips={harp:'划过光弦发声 · 双手捏合创建，鼠标可手动拉弦',synth:'右手旋律 · 左手音色；快速体验可试听音色',ball:'点击发球点发球 · 拖动发球点改变位置',rhythm:'播放后拖动圆点改节奏 · 上下拖音符改音高',draw:'拖动画线即发声 · 选择音色，扫描回放'};
+    $('mode-tip').textContent=tips[mode];
+    for(const id of ['harp','synth','ball','rhythm','draw'])$('mode-'+id).setAttribute('aria-pressed',String(id===mode));
+  }
   private get rootMidi(){return noteNameToMidi(this.rootNote,this.octave);}
   private renderUI(){
     const scaleOpts=Object.entries(SCALES).map(([k,v])=>option(k,v.label,k==='minorPentatonic')).join('');
     const engineOpts=(Object.entries(ENGINES) as [EngineType,string][]).map(([k,v])=>option(k,v,k==='physical')).join('');
     $('app').innerHTML=
-      '<div class="shell"><header class="topbar"><div class="brand"><div class="mark">A<span>✦</span></div><div><div class="eyebrow">ALAN SOUND LAB / V1.24</div><h1>大A<span>声音实验室</span></h1></div></div>'+
+      '<div class="shell"><header class="topbar"><div class="brand"><div class="mark">A<span>✦</span></div><div><div class="eyebrow">ALAN SOUND LAB / V1.27</div><h1>大A<span>声音实验室</span></h1></div></div>'+
       '<div class="top-actions"><div class="status-pill"><i id="live-dot"></i><span id="status-short">等待启动</span></div><button class="button ghost" id="help-button">使用帮助</button><button class="button primary" id="start-button">▶ 开始演奏</button></div></header>'+
-      '<main class="layout"><section class="stage-panel"><div class="mode-tabs"><button id="mode-harp" class="active">◈ 空中琴弦</button><button id="mode-synth">〰 手势合成</button><button id="mode-ball">● 弹球演奏</button><button id="mode-rhythm">♫ 节拍音乐</button><button id="mode-draw">✎ 音乐绘画</button><button id="mode-vj">◈ 3D VJ</button><button id="mode-sound">声音实验室</button><button id="mode-library">我的音色库</button></div>'+
+      '<main class="layout"><section class="stage-panel"><nav class="mode-tabs" aria-label="演奏模式"><button id="mode-harp" class="active" title="划过琴弦发声">◈ 空中光弦</button><button id="mode-synth" title="双手塑造连续声音">〰 手势合成</button><button id="mode-ball" title="弹球撞弦演奏">● 弹球音乐</button><button id="mode-rhythm" title="拖动节拍与音符">♫ 节拍音乐</button><button id="mode-draw" title="画线即演奏">✎ 音乐绘画</button><button id="mode-vj" title="音乐驱动的三维舞台">✦ 音乐视觉</button><button id="mode-sound" title="调整声音">◎ 声音实验室</button><button id="mode-library" title="保存和调用音色">▤ 我的音色库</button></nav><div class="first-play-rail"><span id="mode-tip" aria-live="polite">划过琴弦即可演奏</span><button id="quick-play" type="button">♪ 快速体验</button><button id="first-play-open" type="button">新手引导</button></div><section id="first-play" class="first-play" aria-label="首次演奏引导" hidden><div><small id="first-play-progress"></small><h3 id="first-play-title"></h3><p id="first-play-description"></p></div><div class="first-play-actions"><button id="first-play-next" class="button primary" type="button"></button><button id="first-play-camera" class="button" type="button" hidden>启用手势</button><button id="first-play-skip" class="button ghost" type="button">跳过</button></div></section>'+
       '<div class="stage-wrap" id="stage-wrap"><video id="camera" muted autoplay playsinline></video><canvas id="light-canvas"></canvas><canvas id="ball-canvas"></canvas><canvas id="hands-canvas"></canvas>'+
       '<div class="stage-heading"><div class="stage-kicker">INTERACTIVE LIGHT STRINGS</div><strong id="stage-title">用指尖触碰光的频率</strong><p id="stage-subtitle">左手锚定 · 右手拉弦 · 松开固定 · 食指划过即演奏</p></div>'+
       '<div class="metrics"><span><b id="fps">--</b> FPS</span><span><b id="hands">0</b> HANDS</span><span><b id="strings">0</b> STRINGS</span><span><b id="peak">--</b> PEAK</span></div>'+
       '<div class="touch-hint" id="touch-hint">无需摄像头也可以用鼠标或手指拨奏</div><div class="draft-caption" id="draft-caption" hidden>正在拉伸光弦…张开手指后自动固定</div></div>'+
-      '<button id="resume-audio" class="button primary" hidden>点击恢复声音</button><div class="stage-footer"><div class="toolset"><button id="tool-play" class="active" title="摄像头自动拉弦与演奏">⌁ 自动演奏</button><button id="tool-create" title="鼠标或触屏拖动创建">＋ 手动拉弦</button><button id="tool-move" title="拖动现有琴弦">↗ 移动</button><button id="tool-erase" title="点选删除琴弦">⌫ 删除</button></div><div id="ball-tools" class="ball-tools" hidden><button id="ball-launch">● 发球</button><button id="ball-auto">自动发球：关</button><button id="ball-pause">暂停</button><button id="ball-clear">清空球</button><button id="ball-add">＋发球点</button><button id="ball-remove">删除发球点</button><label>发球点 <select id="ball-select"></select></label><label>模式 <select id="ball-mode"><option value="manual">手动</option><option value="auto">连续</option><option value="beat">BPM 同步</option></select></label><label>方向 <input id="ball-angle" type="range" min="0" max="359"></label><label>速度 <input id="ball-speed" type="range" min="5" max="180"></label><label>频率 <input id="ball-frequency" type="range" min="25" max="400"></label><label>球大小 <input id="ball-size" type="range" min="8" max="35"></label><label>颜色 <input id="ball-hue" type="range" min="0" max="359"></label><label>摩擦 <input id="ball-friction" type="range" min="0" max="100"></label><label>重力 <input id="ball-gravity" type="range" min="0" max="200" value="85"></label><label>弹性 <input id="ball-bounce" type="range" min="20" max="100" value="88"></label></div><div class="stage-utils"><button id="undo-strings" title="撤销">↶ 撤销</button><button id="redo-strings" title="重做">↷ 重做</button><button id="cancel-gesture" title="取消拉弦">取消</button><button id="reset-strings">重置八弦</button><button id="clear-strings">清空</button><label><input id="continuous-create" type="checkbox">连续创建</label></div></div>'+
+      '<button id="resume-audio" class="button primary" hidden>点击恢复声音</button><div class="stage-footer"><div class="toolset"><button id="tool-play" class="active" title="摄像头自动拉弦与演奏">⌁ 自动演奏</button><button id="tool-create" title="鼠标或触屏拖动创建">＋ 手动拉弦</button><button id="tool-move" title="拖动现有琴弦">↗ 移动</button><button id="tool-erase" title="点选删除琴弦">⌫ 删除</button></div><div id="ball-tools" class="ball-tools" hidden><button id="ball-launch">● 发球</button><button id="ball-auto">自动发球：关</button><button id="ball-pause">暂停</button><button id="ball-clear">清空球</button><button id="ball-add">＋发球点</button><button id="ball-remove">删除发球点</button><label>发球点 <select id="ball-select"></select></label><label>模式 <select id="ball-mode"><option value="manual">手动</option><option value="auto">连续</option><option value="beat">BPM 同步</option></select></label><label>方向 <input id="ball-angle" type="range" min="0" max="359"></label><label>速度 <input id="ball-speed" type="range" min="5" max="180"></label><label>频率 <input id="ball-frequency" type="range" min="25" max="400"></label><label>球大小 <input id="ball-size" type="range" min="8" max="35"></label><label>颜色 <input id="ball-hue" type="range" min="0" max="359"></label><label>摩擦 <input id="ball-friction" type="range" min="0" max="100"></label><label>重力 <input id="ball-gravity" type="range" min="0" max="200" value="85"></label><label>弹性 <input id="ball-bounce" type="range" min="20" max="100" value="88"></label></div><div class="stage-utils"><button id="undo-strings" title="撤销">↶ 撤销</button><button id="redo-strings" title="重做">↷ 重做</button><button id="cancel-gesture" title="取消拉弦">取消</button><button id="reset-strings">加载八弦</button><button id="clear-strings">清空</button><label><input id="continuous-create" type="checkbox">连续创建</label></div></div>'+
       '<div class="footnote" id="status-detail" role="status"></div></section>'+
       '<aside class="control-panel"><div class="panel-heading"><div><span class="eyebrow">SOUND ENGINE</span><h2>大A声音实验室</h2></div><button class="collapse-button" id="collapse-panel" aria-expanded="true">▾</button></div><div id="control-body">'+
       '<section class="control-section"><div class="section-tag">01 / 音色引擎</div><label class="input-label">合成器类型<select id="engine">'+engineOpts+'</select></label>'+
@@ -232,9 +289,9 @@ class AirHarpApp {
       '<label class="input-label">根音<select id="root">'+NOTE_NAMES.map((n)=>option(n,n,n==='C')).join('')+'</select></label>'+
       '<label class="input-label">八度<select id="octave">'+[2,3,4,5].map((n)=>option(String(n),String(n),n===3)).join('')+'</select></label></div></section>'+
       '<section class="control-section"><div class="section-tag">03 / 混音与效果器</div>'+
-      '<label class="input-label">琴弦物理模型<select id="string-physics"><option value="elastic">V1.12 · 真实弹性波动</option><option value="classic">V1.0 · 经典驻波</option><option value="hybrid">混合 · 拉弦物理／快速拨弦驻波</option></select></label><label class="input-label">琴弦物理预设<select id="string-material"><option value="harp" selected>竖琴弦</option><option value="nylon">尼龙弦</option><option value="steel">钢弦</option><option value="custom">自定义</option></select></label>'+slider('string-tension','String Tension · 琴弦松紧度',DEFAULT_TENSION)+'<label class="input-label">物理音色<select id="instrument"><option value="classical">古典吉他</option><option value="steel">钢弦吉他</option><option value="harp">竖琴</option><option value="guzheng">古筝</option><option value="electric">电吉他</option><option value="light">电子光弦</option></select></label><label class="input-label">音高模式<select id="pitch-mode"><option value="scale">音阶吸附</option><option value="physical">物理长度</option><option value="free">自由高度</option></select></label><details><summary>高级物理与音频</summary>'+slider('damping','阻尼',.45)+slider('elasticity','弹性',.58)+slider('sensitivity','振动灵敏度',.55)+slider('distortion','失真干湿比',.12)+slider('eq','EQ 亮度',0)+slider('compression','压缩比',2/7)+'<output id="physical-debug"></output></details>'+slider('sustain','Sustain · 延音',.75)+slider('reverb','Reverb · 混响',.28)+slider('delay','Delay · 延迟',.22)+slider('chorus','Chorus · 合唱',.18)+slider('volume','Master · 总音量',.68)+
+      '<label class="input-label">琴弦物理模型<select id="string-physics"><option value="elastic">V1.12 · 真实弹性波动</option><option value="classic">V1.0 · 经典驻波</option><option value="hybrid">混合 · 拉弦物理／快速拨弦驻波</option></select></label><label class="input-label">琴弦物理预设<select id="string-material"><option value="harp" selected>竖琴弦</option><option value="nylon">尼龙弦</option><option value="steel">钢弦</option><option value="custom">自定义</option></select></label>'+slider('string-tension','String Tension · 琴弦松紧度',DEFAULT_TENSION)+'<label class="input-label">物理音色<select id="instrument"><option value="classical">古典吉他</option><option value="steel">钢弦吉他</option><option value="harp">竖琴</option><option value="guzheng">古筝</option><option value="electric">电吉他</option><option value="light">电子光弦</option></select></label><label class="input-label">音高模式<select id="pitch-mode"><option value="scale">音阶吸附</option><option value="physical">物理长度</option><option value="free">自由高度</option></select></label><details><summary>高级物理与音频</summary>'+slider('damping','阻尼',.45)+slider('elasticity','弹性',.58)+slider('sensitivity','振动灵敏度',.55)+slider('distortion','失真干湿比',.12)+slider('eq','EQ 亮度',0)+slider('compression','压缩比',2/7)+'<output id="physical-debug"></output></details>'+slider('sustain','Sustain · 延音',.75)+slider('reverb','空间感 · 混响',.28)+slider('delay','回声 · 延迟',.22)+slider('chorus','Chorus · 合唱',.18)+slider('volume','Master · 总音量',.68)+
       '<label class="input-label">滤波器类型<select id="filter"><option value="lowpass">Lowpass</option><option value="bandpass">Bandpass</option><option value="highpass">Highpass</option></select></label>'+
-      slider('cutoff','Cutoff · 截止频率',.65)+slider('resonance','Resonance · 共振',.16)+slider('pan','Pan · 声像',.50)+'</section>'+
+      slider('cutoff','声音明亮程度 · 截止频率',.65)+slider('resonance','Resonance · 共振',.16)+slider('pan','Pan · 声像',.50)+'</section>'+
       '<section class="control-section"><div class="section-tag">04 / 摄像头与录制</div><div class="stack-buttons"><button id="camera-button" class="button outline">◉ 开启摄像头</button><button id="flip-camera" class="button outline">⇄ 切换前后摄像头</button><button id="mirror-toggle" class="button outline active">镜像：开</button><button id="camera-toggle" class="button outline">摄像头画面：隐藏</button></div>'+
       '<label class="input-label file">背景伴奏<input id="backing" type="file" accept="audio/*"></label>'+
       '<div class="stack-buttons"><button id="backing-play" class="button outline" disabled>播放 / 暂停伴奏</button><button id="record-button" class="button outline">● 开始录制</button><button id="mute-button" class="button outline">静音</button></div></section>'+
@@ -288,8 +345,8 @@ class AirHarpApp {
     $('mode-harp').addEventListener('click',()=>this.setMode('harp'));
     $('mode-synth').addEventListener('click',()=>this.setMode('synth'));
     $('mode-draw').addEventListener('click',()=>this.setMode('draw'));
-    $('mode-rhythm').addEventListener('click',()=>this.setMode('rhythm'));for(const [id,selector] of [['mode-sound','.sd-lab'],['mode-library','.sd-library']])$(id).addEventListener('click',()=>{const target=document.querySelector<HTMLElement>(selector);const details=target?.closest('details');if(details)details.open=true;target?.scrollIntoView({behavior:'smooth',block:'center'});});
-    $('mode-ball').addEventListener('click',()=>{this.setMode('harp');this.ballMode=true;$('mode-harp').classList.remove('active');$('mode-ball').classList.add('active');$('ball-tools').hidden=false;$('stage-title').textContent='弹球画弦';$('stage-subtitle').textContent='捏合拖动发球点 · 点击发球 · 琴弦碰撞演奏';this.status('弹球模式：点击或短捏发球；长捏拖动位置');});
+    $('mode-rhythm').addEventListener('click',()=>this.setMode('rhythm'));for(const [id,selector] of [['mode-sound','.sd-lab'],['mode-library','.sd-library']])$(id).addEventListener('click',()=>{const target=document.querySelector<HTMLElement>(selector==='.sd-library'?'.sd-library:has([data-lib-select])':selector);if($('control-body').classList.contains('collapsed'))$('collapse-panel').click();const details=target?.closest('details');if(details)details.open=true;target?.scrollIntoView({behavior:'smooth',block:'center'});});
+    $('mode-ball').addEventListener('click',()=>{this.setMode('harp');this.ballMode=true;$('mode-harp').classList.remove('active');$('mode-ball').classList.add('active');$('ball-tools').hidden=false;$('stage-title').textContent='弹球画弦';$('stage-subtitle').textContent='捏合拖动发球点 · 点击发球 · 琴弦碰撞演奏';this.status('弹球模式：点击或短捏发球；长捏拖动位置');this.updateModeTip();});
     selected('string-physics').addEventListener('change',()=>{this.setTool('play');this.model.setPhysics(selected('string-physics').value as StringPhysics);});
     $('ball-launch').addEventListener('click',()=>{if(!this.audioReady)void this.activate(false);this.balls.spawn();});
     $('ball-auto').addEventListener('click',()=>{if(!this.audioReady)void this.activate(false);this.balls.auto=!this.balls.auto;this.syncEmitterUI();});
@@ -480,6 +537,7 @@ class AirHarpApp {
     $('stage-title').textContent=mode==='harp'?'用指尖触碰光的频率':'挥动双手，塑造连续声音';
     $('stage-subtitle').textContent=mode==='harp'?'左手锚定 · 右手拉弦 · 松开固定 · 张开手指直接拨弦':'右手控制旋律 · 左手塑造滤波与共振';
     $('stage-wrap').classList.toggle('synth',mode==='synth');
+    this.updateModeTip();
     this.status(mode==='draw'?'音乐绘画：单手捏合绘画，扫描线演奏；食指与中指并拢选择音色。':mode==='rhythm'?'节拍音乐：捏合顶点或音符编辑，点击播放开始。':mode==='harp'?'空中琴弦模式':'手势连续音模式');
   }
   private setTool(tool:Tool):void{
