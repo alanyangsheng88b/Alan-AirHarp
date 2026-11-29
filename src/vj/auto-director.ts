@@ -11,8 +11,8 @@ export class AutoDirector{
   if((next==='groove'||next==='build')&&!this.hasGroove&&this.fast<.25)next='intro';else if(next==='groove'&&this.hasGroove&&this.fast<this.slow*.58)next='breakdown';
   if(this.section==='drop'&&this.fast>this.slow*.95&&this.fast>.23&&now-this.last<2.5)next='drop';
   if(next!==this.candidate){this.candidate=next;this.since=now;}
-  if(next!==this.section&&now-this.since>(next==='drop'?.28:next==='quiet'?.8:1.0)){this.section=next;this.last=now;if(next==='groove'||next==='build'||next==='drop')this.hasGroove=true;if(next==='drop'||next==='breakdown'||next==='groove')this.pending=true;if(next==='quiet')this.pending=false;}
-  const switchScene=enabled&&boundary&&bar>=0&&bar-this.lastCut>=4&&f.rms>=.004&&this.fast>.055&&this.silence<.9&&(this.pending||bar%8===0);if(switchScene){this.lastCut=bar;this.pending=false;}this.lastBar=bar;
+  if(next!==this.section&&now-this.since>(next==='drop'?.28:next==='quiet'?.8:1.0)){this.section=next;this.last=now;if(next==='groove'||next==='build'||next==='drop')this.hasGroove=true;if(next==='drop'||next==='breakdown'||next==='groove')this.pending=true;else if(next==='intro'||next==='build')this.pending=false;if(next==='quiet')this.pending=false;}
+  const switchScene=enabled&&boundary&&bar>=0&&bar-this.lastCut>=4&&f.rms>=.004&&this.fast>.055&&this.silence<.9&&this.pending;if(switchScene){this.lastCut=bar;this.pending=false;}this.lastBar=bar;
   const target={quiet:[.45,.25],intro:[.65,.4],groove:[.85,.75],build:[1.05,.95],drop:[1.32,1.3],breakdown:[.58,.35]}[this.section];const alpha=1-Math.exp(-dt*5);this.visualPower+=(target[0]-this.visualPower)*alpha;this.visualOrbit+=(target[1]-this.visualOrbit)*alpha;
   return{section:this.section,energy:this.fast,power:this.visualPower,orbit:this.visualOrbit,switchScene};
  }
