@@ -101,6 +101,8 @@ class AirHarpApp {
   private fps = 0;
   private recording: MediaRecorder | null = null;
   private recorded: Blob[] = [];
+  private recordUrl:string|null=null;
+  private recordingStream:MediaStream|null=null;
   private recordCanvas = document.createElement('canvas');
   private recordContext = this.recordCanvas.getContext('2d')!;
   private lastStatus = '';
@@ -294,7 +296,7 @@ class AirHarpApp {
       slider('cutoff','声音明亮程度 · 截止频率',.65)+slider('resonance','Resonance · 共振',.16)+slider('pan','Pan · 声像',.50)+'</section>'+
       '<section class="control-section"><div class="section-tag">04 / 摄像头与录制</div><div class="stack-buttons"><button id="camera-button" class="button outline">◉ 开启摄像头</button><button id="flip-camera" class="button outline">⇄ 切换前后摄像头</button><button id="mirror-toggle" class="button outline active">镜像：开</button><button id="camera-toggle" class="button outline">摄像头画面：隐藏</button></div>'+
       '<label class="input-label file">背景伴奏<input id="backing" type="file" accept="audio/*"></label>'+
-      '<div class="stack-buttons"><button id="backing-play" class="button outline" disabled>播放 / 暂停伴奏</button><button id="record-button" class="button outline">● 开始录制</button><button id="mute-button" class="button outline">静音</button></div></section>'+
+      '<div class="stack-buttons"><button id="backing-play" class="button outline" disabled>播放 / 暂停伴奏</button><button id="record-button" class="button outline">● 开始录制</button><button id="record-pause" class="button outline" hidden>暂停录制</button><label>录制比例 <select id="record-aspect"><option value="16:9">16:9 横屏</option><option value="9:16">9:16 竖屏</option><option value="1:1">1:1 方形</option></select></label><label><input id="record-hands" type="checkbox" checked>录制手势骨架</label><video id="record-preview" controls playsinline hidden style="width:100%"></video><a id="record-download" hidden>下载录制视频</a><button id="mute-button" class="button outline">静音</button></div></section>'+
       '<section class="control-section" id="string-editor" hidden><div class="section-tag">05 / 单弦编辑 · <b id="selected-id">#-</b> <span id="selected-note"></span></div>'+
       '<label class="input-label">MIDI 音高<input id="string-midi" type="number" min="24" max="108" step="1"></label>'+
       '<div class="stack-buttons"><button id="string-semitone-down">− 半音</button><button id="string-semitone-up">+ 半音</button><button id="string-octave-down">− 八度</button><button id="string-octave-up">+ 八度</button><button id="string-snap">吸附音阶</button></div>'+
@@ -406,6 +408,7 @@ class AirHarpApp {
     $<HTMLInputElement>('backing').addEventListener('change',()=>void this.loadBacking());
     $('backing-play').addEventListener('click',()=>this.audio.toggleBackingTrackPlayback());
     $('record-button').addEventListener('click',()=>this.toggleRecord());
+    $('record-pause').addEventListener('click',()=>{const recorder=this.recording;if(!recorder)return;if(recorder.state==='recording'){recorder.pause();$('record-pause').textContent='继续录制';}else if(recorder.state==='paused'){recorder.resume();$('record-pause').textContent='暂停录制';}});
     $('collapse-panel').addEventListener('click',()=>{
       const b=$('control-body'),closed=b.classList.toggle('collapsed');$('collapse-panel').textContent=closed?'▸':'▾';
       $('collapse-panel').setAttribute('aria-expanded',String(!closed));
@@ -862,28 +865,58 @@ class AirHarpApp {
     catch(err){this.status('伴奏加载失败：'+String(err),true);}
   }
   private toggleRecord():void{
-    if(this.recording?.state==='recording'){this.recording.stop();return;}
+    if(this.recording){if(this.recording.state!=='inactive')this.recording.stop();return;}
     if(!this.audioReady){this.status('请先开始演奏再录制。',true);return;}
     if(typeof MediaRecorder==='undefined'||!('captureStream' in this.recordCanvas)){this.status('当前浏览器不支持画面录制。',true);return;}
     try{
-      this.recordCanvas.width=this.canvas.width;this.recordCanvas.height=this.canvas.height;
+      const aspect=selected('record-aspect').value;
+      this.recordCanvas.width=aspect==='9:16'?720:1280;
+      this.recordCanvas.height=aspect==='9:16'?1280:aspect==='1:1'?1280:720;
+      this.paintRecordingFrame();
       const visual=this.recordCanvas.captureStream(30);
+      this.recordingStream=visual;
       const audio=this.audio.getRecordingDestinationStream();
+      for(const track of audio.getAudioTracks())visual.addTrack(track.clone());
+      if(!visual.getAudioTracks().length)throw new Error('未获得混音音轨');
       const types=['video/mp4;codecs=avc1,mp4a.40.2','video/webm;codecs=vp9,opus','video/webm'];
       const mimeType=types.find(t=>MediaRecorder.isTypeSupported(t));
-      this.recording=new MediaRecorder(new MediaStream([...visual.getVideoTracks(),...audio.getAudioTracks()]),mimeType?{mimeType}:undefined);
+      this.recording=new MediaRecorder(visual,mimeType?{mimeType}:undefined);
       this.recorded=[];
       this.recording.ondataavailable=(e)=>{if(e.data.size)this.recorded.push(e.data);};
       this.recording.onstop=()=>{
-        const type=this.recording?.mimeType||'video/webm',ext=type.includes('mp4')?'mp4':'webm';
-        const blob=new Blob(this.recorded,{type}),url=URL.createObjectURL(blob);
-        const a=document.createElement('a');a.href=url;a.download='alan-airharp-'+Date.now()+'.'+ext;a.click();
-        setTimeout(()=>URL.revokeObjectURL(url),3000);
-        $('record-button').textContent='● 开始录制';this.status('录制完成，视频已保存到本机。');
+        const type=this.recording?.mimeType||this.recorded[0]?.type||'video/webm',ext=type.includes('mp4')?'mp4':'webm';
+        const blob=new Blob(this.recorded,{type});
+        this.releaseRecording();
+        if(!blob.size){this.status('录制未生成有效视频，请重试。',true);return;}
+        if(this.recordUrl)URL.revokeObjectURL(this.recordUrl);
+        this.recordUrl=URL.createObjectURL(blob);
+        const preview=$<HTMLVideoElement>('record-preview');preview.src=this.recordUrl;preview.hidden=false;
+        const a=$<HTMLAnchorElement>('record-download');a.href=this.recordUrl;a.download='alan-airharp-'+Date.now()+'.'+ext;a.hidden=false;
+        this.status('录制完成，请预览并下载视频。');
       };
-      this.recording.start(250);$('record-button').textContent='■ 结束录制';
+      this.recording.onerror=()=>{this.releaseRecording();this.status('录制发生错误，请重试。',true);};
+      this.recording.start(250);$('record-button').textContent='■ 结束录制';$('record-pause').hidden=false;$('record-pause').textContent='暂停录制';
       this.status('正在录制演奏画面和声音…');
-    }catch(err){this.status('录制启动失败：'+String(err),true);}
+    }catch(err){this.releaseRecording();this.status('录制启动失败：'+String(err),true);}
+  }
+  private releaseRecording(){
+    this.recordingStream?.getTracks().forEach(t=>t.stop());this.recordingStream=null;this.recording=null;this.recorded=[];
+    $('record-button').textContent='● 开始录制';$('record-pause').hidden=true;
+  }
+  private paintRecordingFrame(){
+    const ctx=this.recordContext,w=this.recordCanvas.width,h=this.recordCanvas.height,host=$('stage-wrap'),rect=host.getBoundingClientRect();
+    if(!rect.width||!rect.height)return;
+    const scale=Math.min(w/rect.width,h/rect.height),dx=(w-rect.width*scale)/2,dy=(h-rect.height*scale)/2;
+    ctx.save();ctx.fillStyle='#070c1c';ctx.fillRect(0,0,w,h);ctx.translate(dx,dy);ctx.scale(scale,scale);ctx.beginPath();ctx.rect(0,0,rect.width,rect.height);ctx.clip();
+    if(host.classList.contains('paper-stage')&&host.dataset.backgroundSource!=='vj'){ctx.fillStyle='#f3f0e7';ctx.fillRect(0,0,rect.width,rect.height);}
+    const layer=(el:HTMLCanvasElement|HTMLVideoElement|null,mirror=false)=>{if(!el)return;const style=getComputedStyle(el),r=el.getBoundingClientRect();if(style.display==='none'||style.visibility==='hidden'||!r.width||!r.height)return;if(el instanceof HTMLVideoElement&&el.readyState<2)return;ctx.save();try{ctx.globalAlpha=Number(style.opacity);ctx.filter=style.filter;const x=r.left-rect.left,y=r.top-rect.top;if(mirror){ctx.translate(2*x+r.width,0);ctx.scale(-1,1);}ctx.drawImage(el,x,y,r.width,r.height);}finally{ctx.restore();}};
+    try{
+      if(host.dataset.backgroundSource==='vj')layer(host.querySelector<HTMLCanvasElement>('#vj-canvas'));
+      else if(this.cameraVisible&&host.dataset.backgroundSource==='camera')layer(this.video,this.mirror);
+      if(this.mode==='rhythm')layer(host.querySelector<HTMLCanvasElement>('.rhythm-lab canvas'));
+      else if(this.mode==='draw'){layer(host.querySelector<HTMLCanvasElement>('.dm-three'));layer(host.querySelector<HTMLCanvasElement>('.dm-canvas'));}
+      else{layer(this.canvas);layer(this.overlayCanvas);if($<HTMLInputElement>('record-hands').checked)layer(this.handsCanvas);}
+    }finally{ctx.restore();}
   }
   private readonly loop = (now:number):void=>{
     requestAnimationFrame(this.loop);
@@ -896,8 +929,8 @@ class AirHarpApp {
     const dt=Math.min((now-this.lastFrame)/1000,.1);this.lastFrame=now;
     if(dt>0)this.fps+=(1/dt-this.fps)*.08;
     this.processHands(now);
-    if(this.mode==='draw'){this.drawMusic.draw();$('fps').textContent=String(Math.round(this.fps));$('hands').textContent=String(this.hands.length);return;}
-    if(this.mode==='rhythm'){this.rhythm.setTheme(this.stage.getConfig().theme);this.rhythm.draw();$('fps').textContent=String(Math.round(this.fps));$('hands').textContent=String(this.hands.length);return;}
+    if(this.mode==='draw'){this.drawMusic.draw();if(this.recording?.state==='recording')this.paintRecordingFrame();$('fps').textContent=String(Math.round(this.fps));$('hands').textContent=String(this.hands.length);return;}
+    if(this.mode==='rhythm'){this.rhythm.setTheme(this.stage.getConfig().theme);this.rhythm.draw();if(this.recording?.state==='recording')this.paintRecordingFrame();$('fps').textContent=String(Math.round(this.fps));$('hands').textContent=String(this.hands.length);return;}
     this.model.update(dt);
     if(this.ballMode)this.balls.step(dt,Math.max(.2,this.overlayCanvas.clientWidth/Math.max(1,this.overlayCanvas.clientHeight)),this.model.strings,(s,v,point,t,dir)=>this.strike(s,v,point,undefined,dir,t),this.rhythm.bpm,this.audio.modulationClock??0);
     for(const s of this.model.strings){
@@ -949,15 +982,7 @@ class AirHarpApp {
         ctx.lineTo(draft.b.x*this.handsCanvas.width,draft.b.y*this.handsCanvas.height);
         ctx.lineWidth=4;ctx.strokeStyle='#77f5ff';ctx.shadowBlur=22;ctx.shadowColor='#6dbfff';ctx.stroke();ctx.shadowBlur=0;}
     }
-    if(this.recording?.state==='recording'){
-      const w=this.recordCanvas.width,h=this.recordCanvas.height;
-      this.recordContext.fillStyle = '#070c1c';
-      this.recordContext.fillRect(0,0,w,h);
-      if (this.video.readyState >= 2 && this.cameraVisible){this.recordContext.save();this.recordContext.filter=this.video.style.filter||'none';this.recordContext.globalAlpha=Number(this.video.style.getPropertyValue('--camera-opacity')||'1');if(this.mirror){this.recordContext.translate(w,0);this.recordContext.scale(-1,1);}this.recordContext.drawImage(this.video,0,0,w,h);this.recordContext.restore();}
-      if(!paper)this.recordContext.drawImage(this.canvas,0,0,w,h);
-      this.recordContext.drawImage(this.overlayCanvas,0,0,w,h);
-      this.recordContext.drawImage(this.handsCanvas,0,0,w,h);
-    }
+    if(this.recording?.state==='recording')this.paintRecordingFrame();
   };
 }
 new AirHarpApp();
