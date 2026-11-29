@@ -284,7 +284,7 @@ class AirHarpApp {
     $('flip-camera').addEventListener('click',()=>{this.frontCamera=!this.frontCamera;void this.startCamera();});
     $('mirror-toggle').addEventListener('click',()=>{this.setTool('play');this.smoothing.reset();this.mirror=!this.mirror;this.video.classList.toggle('mirrored',this.mirror);$('mirror-toggle').textContent='镜像：'+(this.mirror?'开':'关');});
     this.video.classList.toggle('mirrored',this.mirror);
-    $('camera-toggle').addEventListener('click',()=>{this.cameraVisible=!this.cameraVisible;this.video.classList.toggle('show',this.cameraVisible);$('camera-toggle').textContent='摄像头画面：'+(this.cameraVisible?'显示':'隐藏');});
+    $('camera-toggle').addEventListener('click',()=>{this.cameraVisible=!this.cameraVisible;this.video.classList.toggle('show',this.cameraVisible);$('camera-toggle').textContent='摄像头画面：'+(this.cameraVisible?'显示':'隐藏');$('stage-wrap').dispatchEvent(new Event('stage-camera-visibility'));});
     $('mode-harp').addEventListener('click',()=>this.setMode('harp'));
     $('mode-synth').addEventListener('click',()=>this.setMode('synth'));
     $('mode-draw').addEventListener('click',()=>this.setMode('draw'));
@@ -532,7 +532,7 @@ class AirHarpApp {
       await this.video.play();
       await this.tracker.init();
       this.cameraEnabled=true;this.cameraVisible=!this.smokeMode;
-      this.video.classList.toggle('show',this.cameraVisible);
+      this.video.classList.toggle('show',this.cameraVisible);$('stage-wrap').dispatchEvent(new Event('stage-camera-visibility'));
       $('camera-button').textContent='■ 关闭摄像头';
       $('camera-toggle').textContent='摄像头画面：显示';
       this.status('摄像头已连接，手势识别在浏览器本地运行。');
@@ -542,7 +542,7 @@ class AirHarpApp {
     this.rhythm.hands([],performance.now());this.drawMusic?.hands([],performance.now());this.vj?.handleHands([],performance.now());
     this.stream?.getTracks().forEach(t=>t.stop());this.stream=null;this.video.srcObject=null;
     this.setTool('play');this.lastVideoTime=-1;this.cameraEnabled=false;this.hands=[];this.pinches.clear();this.creator.reset();this.cameraEditor.reset();this.anchors=[];this.editHighlights=[];this.collider.reset();this.smoothing.reset();this.pinchDown.clear();
-    this.video.classList.remove('show');this.cameraVisible=false;
+    this.video.classList.remove('show');this.cameraVisible=false;$('stage-wrap').dispatchEvent(new Event('stage-camera-visibility'));
     $('camera-button').textContent='◉ 开启摄像头';
     $('camera-toggle').textContent='摄像头画面：隐藏';
     if(notify)this.status('摄像头已关闭，鼠标／触屏演奏仍可使用。');

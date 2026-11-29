@@ -53,7 +53,11 @@ try{
  await page.locator('#mode-harp').click();await page.locator('#mode-vj').click();await page.locator('#vj-canvas').waitFor({state:'visible'});
  await page.locator('#vj-close').click();
  await page.locator('#global-vj-scene').selectOption('0');
+ await page.locator('#global-vj-background').selectOption('camera');
+ assert.equal(await page.locator('#stage-wrap').getAttribute('data-background-source'),'camera');
  await page.locator('#global-vj-enabled').check();
+ assert.equal(await page.locator('#global-vj-background').inputValue(),'vj');
+ assert.equal(await page.locator('#camera').evaluate(c=>getComputedStyle(c).opacity),'0');
  const bg=page.locator('#stage-wrap > #vj-canvas');
  await bg.waitFor({state:'visible'});
  await bg.evaluate(c=>c.dataset.continuity='same-renderer');
@@ -69,6 +73,9 @@ try{
  assert.equal(await bg.getAttribute('data-continuity'),'same-renderer');
  await page.locator('#stage-wrap').screenshot({path:'screenshots/v27-global-vj.png'});
  await page.locator('#global-vj-enabled').uncheck();
+ assert.equal(await page.locator('#global-vj-background').inputValue(),'camera');
+ await page.locator('#global-vj-background').selectOption('original');
+ assert.equal(await page.locator('#stage-wrap').getAttribute('data-background-source'),'original');
  assert.equal(await bg.count(),0);
  report.globalVjContinuity=true;
  assert.deepEqual(report.errors,[]);

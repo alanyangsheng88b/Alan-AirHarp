@@ -113,7 +113,7 @@ export class RhythmLab{
   on('json',()=>download(new Blob([JSON.stringify({...this.p,soundDesign:this.saveSound()},null,2)],{type:'application/json'}),'alan-rhythm.json'));
   on('load',()=>void this.load(),'change');on('midi',()=>this.midi());on('record',()=>void this.record());
   on('theme',()=>this.setWarm(!this.root.classList.contains('rl-warm')));
-  on('full',()=>{if(document.fullscreenElement)void document.exitFullscreen();else if(this.root.requestFullscreen)void this.root.requestFullscreen().catch(()=>this.message('全屏不可用'));else this.message('浏览器不支持全屏 API');});
+  on('full',()=>{if(document.fullscreenElement)void document.exitFullscreen();else if(this.root.parentElement?.requestFullscreen)void this.root.parentElement.requestFullscreen().catch(()=>this.message('全屏不可用'));else this.message('浏览器不支持全屏 API');});
  }
  private message(s:string){this.el('status').textContent=s;}
  private current(){return this.selected&&(this.selected.kind==='node'?this.p.nodes:this.p.notes).find(e=>e.id===this.selected!.id);}
