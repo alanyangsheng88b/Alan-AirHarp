@@ -15,7 +15,7 @@ export class DrawingVisual {
  private renderer:THREE.WebGLRenderer;private scene=new THREE.Scene();private camera=new THREE.OrthographicCamera(-1,1,1,-1,.1,2000);
  private items=new Map<number,Item>();private width=0;private height=0;private dirty=true;
  constructor(host:HTMLElement){
-  this.renderer=new THREE.WebGLRenderer({alpha:true,antialias:true,powerPreference:'low-power'});
+  this.renderer=new THREE.WebGLRenderer({alpha:true,antialias:true,preserveDrawingBuffer:true,powerPreference:'low-power'});
   this.renderer.domElement.className='dm-three';this.renderer.setClearColor(0x000000,0);this.renderer.setPixelRatio(Math.min(1.75,window.devicePixelRatio||1));this.renderer.outputColorSpace=THREE.SRGBColorSpace;
   host.append(this.renderer.domElement);this.camera.position.set(0,0,700);this.camera.lookAt(0,0,0);
   this.scene.add(new THREE.HemisphereLight(0xc9ecff,0x3f183f,2.0));
