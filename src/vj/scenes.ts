@@ -2,9 +2,10 @@ import {createFerrofluid,createOcean} from './gpu-surfaces';
 import {createFaultline} from './faultline';
 import * as T from 'three';
 import type {PhysicsFrame} from './rhythm-physics';
-export type Signal={physics?:PhysicsFrame;time:number;dt:number;kick:number;bass:number;snare:number;hat:number;melody:number;low:number;mid:number;high:number;rms:number;pitch:number;onset:number;power:number;reduced:boolean;beat:number;beatPhase:number;barPhase:number;downbeat:number;offbeat:number;locked:boolean};
+import type {PhysicalHit} from './gpu-step-plan';
+export type Signal={physicalHits?:readonly PhysicalHit[];physicalDt?:number;physicalFrozen?:boolean;physicalEpoch?:number;physics?:PhysicsFrame;time:number;dt:number;kick:number;bass:number;snare:number;hat:number;melody:number;low:number;mid:number;high:number;rms:number;pitch:number;onset:number;power:number;reduced:boolean;beat:number;beatPhase:number;barPhase:number;downbeat:number;offbeat:number;locked:boolean};
 export type VJScene={root:T.Group;update:(f:Signal)=>void};
-type Factory=()=>VJScene;
+type Factory=(renderer?:T.WebGLRenderer)=>VJScene;
 const sin=Math.sin,cos=Math.cos,pi=Math.PI;
 const mat=(color:number,metal=.65)=>new T.MeshStandardMaterial({color,metalness:metal,roughness:.28,emissive:color,emissiveIntensity:.12});
 const glow=(color:number)=>new T.MeshBasicMaterial({color});
@@ -51,4 +52,4 @@ export const scenes:readonly {id:string;label:string;create:Factory}[]=[
 {id:'ferro',label:'磁性流体',create:ferro},{id:'ocean',label:'音乐海洋',create:ocean},{id:'liquid',label:'液态金属',create:liquid},{id:'terrain',label:'声音地形',create:terrain},{id:'cymatics',label:'声音振型',create:cymatics},
 {id:'planet',label:'能量星球',create:planet},{id:'galaxy',label:'粒子星系',create:galaxy},{id:'tunnel',label:'无限隧道',create:tunnel},{id:'blackhole',label:'黑洞',create:blackhole},{id:'nebula',label:'宇宙星云',create:nebula},
 {id:'ribbon',label:'霓虹光带',create:ribbon},{id:'sculpture',label:'音乐雕塑',create:sculpture},{id:'laser',label:'激光舞台',create:laser},{id:'kaleido',label:'三维万花筒',create:kaleido},{id:'dna',label:'声音双螺旋',create:dna}];
-export function disposeScene(root:T.Group){const geometries=new Set<T.BufferGeometry>(),materials=new Set<T.Material>();root.traverse(o=>{if(o instanceof T.Mesh||o instanceof T.Points||o instanceof T.Line){geometries.add(o.geometry);for(const m of Array.isArray(o.material)?o.material:[o.material])materials.add(m);}});geometries.forEach(g=>g.dispose());materials.forEach(m=>m.dispose());root.removeFromParent();}
+export function disposeScene(root:T.Group){root.userData.disposeGpu?.();const geometries=new Set<T.BufferGeometry>(),materials=new Set<T.Material>();root.traverse(o=>{if(o instanceof T.Mesh||o instanceof T.Points||o instanceof T.Line){geometries.add(o.geometry);for(const m of Array.isArray(o.material)?o.material:[o.material])materials.add(m);}});geometries.forEach(g=>g.dispose());materials.forEach(m=>m.dispose());root.removeFromParent();}

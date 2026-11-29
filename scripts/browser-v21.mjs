@@ -32,7 +32,14 @@ try{
  const meter=page.locator('[data-av-meter]'),chart=page.locator('.av-charts');const before=await chart.boundingBox();const previous=await meter.textContent();await meter.evaluate(e=>e.textContent='单音估算 '+('超长实时分析数据 '.repeat(50)));const after=await chart.boundingBox();assert.ok(before&&after&&Math.abs(before.y-after.y)<1,'live meter must not move charts');await meter.evaluate((e,v)=>e.textContent=v,previous);assert.ok(await page.locator('[data-quick=cutoff]').locator('..').locator('svg path').getAttribute('d'));await page.locator('[data-v16-preset=Pluck]').click();const patch=()=>page.evaluate(()=>window.__airHarpTest.soundState().patch);
  const envelope=page.locator('[data-graph=adsr]');await envelope.scrollIntoViewIfNeeded();const rect=await envelope.boundingBox();assert.ok(rect);const initial=await patch();await page.mouse.move(rect.x+rect.width*(.08+.21*initial.attack/2),rect.y+rect.height*.12);await page.mouse.down();await page.mouse.move(rect.x+rect.width*.20,rect.y+rect.height*.12,{steps:5});await page.mouse.up();assert.ok((await patch()).attack>initial.attack+.1);
  const xy=page.locator('[data-graph=xy]');await xy.scrollIntoViewIfNeeded();await xy.click({position:{x:Math.floor((await xy.boundingBox()).width*.75),y:Math.floor((await xy.boundingBox()).height*.2)}});const changed=await patch();assert.ok(changed.cutoff>1000&&changed.wet>.6&&changed.delayOn);
- await page.locator('[data-piano-midi="69"]').click();assert.match(await page.locator('[data-piano-note]').textContent(),/440\.0 Hz/);await page.waitForFunction(()=>window.__airHarpTest.soundSamples()?.layer.peak>1e-5,{},{timeout:5000});
+ let pianoPeak=0;
+  for(let attempt=0;attempt<3&&pianoPeak<=1e-5;attempt++){
+   // Poll during the transient; do not rely on a single post-click analyser sample.
+   await page.evaluate(()=>{const w=window;w.__v21PianoPeak=0;clearInterval(w.__v21PianoTimer);w.__v21PianoTimer=setInterval(()=>{w.__v21PianoPeak=Math.max(w.__v21PianoPeak,w.__airHarpTest.soundSamples()?.layer.peak??0);},16);});
+   try{await page.locator('[data-piano-midi="69"]').click();assert.match(await page.locator('[data-piano-note]').textContent(),/440\.0 Hz/);await page.waitForTimeout(1200);pianoPeak=await page.evaluate(()=>window.__v21PianoPeak);}
+   finally{await page.evaluate(()=>clearInterval(window.__v21PianoTimer));}
+  }
+  assert.ok(pianoPeak>1e-5,'virtual piano must produce measured audio; peak='+pianoPeak);
  await page.locator('[data-flow-track]').selectOption('9');await page.locator('[data-flow-fx=delay]').click();assert.equal(await page.locator('[data-flow-fx=delay]').getAttribute('aria-pressed'),'true');assert.ok((await page.evaluate(()=>window.__airHarpTest.fullProject())).sound.trackFx[9].enabled.includes('delay'));await page.locator('[data-flow-fx=delay]').click();assert.equal(await page.locator('[data-flow-fx=delay]').getAttribute('aria-pressed'),'false');
  assert.deepEqual(errors,[]);
  await mkdir('screenshots',{recursive:true});await page.screenshot({path:'screenshots/v21-hybrid-regression.png'});
