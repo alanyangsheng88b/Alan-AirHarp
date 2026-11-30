@@ -27,6 +27,7 @@ export class RhythmLab{
  private root:HTMLDivElement;private canvas:HTMLCanvasElement;private ctx:CanvasRenderingContext2D;private controls:HTMLDivElement;private W=1;private H=1;private track=0;private theme='warm';private grid=false;private history:Project[]=[];private future:Project[]=[];private gestureParam='velocity';
  private trackSignature='';
  private trackCardFocus=false;
+ private backgroundControls:HTMLElement|null=null;private backgroundAnchor:Comment|null=null;private lastTrackMeter=-Infinity;
  private audio:AudioEngine;private unlock:()=>Promise<void>;private saveSound:()=>unknown;private loadSound:(data:unknown)=>void;
  constructor(stage:HTMLElement,audio:AudioEngine,unlock:()=>Promise<void>,saveSound:()=>unknown=()=>null,loadSound:(data:unknown)=>void=()=>{}){
   this.audio=audio;this.unlock=unlock;this.saveSound=saveSound;this.loadSound=loadSound;
@@ -38,6 +39,8 @@ export class RhythmLab{
   this.canvas.addEventListener('pointermove',e=>{e.stopPropagation();this.move('p'+e.pointerId,this.pointer(e));});
   for(const ev of ['pointerup','pointercancel','lostpointercapture'])this.canvas.addEventListener(ev,e=>{e.stopPropagation();this.release('p'+(e as PointerEvent).pointerId,ev!=='pointerup');});
  }
+ attachBackgroundControls(controls:HTMLElement){this.backgroundControls=controls;this.backgroundAnchor=document.createComment('VJ background controls');controls.before(this.backgroundAnchor);}
+ private placeBackgroundControls(active:boolean){if(!this.backgroundControls||!this.backgroundAnchor)return;if(active){const panel=this.root.querySelector<HTMLDetailsElement>('.rl-vj-panel')!;panel.open=matchMedia('(min-width: 1100px)').matches;panel.append(this.backgroundControls);}else this.backgroundAnchor.after(this.backgroundControls);}
  private el<T extends HTMLElement=HTMLElement>(id:string){return this.controls.querySelector<T>('#rl-'+id)!;}
  private get bar(){return 60/this.p.bpm*meterBeats(this.p.meter);}
  private trackSteps(track:number){return this.p.mix?.[track]?.steps??this.steps;}
@@ -65,16 +68,16 @@ export class RhythmLab{
   const get=(id:string)=>this.el(id).closest('label')??this.el(id);
   const group=(title:string,ids:string[])=>{const block=document.createElement('section');block.className='rl-basic-card';const h=document.createElement('h4');h.textContent=title;block.append(h);const row=document.createElement('div');row.className='rl-row';for(const id of ids)row.append(get(id));block.append(row);return block;};
   const basic=document.createElement('div');basic.className='rl-basic';
-  const transport=group('▶ 播放与速度',['play','stop','bpm','loop','metro']);
+  const transport=group('播放控制',['play','stop','bpm','meter','scale','loop','record','undo','redo','full']);
   const stepper=(target:string,steps:readonly number[],labels:readonly string[],lo:number,hi:number)=>{const row=document.createElement('span');row.className='rl-stepper';steps.forEach((delta,i)=>{const button=document.createElement('button');button.type='button';button.textContent=labels[i];button.dataset.rlStep=target;button.setAttribute('aria-label',labels[i]);button.onclick=()=>{if(target==='pitch'&&!this.current())return;const e=this.el<HTMLInputElement>(target);e.value=String(clamp(Number(e.value)+delta,lo,hi));e.dispatchEvent(new Event('change',{bubbles:true}));if(target==='pitch')this.selectionUI();};row.append(button);});return row;};
   transport.querySelector('.rl-row')!.append(stepper('bpm',[-5,5],['−5 慢','+5 快'],30,240));
-  const pattern=group('▦ 节奏与乐器',['view','style','preset','track','sound','addnode','addnote']);
-  const note=group('♫ 音高与音色',['selection','pitch','node-sound','velocity','length','gain','mute','delete','undo','redo']);
+  const pattern=group('节奏与旋律',['view','style','preset','track','addnode','addnote']);
+  const note=group('♫ 音高与音色',['selection','pitch','node-sound','velocity','length','gain','mute','delete']);
   note.querySelector('.rl-row')!.append(stepper('pitch',[-1,1],['↓ 低','↑ 高'],48,84));
   const hint=document.createElement('p');hint.className='rl-guide';hint.textContent='① 选风格并播放  ② 拖动圆点改变节拍  ③ 上下拖动音符改变音高，选中后更换音色。鼓机格子点击添加，选中后再点可静音。';
   const advanced=document.createElement('details');advanced.className='rl-advanced';advanced.innerHTML='<summary>⚙ 更多节奏、混音与导出设置</summary>';
   for(const row of rows)if(row.children.length)advanced.append(row);
-  const tracks=document.createElement('section');tracks.className='rl-track-picker';tracks.style.cssText='min-width:0';tracks.innerHTML='<div id="rl-track-title" style="font-weight:600;margin-bottom:6px"></div><div id="rl-track-cards" role="group" aria-label="选择演奏轨道" class="rl-track-strip"></div>';this.controls.replaceChildren(tracks,hint,basic,advanced);basic.append(pattern,note,transport);transport.classList.add('rl-transport');const mixer=group('当前轨道 · 混音',['mix-volume','mix-mute','mix-solo']);mixer.classList.add('rl-mixer');basic.prepend(mixer);this.el('track').closest('label')!.hidden=true;
+  const tracks=document.createElement('section');tracks.className='rl-track-picker';tracks.style.cssText='min-width:0';tracks.innerHTML='<div id="rl-track-title" style="font-weight:600;margin-bottom:6px"></div><div id="rl-track-cards" role="group" aria-label="选择演奏轨道" class="rl-track-strip"></div>';const inspector=document.createElement('section');inspector.className='rl-inspector';inspector.setAttribute('aria-label','当前轨道编辑器');const vj=document.createElement('details');vj.className='rl-vj-panel';vj.innerHTML='<summary>音乐视觉 · VJ 背景</summary>';this.root.prepend(vj);this.controls.replaceChildren(tracks,inspector,transport);inspector.append(hint,basic,advanced);basic.append(pattern,note);transport.classList.add('rl-transport');const mixer=group('当前轨道 · 混音',['sound','mix-volume','mix-mute','mix-solo']);mixer.classList.add('rl-mixer');const edit=document.createElement('button');edit.type='button';edit.textContent='声音实验室 ↗';edit.onclick=()=>document.getElementById('mode-sound')?.click();mixer.querySelector('.rl-row')!.append(edit);basic.prepend(mixer);this.el('track').closest('label')!.hidden=true;
   const translate=(id:string,labels:Record<string,string>)=>{for(const o of this.el<HTMLSelectElement>(id).options){const value=o.value;o.value=value;o.textContent=labels[value]??value;}};
   translate('sound',soundLabels);translate('node-sound',{'':'继承轨道',...soundLabels});translate('scale',{major:'大调 · 明亮',minor:'小调 · 深沉',pentatonic:'五声音阶',chromatic:'十二半音'});translate('track',Object.fromEntries(Array.from({length:10},(_,i)=>[String(i),'轨道 '+(i+1)])));translate('ratio',{single:'普通节拍'});
   this.el('addnode').textContent='＋节拍';this.el('addnote').textContent='＋音符';
@@ -96,7 +99,7 @@ export class RhythmLab{
    const status=document.createElement('small');status.textContent=events.length?events.length+' 个事件':'空轨道';
    const bars=document.createElement('span');bars.className='rl-track-bars';bars.setAttribute('aria-hidden','true');
    for(let i=0;i<16;i++){const bar=document.createElement('span');const velocity=Math.max(0,...events.filter(e=>!e.muted&&Math.floor(e.phase*16)===i).map(e=>e.velocity));bar.style.height=(velocity?5+velocity*13:4)+'px';bar.style.opacity=velocity?'.95':'.16';bars.append(bar);}
-   b.append(icon,title,bars,status);b.onclick=()=>{this.track=t;this.selected=null;this.ensureTracks();this.trackCardFocus=true;this.syncControls();this.refreshTrackCards();};
+   const level=document.createElement('meter');level.className='rl-track-level';level.min=0;level.max=1;level.value=0;level.setAttribute('aria-label',soundLabels[sound]+' 实测输出峰值');b.append(icon,title,bars,status,level);b.onclick=()=>{this.track=t;this.selected=null;this.ensureTracks();this.trackCardFocus=true;this.syncControls();this.refreshTrackCards();};
    const actions=document.createElement('div');actions.className='rl-track-actions';
    for(const key of ['mute','solo'] as const){const action=document.createElement('button');action.type='button';action.dataset.focusKey=key+t;action.dataset.trackAction=key;action.dataset.trackIndex=String(t);action.setAttribute('aria-label',soundLabels[sound]+(key==='mute'?'静音':'独奏'));action.setAttribute('aria-pressed',String(!!mix?.[key]));action.textContent=key==='mute'?'静音':'独奏';action.onclick=()=>{this.checkpoint();this.ensureTracks();const target=this.p.mix![t];target[key]=!target[key];this.syncControls();this.refreshTrackCards();};actions.append(action);}
    card.append(b,actions);host.append(card);
@@ -105,6 +108,7 @@ export class RhythmLab{
   if(active&&this.trackCardFocus){const a=active.getBoundingClientRect(),h=host.getBoundingClientRect();if(a.left<h.left)host.scrollLeft+=a.left-h.left;else if(a.right>h.right)host.scrollLeft+=a.right-h.right;}
   this.trackCardFocus=false;if(focusKey)host.querySelector<HTMLElement>('[data-focus-key="'+focusKey+'"]')?.focus({preventScroll:true});
  }
+ private refreshTrackMeters(){const now=performance.now();if(now-this.lastTrackMeter<120)return;this.lastTrackMeter=now;const levels=this.playing&&this.audio.audioState==='running'?this.audio.getTrackSamples():[];this.el('track-cards').querySelectorAll<HTMLMeterElement>('.rl-track-level').forEach((meter,i)=>{const peak=Math.min(1,Math.max(0,levels[i]?.post.peak??0));meter.value=peak;});}
  private ensureTracks(){while(this.p.sounds.length<10)this.p.sounds.push(instruments[this.p.sounds.length]);this.p.mix??=[];while(this.p.mix.length<10)this.p.mix.push({volume:1,mute:false,solo:false});}
  assignPatch(scope:string,patch:Patch){if(scope==='node'){const e=this.current();if(!e)return false;this.checkpoint();e.patch=sanitize(patch);this.selectionUI();return true;}this.checkpoint();this.ensureTracks();this.p.mix![this.track].patch=sanitize(patch);this.message('轨道个人音色已应用');return true;}
  private checkpoint(){this.history.push(structuredClone(this.p));if(this.history.length>40)this.history.shift();this.future=[];}
@@ -152,7 +156,7 @@ export class RhythmLab{
  private follow(n:Event){if(this.p.linked)for(const e of this.p.notes)if(e.link===n.id)e.phase=n.phase;}
  private phase(p:number,track=this.track){const steps=this.trackSteps(track);return this.p.snap?wrap(Math.round(p*steps)/steps):wrap(p);}
  private pitch(m:number){const allowed=scales[this.p.scale]||scales.major;let best=60,dist=Infinity;for(let n=48;n<=84;n++)if(allowed.includes(n%12)&&Math.abs(n-m)<dist){best=n;dist=Math.abs(n-m);}return best;}
- setActive(active:boolean){this.active=active;this.root.hidden=!active;this.grips.clear();this.pending.clear();this.blocked.clear();this.cursors.clear();if(!active)this.stop();}
+ setActive(active:boolean){this.active=active;this.root.hidden=!active;this.placeBackgroundControls(active);this.grips.clear();this.pending.clear();this.blocked.clear();this.cursors.clear();if(!active)this.stop();}
  setTheme(theme:string){if(this.theme!==theme){this.theme=theme;this.root.dataset.theme=theme;}}
  setWarm(warm:boolean){this.root.classList.toggle('rl-warm',warm);}
  get bpm(){return this.p.bpm;}
@@ -173,7 +177,7 @@ export class RhythmLab{
   if(this.p.metro)for(const p of evenly(Number(this.p.meter.split('/')[0])))for(const n of occurrences(p,from,to))this.audio.rhythmHit('kick',(this.p.groups??rhythmGroups(this.p.meter)).reduce((a,n)=>{a.push(a[a.length-1]+n);return a;},[0]).some(k=>Math.abs(p-k/Number(this.p.meter.split('/')[0]))<.000001)?.65:.28,this.anchor+(n-this.offset)*this.bar);
   this.scheduled=to;
  }
- private layout(){const w=this.W,h=this.H,top=h*.53;return {cx:w*.5,cy:top*.53,r:Math.min(w*.39,top*.41),x:42,y:top+28,pw:Math.max(1,w-55),ph:Math.max(1,h-top-42)};}
+ private layout(){const w=this.W,h=this.H,top=h*.59;return {cx:w*.5,cy:top*.52,r:Math.min(w*.43,top*.42),x:42,y:top+24,pw:Math.max(1,w-55),ph:Math.max(1,h-top-40)};}
  private nodePos(e:Event){const l=this.layout(),r=l.r*(1-e.track*.075)*(.78+.22*e.velocity),a=e.phase*tau-Math.PI/2;return{x:l.cx+r*Math.cos(a),y:l.cy+r*Math.sin(a)};}
  private notePos(e:Event){const l=this.layout();return{x:l.x+e.phase*l.pw,y:l.y+(84-e.midi)/36*l.ph};}
  private pointer(e:PointerEvent):Vec2{const r=this.canvas.getBoundingClientRect();return{x:(e.clientX-r.left)/r.width,y:(e.clientY-r.top)/r.height};}
@@ -182,7 +186,7 @@ export class RhythmLab{
  private release(id:string,cancel=false){const g=this.grips.get(id);if(g&&cancel){const e=(g.kind==='node'?this.p.nodes:this.p.notes).find(e=>e.id===g.id);if(e){Object.assign(e,g.before);if(g.kind==='node')this.follow(e);}}this.grips.delete(id);}
  hands(inputs:{id:string;point:Vec2;pinched:boolean}[],now:number){const seen=new Set<string>();const canvas=this.canvas.getBoundingClientRect(),parent=this.root.parentElement!.getBoundingClientRect();for(const h of inputs){const id='h'+h.id;seen.add(id);const p={x:(parent.left+h.point.x*parent.width-canvas.left)/Math.max(1,canvas.width),y:(parent.top+h.point.y*parent.height-canvas.top)/Math.max(1,canvas.height)};this.cursors.set(id,p);if(!h.pinched){this.release(id);this.pending.delete(id);this.blocked.delete(id);continue;}if(this.grips.has(id)){this.move(id,p);continue;}if(this.blocked.has(id))continue;const a=this.pending.get(id);if(!a){this.pending.set(id,{at:now,point:p});continue;}if(now-a.at>=70){this.grab(id,p);this.blocked.add(id);this.pending.delete(id);}}for(const id of [...this.cursors.keys()])if(!seen.has(id)){this.release(id,true);this.cursors.delete(id);this.pending.delete(id);this.blocked.delete(id);}}
  draw(){
-  if(!this.active)return;this.refreshTrackCards();const c=this.canvas,rect=c.getBoundingClientRect(),dpr=Math.min(2,devicePixelRatio||1);if(rect.width<1||rect.height<1)return;
+  if(!this.active)return;this.refreshTrackCards();this.refreshTrackMeters();const c=this.canvas,rect=c.getBoundingClientRect(),dpr=Math.min(2,devicePixelRatio||1);if(rect.width<1||rect.height<1)return;
   this.W=rect.width;this.H=rect.height;const w=this.W,h=this.H;if(c.width!==Math.round(w*dpr)||c.height!==Math.round(h*dpr)){c.width=Math.round(w*dpr);c.height=Math.round(h*dpr);}
   const g=this.ctx;g.setTransform(dpr,0,0,dpr,0,0);g.clearRect(0,0,w,h);const l=this.layout(),ph=wrap(Math.max(0,this.position())),a=ph*tau-Math.PI/2;
   if(this.grid){this.drawGrid(g);return;}const warm=this.root.classList.contains('rl-warm'),accent=warm?'#ffad58':({paper:'#a66b37',neon:'#79dfff',cyber:'#e484ff',cosmic:'#b1a0ff',minimal:'#a9c9d3'} as Record<string,string>)[this.theme]||'#8be9d9';

@@ -123,6 +123,7 @@ class AirHarpApp {
     const vjContainer=document.createElement('div');$('stage-wrap').before(vjContainer);
     const vj=this.vj=new VJStudio(vjContainer,{levels:()=>this.audio.getVisualLevels(),clock:()=>this.audio.modulationClock,events:this.audio.visualEvents,backing:()=>this.audio.backingBeatMap,timeline:()=>this.audio.backingTimeline,seekBacking:seconds=>this.audio.seekBackingTrack(seconds),toggleBacking:()=>this.audio.toggleBackingTrackPlayback(),bpm:()=>this.rhythm.bpm,beatsPerBar:()=>this.rhythm.beatsPerBar,testHit:(kind,velocity,at,midi)=>this.audio.rhythmHit(kind==='melody'?'pluck':kind,velocity,at,undefined,midi,kind==='bass'?.13:.10),playing:()=>this.mode==='rhythm'&&this.rhythm.isPlaying,phase:()=>this.rhythm.playbackPosition,unlock:async()=>{if(!this.audioReady)await this.activate(false);else if(this.audio.audioState!=='running')await this.resumeAudio();},recordAudio:()=>this.audio.getRecordingDestinationStream(),tracks:()=>this.audio.getTrackSamples(),waveforms:()=>{const result:Float32Array[]=[];const scratch=new Float32Array(1024);for(const key of ['postlimit',...Array.from({length:10},(_,i)=>'track'+i+'post')]){const x=new Float32Array(1024);this.audio.readAnalysis(key,key,x,scratch,'mono','mono','vj-education');result.push(x);}return result;}});
     vj.mountBackground($('stage-wrap'));
+    this.rhythm.attachBackgroundControls(document.querySelector<HTMLElement>('.global-vj-controls')!);
     $('mode-vj').addEventListener('click',()=>vj.open());
     new StageControls($('control-body'),$('stage-wrap'),this.stage);
     this.bindCameraFX();
@@ -587,7 +588,8 @@ class AirHarpApp {
   private setCameraBackground(show:boolean){this.cameraVisible=show;this.video.classList.toggle('show',show);$('camera-toggle').textContent='摄像头画面：'+(show?'显示':'隐藏');$('stage-wrap').dispatchEvent(new Event('stage-camera-visibility'));}
   private async startCamera():Promise<void> {
     if(!navigator.mediaDevices?.getUserMedia){this.status('当前环境没有摄像头 API，可用鼠标／触屏演奏。',true);return;}
-    this.stopCamera(false);
+    const sourceAtStart=$('stage-wrap').dataset.backgroundSource;
+    this.stopCamera(false,true);
     try{
       this.cameraPermission='请求中';
       const mobile=matchMedia('(max-width: 820px)').matches;
@@ -596,16 +598,16 @@ class AirHarpApp {
       this.stream=stream;this.video.srcObject=stream;
       await this.video.play();
       await this.tracker.init();
-      this.cameraEnabled=true;this.setCameraBackground(!this.smokeMode&&$('stage-wrap').dataset.backgroundSource!=='vj');
+      this.cameraEnabled=true;const currentSource=$('stage-wrap').dataset.backgroundSource;this.setCameraBackground(currentSource==='camera'||(currentSource===sourceAtStart&&currentSource!=='vj'&&!this.smokeMode));
       $('camera-button').textContent='■ 关闭摄像头';
       this.status('摄像头已连接，手势识别在浏览器本地运行。');
     }catch(err){this.stopCamera(false);this.cameraPermission=err instanceof DOMException&&err.name==='NotAllowedError'?'已拒绝':'启动失败';this.status('摄像头未能启动（'+String(err)+'），可以继续使用鼠标／触屏演奏。',true);}
   }
-  private stopCamera(notify=true):void{
+  private stopCamera(notify=true,preserveBackground=false):void{
     this.rhythm.hands([],performance.now());this.drawMusic?.hands([],performance.now());this.vj?.handleHands([],performance.now());
     this.stream?.getTracks().forEach(t=>t.stop());this.stream=null;this.video.srcObject=null;
     this.setTool('play');this.lastVideoTime=-1;this.cameraEnabled=false;this.hands=[];this.pinches.clear();this.creator.reset();this.cameraEditor.reset();this.anchors=[];this.editHighlights=[];this.collider.reset();this.smoothing.reset();this.pinchDown.clear();
-    this.video.classList.remove('show');this.cameraVisible=false;$('stage-wrap').dispatchEvent(new Event('stage-camera-visibility'));
+    this.video.classList.remove('show');this.cameraVisible=false;if(!preserveBackground)$('stage-wrap').dispatchEvent(new Event('stage-camera-visibility'));
     $('camera-button').textContent='◉ 开启摄像头';
     $('camera-toggle').textContent='摄像头画面：隐藏';
     if(notify)this.status('摄像头已关闭，鼠标／触屏演奏仍可使用。');

@@ -25,3 +25,25 @@ html[data-alan-theme=light] .rhythm-lab{--rl-panel:#f0f5fc;--rl-border:#a4b8d1;-
 html[data-alan-theme=light] .rhythm-controls{background:#edf3fa;color:var(--rl-ink)}html[data-alan-theme=light] .rl-track-card{background:color-mix(in srgb,var(--track-color) 16%,white)}html[data-alan-theme=light] .rl-track-actions button{background:#dce7f6;color:#15243e}
 @media(max-width:820px){.stage-wrap.rhythm-mode{height:clamp(690px,90dvh,880px);min-height:690px}.rhythm-controls{max-height:48%;padding-bottom:calc(10px + env(safe-area-inset-bottom,0px))}.rl-track-card{flex-basis:108px}.rl-track-actions button,.rl-row button,.rl-row select{min-height:44px}.rl-basic{grid-template-columns:minmax(0,1fr)}.rl-track-strip{overscroll-behavior-x:contain}}
 @media(prefers-reduced-motion:reduce){.rl-track-card,.rl-track-select{transition:none}}
+
+/* V1.28 phase 2: dedicated visual workbench, shared real controls. */
+.stage-wrap.rhythm-mode{height:clamp(720px,86dvh,940px);min-height:720px}
+.rhythm-lab{display:grid;grid-template-columns:minmax(140px,18%) minmax(0,1fr) minmax(230px,26%);grid-template-rows:minmax(0,1fr) auto auto;grid-template-areas:"vj stage inspector" "tracks tracks tracks" "transport transport transport";gap:8px;padding:8px;overflow:hidden}
+.rhythm-lab canvas{grid-area:stage;width:100%!important;height:100%!important;min-height:0!important;align-self:stretch;cursor:crosshair;border-radius:12px}
+.rhythm-controls{display:contents!important}
+.rl-vj-panel{grid-area:vj;align-self:start;min-width:0;max-height:100%;overflow:auto;background:var(--rl-panel);border:1px solid var(--rl-border);border-radius:12px;padding:8px;color:var(--rl-ink)}
+.rl-vj-panel summary{font-weight:700;font-size:12px;cursor:pointer;padding:7px 2px;min-height:34px}
+.rl-vj-panel .global-vj-controls{display:grid;grid-template-columns:minmax(0,1fr);border:0;background:transparent;padding:4px 0;margin:0;gap:10px}
+.rl-vj-panel .global-vj-controls label{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px;font-size:12px;min-width:0}
+.rl-vj-panel .global-vj-controls select,.rl-vj-panel .global-vj-controls input[type=range]{width:100%;max-width:100%}
+.rl-vj-panel .global-vj-controls select{min-height:34px}
+.rl-inspector{grid-area:inspector;min-width:0;min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;background:color-mix(in srgb,var(--rl-panel) 94%,transparent);border:1px solid var(--rl-border);border-radius:12px;padding:8px;touch-action:pan-y}
+.rl-inspector .rl-basic{display:grid;grid-template-columns:minmax(0,1fr)}
+.rl-track-picker{grid-area:tracks;min-width:0;padding:5px 8px;background:color-mix(in srgb,var(--rl-panel) 90%,transparent);border:1px solid var(--rl-border);border-radius:12px}
+.rl-track-level{width:100%;height:7px;accent-color:var(--track-color)}
+.rl-track-level::-webkit-meter-bar{background:#23324b;border:0;border-radius:3px}.rl-track-level::-webkit-meter-optimum-value{background:var(--track-color);border-radius:3px}
+.rl-transport{grid-area:transport;min-width:0;padding:7px 10px;background:var(--rl-panel);border:1px solid var(--rl-border);border-radius:14px}
+.rl-transport h4{display:none}.rl-transport .rl-row{justify-content:center;gap:7px}.rl-transport #rl-play{min-width:80px}
+@media(max-width:1099px){.rhythm-lab{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(240px,1fr) auto minmax(115px, .5fr) auto;grid-template-areas:"vj" "stage" "tracks" "inspector" "transport";gap:6px;padding:6px}.stage-wrap.rhythm-mode{height:940px;min-height:940px}.rl-vj-panel{max-height:150px}.rl-vj-panel .global-vj-controls{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}.rl-vj-panel summary{min-height:44px;display:list-item}.rl-inspector .rl-basic{grid-template-columns:repeat(2,minmax(0,1fr))}.rl-transport .rl-row{justify-content:flex-start;flex-wrap:wrap}.rl-transport #rl-play{min-width:70px}}
+@media(max-width:540px){.stage-wrap.rhythm-mode{height:1050px;min-height:1050px}.rhythm-lab{grid-template-rows:auto minmax(300px,1fr) auto minmax(150px,.55fr) auto}.rl-inspector .rl-basic{grid-template-columns:minmax(0,1fr)}.rl-transport{padding-bottom:calc(7px + env(safe-area-inset-bottom,0px))}.rl-transport .rl-row button,.rl-transport .rl-row select,.rl-vj-panel select{min-height:44px}.rl-track-card{flex-basis:112px}.rl-track-picker{padding:4px}.rl-track-strip{padding-bottom:5px}}
+.rhythm-lab:fullscreen{height:100dvh}
