@@ -1,7 +1,7 @@
 // Original V1.24 feature bus: scheduled events are separate from measured audio.
 export type VJKind='kick'|'bass'|'snare'|'hat'|'melody';
 export type VJPosition={x:number;y:number;source:'harp'|'ball'|'draw'|'rhythm'|'synth'};
-export type VJEvent={kind:VJKind;at:number;velocity:number;midi:number;id?:number;duration?:number;track?:number;position?:VJPosition};
+export type VJEvent={kind:VJKind;at:number;velocity:number;midi:number;id?:number;duration?:number;track?:number;position?:VJPosition;scope?:'transport'};
 export type SixBands={sub:number;bass:number;lowMid:number;mid:number;highMid:number;treble:number};
 export type VJLevels={bands?:SixBands;rms:number;peak:number;low:number;mid:number;high:number;spectrum:number[]};
 export const silent=():VJLevels=>({rms:0,peak:0,low:0,mid:0,high:0,spectrum:[]});
@@ -14,6 +14,8 @@ export class VisualEventBus{
  unsubscribe(name:string){if(name!=='default')this.queues.delete(name);}
  emit(e:VJEvent){if(!Number.isFinite(e.at)||!Number.isFinite(e.midi))return;const id=++this.sequence;for(const queue of this.queues.values()){queue.push({...e,id,velocity:clamp(e.velocity),position:e.position?{...e.position,x:clamp(e.position.x),y:clamp(e.position.y)}:undefined});queue.sort((a,b)=>a.at-b.at||(a.id??0)-(b.id??0));if(queue.length>1024)queue.splice(0,queue.length-1024);}}
  drain(now:number,offset=0,maxAge=.25,consumer='default'){const result:VJEvent[]=[];const queue=this.queues.get(consumer);if(!queue||!Number.isFinite(now)||!Number.isFinite(offset))return result;const t=now+offset;while(queue.length&&queue[0].at<=t){const e=queue.shift()!;if(t-e.at<maxAge)result.push(e);}return result;}
+ /** Cancel only not-yet-consumed future events of this transport, across all visual consumers. */
+ cancelFuture(scope:'transport',from:number){if(!Number.isFinite(from))return 0;const ids=new Set<number>();for(const queue of this.queues.values()){for(let i=queue.length-1;i>=0;i--){const e=queue[i];if(e.scope===scope&&e.at>=from){if(e.id!==undefined)ids.add(e.id);queue.splice(i,1);}}}return ids.size;}
  clear(consumer?:string){if(consumer!==undefined){const q=this.queues.get(consumer);if(q)q.length=0;}else for(const q of this.queues.values())q.length=0;}
 }
 export class AudioReactiveEngine{
