@@ -5,11 +5,11 @@ type Tap={pre:AnalyserNode;post:AnalyserNode;a:Float32Array<ArrayBuffer>;b:Float
 type Graph={taps:Map<FxKind,Tap>;entry:GainNode;fade:GainNode;nodes:AudioNode[];osc:OscillatorNode[];updates:((p:TrackFx,bpm:number)=>void)[];key:string;timer?:number};
 const ramp=(p:AudioParam,v:number,t:number)=>{p.cancelScheduledValues(t);p.setTargetAtTime(v,t,.025);};
 export class TrackRack{
- readonly input:GainNode;private output:GainNode;private pre:AnalyserNode;private post:AnalyserNode;
+ readonly input:GainNode;private output:GainNode;private pan:StereoPannerNode;private panValue=0;private pre:AnalyserNode;private post:AnalyserNode;
  // A 170 ms window at 48 kHz avoids missing short plucks between UI frames.
  private a=new Float32Array(8192);private b=new Float32Array(8192);
  private ctx:Factory;private current:Graph|null=null;private retired:Graph[]=[];private impulse:AudioBuffer|null=null;
- constructor(ctx:Factory,bus:Tone.Gain){this.ctx=ctx;this.input=ctx.createGain();this.output=ctx.createGain();this.pre=ctx.createAnalyser();this.post=ctx.createAnalyser();this.pre.fftSize=this.a.length;this.post.fftSize=this.b.length;this.input.connect(this.pre);this.output.connect(this.post);Tone.connect(this.output,bus);this.apply(sanitizeTrackFx(null),120);}
+ constructor(ctx:Factory,bus:Tone.Gain){this.ctx=ctx;this.input=ctx.createGain();this.output=ctx.createGain();this.pan=ctx.createStereoPanner();this.pre=ctx.createAnalyser();this.post=ctx.createAnalyser();this.pre.fftSize=this.a.length;this.post.fftSize=this.b.length;this.input.connect(this.pre);this.output.connect(this.pan);this.pan.connect(this.post);Tone.connect(this.pan,bus);this.apply(sanitizeTrackFx(null),120);}
  private ir(){if(this.impulse)return this.impulse;const n=Math.floor(this.ctx.sampleRate*1.7),b=this.ctx.createBuffer(2,n,this.ctx.sampleRate);let seed=1234567;for(let c=0;c<2;c++){const a=b.getChannelData(c);for(let i=0;i<n;i++){seed=(Math.imul(seed,1664525)+1013904223)>>>0;a[i]=(seed/4294967296*2-1)*Math.pow(1-i/n,3)*.35;}}this.impulse=b;return b;}
  private build(p:TrackFx,bpm:number):Graph{
   const ctx=this.ctx,t=Tone.immediate(),entry=ctx.createGain(),fade=ctx.createGain(),nodes:AudioNode[]=[entry,fade],osc:OscillatorNode[]=[],updates:Graph['updates']=[];
@@ -30,7 +30,8 @@ export class TrackRack{
  }
  private dispose(g:Graph){if(g.timer!==undefined)window.clearTimeout(g.timer);try{this.input.disconnect(g.entry);}catch{}for(const o of g.osc)try{o.stop();}catch{}for(const n of g.nodes)n.disconnect();this.retired=this.retired.filter(x=>x!==g);}
  apply(raw:TrackFx,bpm:number){const p=sanitizeTrackFx(raw),t=Tone.immediate();ramp(this.output.gain,p.gain,t);if(this.current?.key===rackKey(p)){for(const update of this.current.updates)update(p,bpm);return;}const old=this.current,next=this.build(p,bpm);this.current=next;if(!old){next.fade.gain.value=1;return;}next.fade.gain.setValueAtTime(0,t);next.fade.gain.linearRampToValueAtTime(1,t+.05);const prev=old.fade.gain;prev.cancelScheduledValues(t);prev.setValueAtTime(prev.value,t);prev.linearRampToValueAtTime(0,t+.05);this.retired.push(old);old.timer=window.setTimeout(()=>this.dispose(old),160);while(this.retired.length>3)this.dispose(this.retired[0]);}
- get analysisOutput(){return this.output;}
+ setPan(value:number){if(value===this.panValue)return;this.panValue=value;ramp(this.pan.pan,value,Tone.immediate());}
+ get analysisOutput(){return this.pan;}
  effectSamples(kind:FxKind){const t=this.current?.taps.get(kind);if(!t)return null;t.pre.getFloatTimeDomainData(t.a);t.post.getFloatTimeDomainData(t.b);return {pre:t.a,post:t.b,reduction:t.reduction?.()};}
  samples(){this.pre.getFloatTimeDomainData(this.a);this.post.getFloatTimeDomainData(this.b);const meter=(a:Float32Array)=>{let peak=0,s=0;for(const v of a){peak=Math.max(peak,Math.abs(v));s+=v*v;}return {peak,rms:Math.sqrt(s/a.length)};};return {pre:meter(this.a),post:meter(this.b),order:this.current?.key??''};}
 }

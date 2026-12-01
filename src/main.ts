@@ -915,7 +915,7 @@ class AirHarpApp {
     try{
       if(host.dataset.backgroundSource==='vj'){layer(host.querySelector<HTMLCanvasElement>('#vj-canvas'));layer(host.querySelector<HTMLCanvasElement>('.global-vj-spatial'));}
       else if(this.cameraVisible&&host.dataset.backgroundSource==='camera')layer(this.video,this.mirror);
-      if(this.mode==='rhythm')layer(host.querySelector<HTMLCanvasElement>('.rhythm-lab canvas'));
+      if(this.mode==='rhythm'){layer(host.querySelector<HTMLCanvasElement>('.rl-stage-canvas'));layer(host.querySelector<HTMLCanvasElement>('.rl-piano-canvas'));}
       else if(this.mode==='draw'){layer(host.querySelector<HTMLCanvasElement>('.dm-three'));layer(host.querySelector<HTMLCanvasElement>('.dm-canvas'));}
       else{layer(this.canvas);layer(this.overlayCanvas);if($<HTMLInputElement>('record-hands').checked)layer(this.handsCanvas);}
     }finally{ctx.restore();}

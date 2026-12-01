@@ -18,3 +18,5 @@
 .global-vj-switch{font-weight:600;white-space:nowrap}.global-vj-switch input{accent-color:#80cfff}
 .global-vj-controls select{color:var(--alan-text,#e4efff);background:var(--alan-surface,#182337);border:1px solid var(--alan-line,#354866);border-radius:7px;padding:5px 7px}
 .stage-wrap.global-vj-active .rhythm-controls{background:rgba(20,18,28,.90)}
+
+.stage-wrap[data-background-source="vj"] #camera,.stage-wrap[data-background-source="original"] #camera{transition:none!important;opacity:0!important}.global-vj-preview{display:none}.rl-vj-panel .global-vj-preview{display:grid;gap:4px}.rl-vj-panel .global-vj-preview canvas{position:relative!important;display:block;width:100%!important;height:auto!important;aspect-ratio:16/9;grid-area:auto;background:#080d1c;pointer-events:none;border-radius:9px}.global-vj-preview small{font-size:10px;color:var(--rl-muted,#9baccc)}
