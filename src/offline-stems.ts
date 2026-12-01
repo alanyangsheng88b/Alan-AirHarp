@@ -4,7 +4,7 @@ import {TrackRack} from './track-fx-engine';
 import type {TrackFx} from './track-fx-model';
 import type {ModularPatch} from './modular-model';
 import {laneValue,type Keyframe} from './daw-model';
-import {prepareOfflineEngine,scheduleOfflineLegacy,scheduleOfflineDrum,type EngineType,type DrumKind} from './audio-engine';
+import {prepareOfflineEngine,scheduleOfflineLegacy,scheduleOfflineDrum,type EngineType,type DrumKind,createOfflineMaster,type MasterSnapshot} from './audio-engine';
 import {wavPCM,type PCMDepth} from './wav-pcm.ts';
 export type StemNote={track:number;at:number;duration:number;midi:number;velocity:number}&({patch:ModularPatch;engine?:never;drum?:never}|{engine:EngineType;sustain:number;patch?:never;drum?:never}|{drum:DrumKind;patch?:never;engine?:never});
 export type StemMix={volume:number;pan?:number};
@@ -33,4 +33,23 @@ export async function renderStem(notes:StemNote[],track:number,bars:number,barSe
   }
   rack.offlineMix(points);const result=await context.render(),buffer=result.get();if(!buffer)throw Error('离线渲染没有返回 AudioBuffer');return wavPCM(buffer,depth);
  }finally{for(const fn of dispose)fn();context.dispose();}
+}
+
+export type ProjectTrack={track:number;fx:TrackFx;mix:StemMix&{bus?:number;delaySend?:number;reverbSend?:number}};
+/** All supported events share the same offline context, master and FX sends. */
+export async function renderProjectMix(notes:StemNote[],tracks:ProjectTrack[],bars:number,barSeconds:number,bpm:number,keys:Keyframe[],master:MasterSnapshot,levels:readonly number[],rate=44100,depth:PCMDepth=16){
+ const duration=bars*barSeconds+6;
+ if(!Number.isFinite(duration)||duration<=0||duration>300||![44100,48000].includes(rate))throw Error('无效工程长度或采样率');
+ if(notes.length>2000||notes.filter(n=>!n.patch).length>512)throw Error('工程离线渲染容量上限，请拆分工程');
+ const context=new Tone.OfflineContext(2,duration,rate),dispose:(()=>void)[]=[];
+ try{
+  for(const type of new Set(notes.flatMap(n=>n.engine?[n.engine]:[])))await prepareOfflineEngine(context,type);
+  const graph=await createOfflineMaster(context,master,levels);dispose.push(graph.dispose);
+  for(const {track,fx,mix} of tracks){
+   const rack=new TrackRack(context,graph.groupA,graph.groupB,graph.delay,graph.reverb,{fx,bpm});rack.offlineRouting(mix.bus??0,mix.delaySend??0,mix.reverbSend??0);
+   for(const n of notes.filter(n=>n.track===track)){if(n.patch)renderModularVoice(context,rack.input,n.patch,n.midi,n.velocity,n.at,n.duration);else if(n.engine)dispose.push(scheduleOfflineLegacy(context,rack.input,n.engine,n.sustain,n.midi,n.velocity,n.at,n.duration));else if(n.drum)dispose.push(scheduleOfflineDrum(context,rack.input,n.drum,n.midi,n.velocity,n.at,n.duration));}
+   rack.offlineMix(Array.from({length:Math.ceil(bars*32)+1},(_,i)=>{const at=i/32;return {at:at*barSeconds,gain:laneValue(keys,track,'volume',at,mix.volume),pan:laneValue(keys,track,'pan',at,mix.pan??0),cutoff:laneValue(keys,track,'cutoff',at,20000)};}));
+  }
+  const result=await context.render(),buffer=result.get();if(!buffer)throw Error('母线渲染未返回 AudioBuffer');return wavPCM(buffer,depth);
+ }finally{for(const fn of dispose.reverse())fn();context.dispose();}
 }

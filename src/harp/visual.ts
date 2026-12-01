@@ -103,7 +103,8 @@ export class LightStage {
  private sampleDt:number[]=[];private lastQualityChange=0;private averageFps=0;private frames=0;
  private audio:AudioVisual={rms:0,peak:0,low:0,mid:0,high:0};
  private targetAudio:AudioVisual={rms:0,peak:0,low:0,mid:0,high:0};
- private readonly onResize=()=>this.resize();
+ private resizeFrame=0;
+ private readonly onResize=()=>{if(!this.resizeFrame)this.resizeFrame=requestAnimationFrame(()=>{this.resizeFrame=0;this.resize();});};
  private observer:ResizeObserver|null=null;
  private readonly lost=(e:Event)=>{e.preventDefault();this.contextLost=true;this.fallback.hidden=false;};
  private readonly restored=()=>{this.contextLost=false;this.composerFailed=false;this.createComposer();this.fallback.hidden=true;this.resize();};
@@ -181,7 +182,7 @@ export class LightStage {
  resize():void{
   const r=this.canvas.getBoundingClientRect(),w=Math.max(1,Math.round(r.width)),h=Math.max(1,Math.round(r.height));
   this.renderer.setSize(w,h,false);this.composer?.setSize(w,h);
-  this.fallback.width=w;this.fallback.height=h;
+  if(this.fallback.width!==w)this.fallback.width=w;if(this.fallback.height!==h)this.fallback.height=h;
  }
  private createVisual(s:LightString):Strand{
   const data=new Float32Array(COUNT*6),along=new Float32Array(COUNT*2),side=new Float32Array(COUNT*2);
@@ -325,7 +326,7 @@ export class LightStage {
    fallback:this.composerFailed||this.contextLost};
  }
  dispose():void{
-  window.removeEventListener('resize',this.onResize);this.observer?.disconnect();
+  window.removeEventListener('resize',this.onResize);this.observer?.disconnect();if(this.resizeFrame)cancelAnimationFrame(this.resizeFrame);
   this.canvas.removeEventListener('webglcontextlost',this.lost);
   this.canvas.removeEventListener('webglcontextrestored',this.restored);
   for(const r of this.stage.values()){r.geometry.dispose();for(const m of r.materials)m.dispose();}
