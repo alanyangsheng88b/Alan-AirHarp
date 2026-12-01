@@ -250,9 +250,12 @@ const workletModules: Record<'karplus' | 'wavetable' | 'physical', string> = {
 
 export class AudioEngine {
   private rhythmDrums=new Map<number,{kick:Tone.MembraneSynth;snare:Tone.NoiseSynth;hat:Tone.NoiseSynth}>();
-  private trackRacks:TrackRack[]=[];private trackFx:TrackFx[]=sanitizeTrackFxList(null);private fxBpm=120;private voiceRoutes=new WeakMap<Voice,GainNode|Tone.Gain>();private activeEventGraphs=0;
+  private trackRacks:TrackRack[]=[];private trackGroupA:Tone.Gain|null=null;private trackGroupB:Tone.Gain|null=null;private groupLevels=[1,1];private trackFx:TrackFx[]=sanitizeTrackFxList(null);private fxBpm=120;private voiceRoutes=new WeakMap<Voice,GainNode|Tone.Gain>();private activeEventGraphs=0;
   setTrackEffects(fx:TrackFx[],bpm:number){this.trackFx=sanitizeTrackFxList(fx);this.fxBpm=bpm;for(let i=0;i<this.trackRacks.length;i++)this.trackRacks[i].apply(this.trackFx[i],bpm);}
   createTrackStems(){return this.trackRacks.map(r=>r.createStem());}
+  setTrackRouting(track:number,group:number,delay:number,reverb:number){this.trackRacks[track]?.setRouting(group===1?1:0,Math.max(0,Math.min(1,delay)),Math.max(0,Math.min(1,reverb)));}
+  setGroupLevels(a:number,b:number){if(a!==this.groupLevels[0])this.trackGroupA?.gain.rampTo(a,PARAM_RAMP_SECONDS);if(b!==this.groupLevels[1])this.trackGroupB?.gain.rampTo(b,PARAM_RAMP_SECONDS);this.groupLevels=[a,b];}
+  getTrackStereo(track:number){return this.trackRacks[track]?.stereoPeak()??{left:0,right:0};}
   getTrackSamples(){return this.trackRacks.map(r=>r.samples());}
   setTrackCutoff(track:number,value:number){this.trackRacks[track]?.setCutoff(Math.max(80,Math.min(20000,value)));}
   setTrackMixGain(track:number,gain:number){this.trackRacks[track]?.setMixGain(Math.max(0,Math.min(1,gain)));}
@@ -446,7 +449,7 @@ export class AudioEngine {
     // OfflineAudioContext takes too long generating the reverb IR.
     await Promise.race([this.reverb.ready, new Promise<void>(resolve => setTimeout(resolve, 3000))]);
 
-    this.trackRacks=Array.from({length:TRACK_COUNT},()=>new TrackRack(Tone.getContext(),this.voiceBus));this.setTrackEffects(this.trackFx,this.fxBpm);
+    const groupA=this.trackGroupA=new Tone.Gain(this.groupLevels[0]),groupB=this.trackGroupB=new Tone.Gain(this.groupLevels[1]);groupA.connect(this.voiceBus);groupB.connect(this.voiceBus);this.trackRacks=Array.from({length:TRACK_COUNT},()=>new TrackRack(Tone.getContext(),groupA,groupB,this.delay,this.reverb));this.setTrackEffects(this.trackFx,this.fxBpm);
     this.soundDesign=new SoundDesignEngine(this.voiceBus,this.filter,this.panner,this.limiter);
     this.setSoundDesign(this.soundPatch);
     this.started = true;
