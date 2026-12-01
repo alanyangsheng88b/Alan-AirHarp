@@ -9,6 +9,7 @@ export class SignalRing{
  const skip=Math.max(0,n-this.capacity);for(let j=skip;j<n;j++){const k=(start+j)%this.capacity;for(let c=0;c<5;c++)this.data[c][k]=channels[c][j];}
  this.end=start+n;this.size=Math.min(this.capacity,this.size+n);
  }
+ status(){return {rate:this.rate,endFrame:this.end,samples:this.size,gaps:this.gaps};}
  snapshot(length=this.capacity):SignalFrame|null{const n=Math.min(this.size,Math.max(1,Math.floor(length)));if(!n)return null;const start=this.end-n;return {rate:this.rate,startFrame:start,endFrame:this.end,gaps:this.gaps,channels:this.data.map(c=>Float32Array.from({length:n},(_,i)=>c[(start+i)%this.capacity]))};}
 }
 export function signalEdges(samples:Float32Array,level=.5,edge:'rise'|'fall'='rise'){const out:number[]=[];for(let i=1;i<samples.length;i++){const a=samples[i-1],b=samples[i];if(edge==='rise'?a<level&&b>=level:a>level&&b<=level)out.push(i-1+(level-a)/(b-a));}return out;}

@@ -18,6 +18,7 @@ import { StringEditor, type Endpoint } from './harp/string-editor';
 import { snapToScale, midiName, chordNotes, geometryMidi, tensionPitch, DEFAULT_TENSION, type ChordKind, type ArpDirection } from './harp/music';
 import { Arpeggiator } from './harp/sequencer';
 import { DiagnosticsPanel } from './harp/diagnostics';
+import {FrameMonitor} from './performance-pro.ts';
 import { OneEuro2D } from './harp/hand-smoothing';
 import { BallStage } from './harp/ball-stage';
 import { RhythmLab } from './rhythm-lab';
@@ -68,7 +69,7 @@ class AirHarpApp {
   private lastVideoTime = -1;
   private continuousCreate = false;
   private pinchDown = new Map<string, boolean>();
-  private lastDiagnosticsAt = 0;
+  private lastDiagnosticsAt = 0;private perfMonitor=new FrameMonitor();private lastPerfAt=0;
   private collider = new ContinuousStringCollider(.14,95,140,.009,id=>this.audio.dampString(id));
   private stage!: LightStage;
   private mode: Mode = 'harp';
@@ -925,12 +926,13 @@ class AirHarpApp {
   }
   private readonly loop = (now:number):void=>{
     requestAnimationFrame(this.loop);
+    if(document.hidden){this.perfMonitor.reset();return;}this.perfMonitor.frame(now);const cpuStart=performance.now();try{
     this.soundDesign.draw(now);
     if(this.mode==='rhythm'){this.soundDesign.setBpm(this.rhythm.bpm);this.soundDesign.tick(this.rhythm.playbackPhase,this.rhythm.isPlaying,now);}else this.soundDesign.tick(0,false,now);
     if(document.hidden)return;
     const targetFrameMs = this.smokeMode ? 68 : this.mobile ? 30 : 0;
     if(now-this.lastPaint<targetFrameMs)return;
-    this.lastPaint=now;
+    this.lastPaint=now;this.perfMonitor.frame(now,true);
     const dt=Math.min((now-this.lastFrame)/1000,.1);this.lastFrame=now;
     if(dt>0)this.fps+=(1/dt-this.fps)*.08;
     this.processHands(now);
@@ -988,6 +990,7 @@ class AirHarpApp {
         ctx.lineWidth=4;ctx.strokeStyle='#77f5ff';ctx.shadowBlur=22;ctx.shadowColor='#6dbfff';ctx.stroke();ctx.shadowBlur=0;}
     }
     if(this.recording?.state==='recording')this.paintRecordingFrame();
+    }finally{this.perfMonitor.work(performance.now()-cpuStart);if(this.diagnostics.visible&&now-this.lastPerfAt>500){this.lastPerfAt=now;const p=this.perfMonitor.snapshot(),gpu=this.vj?.performanceSnapshot(now),signals=this.audio.signalDiagnostics(),fmt=(x:number|undefined)=>x===undefined?'—':x.toFixed(2),memory=(performance as Performance&{memory?:{usedJSHeapSize:number}}).memory;this.diagnostics.updatePerformance(['Performance Pro · '+this.mode,'rAF '+fmt(p.raf?.fps)+' FPS / P95 '+fmt(p.raf?.p95)+' ms','工作台绘制 '+fmt(p.paint?.fps)+' FPS / P95 '+fmt(p.paint?.p95)+' ms','主线程回调 CPU P95 '+fmt(p.cpu?.p95)+' ms（含未绘制回调）','VJ GPU '+(gpu?.supported?gpu.ms===null?'等待有效样本':fmt(gpu.ms)+' ms':'未启用 / 不支持计时扩展'),'VJ 渲染 '+(gpu?.fps===undefined?'未启用':fmt(gpu.fps)+' FPS')+' · Draw calls '+(gpu?.calls??'—')+' · Triangles '+(gpu?.triangles??'—'),'JS Heap '+(memory?fmt(memory.usedJSHeapSize/1048576)+' MiB':'浏览器未提供'),'AudioWorklet 采集 '+(signals.length?signals.map(s=>'T'+(s.track+1)+': '+(s.error?'错误':s.samples?s.gaps+' 次数据间断 / '+s.rate+' Hz':'等待采样')).join(' · '):'未启用（不代表零间断）')].join('\n'));}}
   };
 }
 new AirHarpApp();
