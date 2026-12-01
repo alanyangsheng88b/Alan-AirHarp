@@ -1,9 +1,10 @@
-import {envelopeLevel,modularCables,stepCV,heldCV,type ModularPatch} from './modular-model.ts';
-type Factory=Pick<BaseAudioContext,'createOscillator'|'createGain'|'createBiquadFilter'|'createBuffer'|'createBufferSource'|'sampleRate'>;
+import {envelopeLevel,modularCables,stepCV,heldCV,cvRoutes,type ModularPatch} from './modular-model.ts';
+type Factory=Pick<BaseAudioContext,'createOscillator'|'createGain'|'createBiquadFilter'|'createBuffer'|'createBufferSource'|'createConstantSource'|'sampleRate'>;
+export type ModularMonitor={audio:AnalyserNode;seq:AnalyserNode;hold:AnalyserNode};
 const noiseCache=new WeakMap<Factory,AudioBuffer>();
 /** Shared by real-time and native OfflineAudioContext. No wall-clock timing. */
-export function renderModularVoice(ctx:Factory,dest:AudioNode,p:ModularPatch,midi:number,velocity:number,at:number,duration:number){
- const filter=ctx.createBiquadFilter(),vca=ctx.createGain(),tremolo=ctx.createGain(),nodes:AudioNode[]=[filter,vca,tremolo],sources:AudioScheduledSourceNode[]=[],mixer=ctx.createGain(),output=ctx.createGain(),ports=new Map<string,AudioNode>([['mix',mixer],['filter',filter],['amp',vca],['out',output]]);nodes.push(mixer,output);output.gain.value=p.audioCables===undefined?1:.65;output.connect(dest);
+export function renderModularVoice(ctx:Factory,dest:AudioNode,p:ModularPatch,midi:number,velocity:number,at:number,duration:number,monitor?:ModularMonitor){
+ const filter=ctx.createBiquadFilter(),vca=ctx.createGain(),tremolo=ctx.createGain(),nodes:AudioNode[]=[filter,vca,tremolo],sources:AudioScheduledSourceNode[]=[],mixer=ctx.createGain(),output=ctx.createGain(),ports=new Map<string,AudioNode>([['mix',mixer],['filter',filter],['amp',vca],['out',output]]);nodes.push(mixer,output);output.gain.value=p.audioCables===undefined?1:.65;output.connect(dest);if(monitor)output.connect(monitor.audio);
  const stop=at+Math.max(.025,duration),end=stop+p.release+.01,peak=(p.gateConnected===false?0:Math.max(0,Math.min(1,velocity)))*p.level;
  const specs=[{wave:p.wave,octave:p.octave,detune:0,level:1},...(p.oscillators??[])],sum=Math.max(1,specs.reduce((s,o)=>s+o.level,0)+(p.noise??0));
  const oscillators=specs.map((o,i)=>{const osc=ctx.createOscillator(),mix=ctx.createGain();osc.type=o.wave;osc.frequency.value=Math.min(ctx.sampleRate*.42,440*Math.pow(2,((p.pitchConnected===false?60:midi)-69)/12+o.octave));osc.detune.value=o.detune;mix.gain.value=o.level/sum;osc.connect(mix);ports.set('osc'+i,mix);sources.push(osc);nodes.push(osc,mix);return osc;});
@@ -20,5 +21,13 @@ export function renderModularVoice(ctx:Factory,dest:AudioNode,p:ModularPatch,mid
   if(spec.routes.includes('amp'))cable(tremolo.gain,spec.amp*ampScale*.5);
  }
  vca.gain.value=0;vca.gain.setValueAtTime(0,at);const attack=at+p.attack,decay=attack+p.decay;if(stop>=attack)vca.gain.linearRampToValueAtTime(peak,attack);if(stop>=decay)vca.gain.linearRampToValueAtTime(peak*p.sustain,decay);vca.gain.linearRampToValueAtTime(peak*envelopeLevel(p,stop-at),stop);vca.gain.linearRampToValueAtTime(0,stop+p.release);
- for(const [i,osc] of oscillators.entries()){const base=specs[i].detune,seq=p.sequence??[],sr=p.stepRate??2,hr=p.holdRate??4,hd=p.holdDepth??0;if(seq.length||hd>0){const changes=new Set<number>([0]);if(seq.length)for(let k=1;k/sr<end-at&&k<4096;k++)changes.add(k/sr);if(hd>0)for(let k=1;k/hr<end-at&&k<4096;k++)changes.add(k/hr);for(const t of [...changes].sort((a,b)=>a-b))osc.detune.setValueAtTime(base+stepCV(p,t+1e-8)+hd*heldCV(Math.floor((t+1e-8)*hr)),at+t);}}for(const source of sources){source.start(at);source.stop(end);}oscillators[0].onended=()=>{for(const n of nodes)try{n.disconnect();}catch{}};return end;
+ // Separate sample-clock control sources; CV is normalized ±1, not hardware voltage.
+ const cv=(kind:'seq'|'hold')=>{const routes=cvRoutes(p,kind),seq=kind==='seq',rate=seq?p.stepRate??2:p.holdRate??4,depth=p.holdDepth??0,active=seq?!!p.sequence?.length:depth>0;if(!active)return;
+ const src=ctx.createConstantSource();src.offset.value=0;const count=Math.min(4096,Math.ceil((end-at)*rate));for(let i=0;i<count;i++)src.offset.setValueAtTime(seq?stepCV(p,i/rate+1e-8)/2400:heldCV(i)*depth/100,at+i/rate);sources.push(src);nodes.push(src);if(monitor)src.connect(monitor[kind]);
+ const cable=(param:AudioParam,amount:number)=>{const g=ctx.createGain();g.gain.value=amount;src.connect(g);g.connect(param);nodes.push(g);};
+ if(routes.includes('pitch'))for(const osc of oscillators)cable(osc.detune,seq?2400:100);
+ if(routes.includes('filter'))cable(filter.frequency,Math.max(0,maxFilter*(1-scale('filter',maxFilter)*total('filter')/Math.max(1,maxFilter)))*.5);
+ if(routes.includes('amp'))cable(tremolo.gain,.08);
+ };cv('seq');cv('hold');
+ for(const source of sources){source.start(at);source.stop(end);}oscillators[0].onended=()=>{for(const n of nodes)try{n.disconnect();}catch{}};return end;
 }

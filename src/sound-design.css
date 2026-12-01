@@ -66,3 +66,5 @@ html[data-alan-theme] .control-section{padding:11px 12px}.panel-heading{padding:
 .sd-rack-graph{overflow:auto;max-width:100%;background:#0c1627;border-radius:8px;padding:6px}.sd-rack-graph svg{display:block;width:100%;min-width:480px;touch-action:none;background:radial-gradient(circle,#334965 .6px,transparent 1px) 0 0/12px 12px}.sd-rack-graph small{display:block;color:#a8c1de;font-size:11px}.sd-rack-graph [data-rack-dir=out]{cursor:crosshair}
 
 .sd-graph-editor svg{touch-action:none}.sd-graph-editor input,.sd-graph-editor select{min-width:0;max-width:100%}
+
+.sd-modular-monitor canvas{display:block;width:100%;max-width:480px;height:auto;margin:4px 0;border:1px solid #30415b;border-radius:6px}.sd-modular-monitor output{font-variant-numeric:tabular-nums;font-size:11px}.rl-vj-library [data-vjt-gallery]{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:6px;max-height:320px;overflow:auto}.rl-vj-library button[data-scene-asset]{display:flex;flex-direction:column;gap:3px;text-align:left;padding:4px;min-width:0}.rl-vj-library canvas{width:100%;height:auto}.rl-vj-library span{font-size:11px}

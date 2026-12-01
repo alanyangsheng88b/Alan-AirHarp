@@ -1,15 +1,18 @@
 import * as T from 'three';
 import {scenes,disposeScene,type Signal} from './scenes';
-/** Captured from the actual VJ renderer, never fabricated previews. Session-only. */
+/** Versioned persistent JPEG thumbnails from actual VJ renderer. */
+const cachePrefix='alan-vj-thumb-v128-1:';let loading:Promise<void>|undefined;
+export function restoreSceneFrames(){return loading??(loading=Promise.all(scenes.map(async(s,i)=>{try{const url=localStorage.getItem(cachePrefix+s.id);if(!url||!url.startsWith('data:image/jpeg;base64,')||url.length>100000||frames.has(i))return;const img=new Image();img.src=url;await img.decode();if(img.width!==160||img.height!==90||frames.has(i))return;const c=document.createElement('canvas');c.width=160;c.height=90;c.getContext('2d')?.drawImage(img,0,0);frames.set(i,c);revision++;}catch{}})).then(()=>{}));}
+export function clearSceneFrames(){frames.clear();revision++;loading=undefined;for(const s of scenes)try{localStorage.removeItem(cachePrefix+s.id);}catch{}}
 const frames=new Map<number,HTMLCanvasElement>();let revision=0;
-export function cacheSceneFrame(scene:number,canvas:HTMLCanvasElement){if(frames.has(scene)||canvas.width<2||canvas.height<2)return;const c=document.createElement('canvas');c.width=160;c.height=90;const g=c.getContext('2d');if(!g)return;g.drawImage(canvas,0,0,160,90);frames.set(scene,c);revision++;}
+export function cacheSceneFrame(scene:number,canvas:HTMLCanvasElement){if(frames.has(scene)||canvas.width<2||canvas.height<2)return;const c=document.createElement('canvas');c.width=160;c.height=90;const g=c.getContext('2d');if(!g)return;g.drawImage(canvas,0,0,160,90);frames.set(scene,c);revision++;try{localStorage.setItem(cachePrefix+scenes[scene].id,c.toDataURL('image/jpeg',.78));}catch{/* quota/private browsing: session cache remains usable */}}
 export const sceneFrame=(scene:number)=>frames.get(scene);
 export const frameRevision=()=>revision;
 
 export const thumbnailCount=()=>frames.size;
 let busy=false;
 export async function generateSceneFrames(progress:(done:number,total:number)=>void,signal?:AbortSignal){
- if(busy)throw Error('缩略图生成正在执行');busy=true;
+ if(busy)throw Error('缩略图生成正在执行');busy=true;await restoreSceneFrames();
  let renderer:T.WebGLRenderer|undefined;
  try{renderer=new T.WebGLRenderer({antialias:false,alpha:false,preserveDrawingBuffer:true});renderer.setPixelRatio(1);renderer.setSize(160,90,false);renderer.setClearColor(0x050915);renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.25;
  const stage=new T.Scene(),camera=new T.PerspectiveCamera(48,160/90,.1,100);stage.add(new T.HemisphereLight(0xc1ddff,0x25203b,2));const a=new T.DirectionalLight(0x90d6ff,3);a.position.set(3,6,4);stage.add(a);const b=new T.DirectionalLight(0xff854d,2);b.position.set(-4,2,-3);stage.add(b);

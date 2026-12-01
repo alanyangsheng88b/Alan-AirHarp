@@ -318,7 +318,10 @@ export class AudioEngine {
   getTrackSamples(){return this.trackRacks.map(r=>r.samples());}
   setTrackCutoff(track:number,value:number){this.trackRacks[track]?.setCutoff(Math.max(80,Math.min(20000,value)));}
   setTrackMixGain(track:number,gain:number){this.trackRacks[track]?.setMixGain(Math.max(0,Math.min(1,gain)));}
-  auditionModular(track:number,p:ModularPatch){const dest=this.trackInput(track);if(!dest||this.audioState!=='running')return false;renderModularVoice(Tone.getContext(),dest,p,60,.75,Tone.immediate()+.035,.8);return true;}
+  private modularMonitors=new Map<number,import('./modular-voice').ModularMonitor>();
+  private modularMonitor(track:number){let m=this.modularMonitors.get(track);if(!m){const ctx=Tone.getContext(),make=()=>{const a=ctx.createAnalyser();a.fftSize=1024;return a;};m={audio:make(),seq:make(),hold:make()};this.modularMonitors.set(track,m);}return m;}
+  readModularMonitor(track:number,wave:Float32Array<ArrayBuffer>,spectrum:Float32Array<ArrayBuffer>,cv:Float32Array<ArrayBuffer>){const m=this.modularMonitors.get(track);if(!m||this.audioState!=='running')return null;m.audio.getFloatTimeDomainData(wave);m.audio.getFloatFrequencyData(spectrum);m.seq.getFloatTimeDomainData(cv);const seq=cv[cv.length-1];m.hold.getFloatTimeDomainData(cv);return {seq,hold:cv[cv.length-1],rate:Tone.getContext().sampleRate};}
+  auditionModular(track:number,p:ModularPatch){const dest=this.trackInput(track);if(!dest||this.audioState!=='running')return false;renderModularVoice(Tone.getContext(),dest,p,60,.75,Tone.immediate()+.035,.8,this.modularMonitor(track));return true;}
   auditionTrackNote(track:number,midi:number){if(!this.started||this.audioState!=='running')return false;this.pluckAt(midi,.5,260,Tone.now()+.03,undefined,track);return true;}
   setTrackPan(track:number,pan:number){this.trackRacks[track]?.setPan(Math.max(-1,Math.min(1,pan)));}
   readTrackSpectrum(track:number,buffer:Float32Array<ArrayBuffer>){if(!this.started||this.audioState!=='running')return false;const tap=this.analysisTap('track'+track+'post',buffer.length*2,'mono','rhythm-spectrum');if(!tap)return false;tap.getFloatFrequencyData(buffer);return true;}
@@ -630,7 +633,7 @@ export class AudioEngine {
   pluckAt(midi: number, velocity = 0.75, durationMs = 180, at = Tone.now(),profile?:PluckProfile,track?:number,patch?:Patch,dsp?:NodeDSP,visualKind:'melody'|'bass'|null='melody',visualPosition?:import('./vj/audio-reactive').VJPosition): void {
     if (!this.started || this.switching || this.voices.length === 0) return;
     if(visualKind)this.visualEvents.emit({kind:visualKind,at,velocity,midi,duration:durationMs/1000,track,position:visualPosition??profile?.visualPosition});
-    const resolved=patch??(track===undefined?undefined:this.soundTracks[track]??undefined),modular=resolved?.modular;if(modular?.enabled&&track!==undefined){const route=this.eventRoute(track,dsp,at,durationMs/1000),dest=route?.input??this.trackInput(track);if(dest)renderModularVoice(Tone.getContext(),dest,modular,midi,velocity,Math.max(Tone.immediate()+.003,at),durationMs/1000);return;}
+    const resolved=patch??(track===undefined?undefined:this.soundTracks[track]??undefined),modular=resolved?.modular;if(modular?.enabled&&track!==undefined){const route=this.eventRoute(track,dsp,at,durationMs/1000),dest=route?.input??this.trackInput(track);if(dest)renderModularVoice(Tone.getContext(),dest,modular,midi,velocity,Math.max(Tone.immediate()+.003,at),durationMs/1000,this.modularMonitor(track));return;}
     const holdMs=this.engineType==='physical'?Math.max(durationMs,1200*(profile?.sustain??1)):this.engineType==='pad'?Math.max(durationMs,1000):durationMs;
     const voice=this.acquireVoice(at,at+holdMs/1000+ENVELOPE_SHAPES[this.engineType].release+.05);
     const token = (this.generation.get(voice) ?? 0) + 1;
