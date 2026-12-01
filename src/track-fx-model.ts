@@ -78,7 +78,7 @@ export function unifiedDraft(p:TrackFx):UnifiedCable[]{
 }
 function getPatch(p:TrackFx,path:readonly number[]):TrackFx|undefined{let at:TrackFx|undefined=p;for(const id of path)at=at?.inserts?.find(i=>i.id===id)?.patch;return at;}
 function sanitizeMacros(raw:unknown[],p:TrackFx):FxMacro[]{
- return raw.slice(0,8).flatMap(v=>{if(!v||typeof v!=='object'||typeof v.name!=='string'||typeof v.value!=='number'||!Number.isFinite(v.value)||!Array.isArray(v.bindings))return [];
+ return raw.slice(0,8).flatMap(item=>{if(!item||typeof item!=='object')return [];const v=item as Record<string,unknown>;if(typeof v.name!=='string'||typeof v.value!=='number'||!Number.isFinite(v.value)||!Array.isArray(v.bindings))return [];
  const seen=new Set<string>();const bindings:MacroBinding[]=v.bindings.slice(0,16).flatMap((x:unknown)=>{if(!x||typeof x!=='object')return [];const a=x as Partial<MacroBinding>;if(!Array.isArray(a.path)||a.path.length>2||!a.path.every(i=>Number.isSafeInteger(i)&&i>0)||!getPatch(p,a.path)||typeof a.param!=='string'||!Object.prototype.hasOwnProperty.call(fxBounds,a.param)||typeof a.min!=='number'||!Number.isFinite(a.min)||typeof a.max!=='number'||!Number.isFinite(a.max))return [];const key=a.path.join('.')+':'+a.param;if(seen.has(key))return [];seen.add(key);const [lo,hi]=fxBounds[a.param];const clamp=(n:number)=>Math.max(lo,Math.min(hi,n));return [{path:[...a.path],param:a.param,min:clamp(a.min),max:clamp(a.max),curve:a.curve==='ease-in'||a.curve==='ease-out'?a.curve:'linear'}];});
  return [{name:v.name.slice(0,40)||'Macro',value:Math.max(0,Math.min(1,v.value)),bindings}];});
 }
