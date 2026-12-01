@@ -2,12 +2,12 @@ export const fxKinds=['eq','distortion','compressor','delay','reverb','chorus','
 export type FxKind=typeof fxKinds[number];
 export type Port='input'|'output'|FxKind;
 export type Cable={from:Port;to:Port};
-export type FxInsert={id:number;name:string;patch:Omit<TrackFx,'inserts'>};
+export type FxInsert={id:number;name:string;patch:TrackFx};
 export type TrackFx={inserts?:FxInsert[];graph?:Cable[];order:FxKind[];enabled:FxKind[];gain:number;eq:number;drive:number;threshold:number;ratio:number;delayTime:number;feedback:number;delayWet:number;sync:'free'|'4n'|'8n'|'8d'|'8t'|'16n';reverbWet:number;chorusWet:number;phaserWet:number};
 export const trackFxDefaults:TrackFx={order:[...fxKinds],enabled:[],gain:1,eq:0,drive:.3,threshold:-18,ratio:3,delayTime:.3,feedback:.3,delayWet:.3,sync:'free',reverbWet:.25,chorusWet:.3,phaserWet:.3};
 export const fxBounds={gain:[0,1,.01],eq:[-12,12,.5],drive:[0,1,.01],threshold:[-48,0,1],ratio:[1,12,.1],delayTime:[.01,1.5,.005],feedback:[0,.65,.01],delayWet:[0,.8,.01],reverbWet:[0,.7,.01],chorusWet:[0,.6,.01],phaserWet:[0,.6,.01]} as const;
 export type FxNumber=keyof typeof fxBounds;
-export function sanitizeTrackFx(v:unknown,allowInserts=true):TrackFx{
+export function sanitizeTrackFx(v:unknown,allowInserts=true,depth=0):TrackFx{
  const raw=v&&typeof v==='object'?v as Record<string,unknown>:{},p:TrackFx={...trackFxDefaults,order:[...fxKinds],enabled:[]};
  const valid=(x:unknown):x is FxKind=>typeof x==='string'&&(fxKinds as readonly string[]).includes(x);
  if(Array.isArray(raw.order))p.order=[...new Set([...raw.order.filter(valid),...fxKinds])];
@@ -15,7 +15,7 @@ export function sanitizeTrackFx(v:unknown,allowInserts=true):TrackFx{
  for(const k of Object.keys(fxBounds) as FxNumber[]){const x=raw[k],b=fxBounds[k];if(typeof x==='number'&&Number.isFinite(x))p[k]=Math.max(b[0],Math.min(b[1],x));}
  if(['free','4n','8n','8d','8t','16n'].includes(String(raw.sync)))p.sync=raw.sync as TrackFx['sync'];
  if(raw.graph!==undefined)try{p.graph=validateGraph(raw.graph);}catch{/* Fall back to the previous serial topology for invalid imports. */}
- if(allowInserts&&Array.isArray(raw.inserts)){const ids=new Set<number>();p.inserts=[];for(const item of raw.inserts.slice(0,4)){if(!item||!Number.isSafeInteger(item.id)||item.id<1||ids.has(item.id)||typeof item.name!=='string'||!item.patch||typeof item.patch!=='object')continue;ids.add(item.id);p.inserts.push({id:item.id,name:item.name.slice(0,40)||'DSP 子图',patch:sanitizeTrackFx(item.patch,false)});}}
+ if(allowInserts&&depth<2&&Array.isArray(raw.inserts)){const ids=new Set<number>();p.inserts=[];for(const item of raw.inserts.slice(0,depth===0?4:2)){if(!item||!Number.isSafeInteger(item.id)||item.id<1||ids.has(item.id)||typeof item.name!=='string'||!item.patch||typeof item.patch!=='object')continue;ids.add(item.id);p.inserts.push({id:item.id,name:item.name.slice(0,40)||'DSP 子图',patch:sanitizeTrackFx(item.patch,true,depth+1)});}}
  return p;
 }
 export const TRACK_COUNT=10;
@@ -27,4 +27,6 @@ export function moveFx(p:TrackFx,key:FxKind,delta:number){const order=[...p.orde
 export function validateGraph(raw:unknown):Cable[]{if(!Array.isArray(raw)||raw.length>40)throw Error('无效连接数量');const ports:Port[]=['input',...fxKinds,'output'],seen=new Set<string>();const edges:Cable[]=raw.map((e:Cable)=>{if(!e||!ports.includes(e.from)||!ports.includes(e.to)||e.from==='output'||e.to==='input'||e.from===e.to||seen.has(e.from+'>'+e.to))throw Error('无效连接');seen.add(e.from+'>'+e.to);return {from:e.from,to:e.to};});const visiting=new Set<Port>(),done=new Set<Port>();const walk=(p:Port)=>{if(visiting.has(p))throw Error('禁止反馈环');if(done.has(p))return;visiting.add(p);for(const e of edges)if(e.from===p)walk(e.to);visiting.delete(p);done.add(p);};for(const p of ports)walk(p);const reachable=new Set<Port>();const reach=(p:Port)=>{if(reachable.has(p))return;reachable.add(p);for(const e of edges)if(e.from===p)reach(e.to);};reach('input');if(!reachable.has('output'))throw Error('需要至少一条输入到输出的路径');return edges;}
 export function serialGraph(p:TrackFx):Cable[]{const ports:Port[]=['input',...p.order.filter(k=>p.enabled.includes(k)),'output'];return ports.slice(1).map((to,i)=>({from:ports[i],to}));}
 
-export function instantiateFx(p:TrackFx,name:string,raw:unknown):TrackFx{const items=p.inserts??[];if(items.length>=4)throw Error('每轨最多 4 个独立 DSP 子图');return sanitizeTrackFx({...p,inserts:[...items,{id:Math.max(0,...items.map(i=>i.id))+1,name,patch:sanitizeTrackFx(raw,false)}]});}
+export function instantiateFx(p:TrackFx,name:string,raw:unknown):TrackFx{const items=p.inserts??[];if(items.length>=4)throw Error('每轨最多 4 个独立 DSP 子图');return sanitizeTrackFx({...p,inserts:[...items,{id:Math.max(0,...items.map(i=>i.id))+1,name,patch:sanitizeTrackFx(raw,true,1)}]});}
+
+export function editFxInsert(p:TrackFx,path:readonly number[],fn:(patch:TrackFx)=>TrackFx|null):TrackFx{if(!path.length)throw Error('缺少实例路径');const [id,...rest]=path;if(!p.inserts?.some(i=>i.id===id))throw Error('子图不存在');return {...p,inserts:p.inserts.flatMap(i=>{if(i.id!==id)return [i];const next=rest.length?editFxInsert(i.patch,rest,fn):fn(i.patch);return next?[{...i,patch:next}]:[];})};}

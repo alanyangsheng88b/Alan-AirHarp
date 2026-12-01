@@ -9,7 +9,7 @@ permissions:
   contents: read
 concurrency:
   group: airharp-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 jobs:
   unit-and-build:
     runs-on: ubuntu-latest
@@ -109,6 +109,7 @@ jobs:
             if timeout 90s node scripts/browser-v22.mjs; then echo 'PASS scripts/browser-v22.mjs'; else echo 'FAIL scripts/browser-v22.mjs'; failed=1; fi
             if timeout 120s node scripts/browser-v23.mjs; then echo 'PASS scripts/browser-v23.mjs'; else echo 'FAIL scripts/browser-v23.mjs'; failed=1; fi
             if timeout 180s node scripts/browser-v24.mjs; then echo 'PASS scripts/browser-v24.mjs'; else echo 'FAIL scripts/browser-v24.mjs'; failed=1; fi
+            if timeout 240s node scripts/browser-vj-library.mjs; then echo 'PASS scripts/browser-vj-library.mjs'; else echo 'FAIL scripts/browser-vj-library.mjs'; failed=1; fi
           fi
           exit "$failed"
       - name: Upload Chromium screenshots and audio report
