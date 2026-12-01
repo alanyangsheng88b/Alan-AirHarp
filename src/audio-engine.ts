@@ -2,6 +2,7 @@ import {renderModularVoice} from './modular-voice';
 import type {ModularPatch} from './modular-model';
 import {analyzeSpectrum,VisualEventBus,rhythmKind} from './vj/audio-reactive';
 import * as Tone from 'tone';
+import {createEventDSP} from './event-dsp';
 import {sanitizeNodeDSP,type NodeDSP} from './node-dsp-model';
 import {TrackRack} from './track-fx-engine';
 import {sanitizeTrackFxList,TRACK_COUNT,type TrackFx} from './track-fx-model';
@@ -325,11 +326,8 @@ export class AudioEngine {
   // Each overridden hit gets its own bounded, non-feedback insert, before the track rack.
   private eventRoute(track:number|undefined,raw:NodeDSP|undefined,at:number,gate:number){
     const p=sanitizeNodeDSP(raw);if(!p.enabled||this.activeEventGraphs>=64)return null;
-    const ctx=Tone.getContext(),input=ctx.createGain(),filter=ctx.createBiquadFilter(),pan=ctx.createStereoPanner(),shape=ctx.createWaveShaper(),dry=ctx.createGain(),wet=ctx.createGain(),out=ctx.createGain(),delay=ctx.createDelay(1),echo=ctx.createGain();
-    filter.type='lowpass';filter.frequency.value=Math.min(p.cutoff,ctx.sampleRate*.49);filter.Q.value=.001;pan.pan.value=p.pan;
-    const curve=new Float32Array(513);for(let i=0;i<curve.length;i++)curve[i]=Math.tanh(3*(2*i/(curve.length-1)))/Math.tanh(3);shape.curve=curve;dry.gain.value=1-p.drive*.7;wet.gain.value=p.drive*.7;delay.delayTime.value=p.echoTime;echo.gain.value=p.echo;
-    input.connect(filter);filter.connect(dry);filter.connect(shape);shape.connect(wet);dry.connect(pan);wet.connect(pan);pan.connect(out);pan.connect(delay);delay.connect(echo);echo.connect(out);Tone.connect(out,this.trackInput(track)??this.voiceBus);
-    this.activeEventGraphs++;const nodes=[input,filter,pan,shape,dry,wet,out,delay,echo];const lifetime=Math.max(0,at-Tone.immediate())+Math.max(5,gate+5)+p.echoTime;let done=false;const cleanup=()=>{if(done)return;done=true;for(const n of nodes)n.disconnect();this.activeEventGraphs--;};window.setTimeout(cleanup,lifetime*1000);return {input,cleanup,lifetime};
+    const graph=createEventDSP(Tone.getContext(),this.trackInput(track)??this.voiceBus,p,(out,dest)=>Tone.connect(out,dest));if(!graph)return null;
+    this.activeEventGraphs++;const lifetime=Math.max(0,at-Tone.immediate())+Math.max(5,gate+5)+graph.echoTime;let done=false;const cleanup=()=>{if(done)return;done=true;graph.dispose();this.activeEventGraphs--;};window.setTimeout(cleanup,lifetime*1000);return {input:graph.input,cleanup,lifetime};
   }
   rhythmHit(kind:'kick'|'snare'|'hat'|'pluck'|'clap'|'open'|'tom'|'rim'|'bell'|'bass'|'synth',velocity:number,at:number,track?:number,midi=60,gate=.1,patch?:Patch,dsp?:NodeDSP,position?:import('./vj/audio-reactive').VJPosition):void {
     if(!this.started)return;
