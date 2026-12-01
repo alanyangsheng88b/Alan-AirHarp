@@ -253,6 +253,7 @@ export class AudioEngine {
   private trackRacks:TrackRack[]=[];private trackFx:TrackFx[]=sanitizeTrackFxList(null);private fxBpm=120;private voiceRoutes=new WeakMap<Voice,GainNode|Tone.Gain>();private activeEventGraphs=0;
   setTrackEffects(fx:TrackFx[],bpm:number){this.trackFx=sanitizeTrackFxList(fx);this.fxBpm=bpm;for(let i=0;i<this.trackRacks.length;i++)this.trackRacks[i].apply(this.trackFx[i],bpm);}
   getTrackSamples(){return this.trackRacks.map(r=>r.samples());}
+  setTrackCutoff(track:number,value:number){this.trackRacks[track]?.setCutoff(Math.max(80,Math.min(20000,value)));}
   setTrackMixGain(track:number,gain:number){this.trackRacks[track]?.setMixGain(Math.max(0,Math.min(1,gain)));}
   auditionTrackNote(track:number,midi:number){if(!this.started||this.audioState!=='running')return false;this.pluckAt(midi,.5,260,Tone.now()+.03,undefined,track);return true;}
   setTrackPan(track:number,pan:number){this.trackRacks[track]?.setPan(Math.max(-1,Math.min(1,pan)));}
