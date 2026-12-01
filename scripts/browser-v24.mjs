@@ -49,6 +49,12 @@ try{
  report.magneticMode=await page.locator('#vj-physical-mode').textContent();if(supportsGpu)assert.match(report.magneticMode,/GPU 多磁极.*SDF/);
  await mkdir('screenshots',{recursive:true});
  await page.locator('.vj-studio').screenshot({path:'screenshots/v24-vj.png'});
+ console.log('V24: 20 scenes, film, galaxy and magnetic checks completed');
+ // UI continuity phase does not need a second scene or education drawing.
+ await page.locator('#vj-reduce').check();
+ await page.locator('#vj-education summary').click();
+ const off=await page.locator('#vj-second option').evaluateAll(opts=>opts.find(o=>Number(o.value)<0)?.value??null);
+ if(off!==null)await page.locator('#vj-second').selectOption(off);
  await page.locator('#vj-close').click();assert.equal(await page.locator('.vj-studio').isVisible(),false);
  await page.locator('#mode-harp').click();await page.locator('#mode-vj').click();await page.locator('#vj-canvas').waitFor({state:'visible'});
  await page.locator('#vj-close').click();
@@ -77,7 +83,7 @@ try{
  await page.locator('#global-vj-background').selectOption('original');
  assert.equal(await page.locator('#stage-wrap').getAttribute('data-background-source'),'original');
  assert.equal(await bg.count(),0);
- report.globalVjContinuity=true;
+ report.globalVjContinuity=true;console.log('V24: global renderer continuity completed');
  // First Play operates the real audio and stage rather than a parallel demo.
  await page.locator('#first-play-open').click();
  await page.locator('#first-play').waitFor({state:'visible'});
