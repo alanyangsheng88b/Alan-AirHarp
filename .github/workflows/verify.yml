@@ -84,18 +84,21 @@ jobs:
             cat /tmp/airharp-vite.log
             exit 1
           fi
-          timeout 90s node scripts/browser-daw-pro.mjs
-          timeout 170s node scripts/browser-smoke.mjs
-          timeout 125s node scripts/browser-cinematic.mjs
-          timeout 90s node scripts/browser-rhythm.mjs
-          timeout 110s node scripts/browser-studio.mjs
-          timeout 90s node scripts/browser-sound-lab.mjs
-          timeout 90s node scripts/browser-v18.mjs
-          timeout 90s node scripts/browser-v19.mjs
-          timeout 110s node scripts/browser-v21.mjs
-          timeout 90s node scripts/browser-v22.mjs
-          timeout 120s node scripts/browser-v23.mjs
-          timeout 180s node scripts/browser-v24.mjs
+          # Run every suite, preserve each result; fail the job if any suite fails.
+          failed=0
+          if timeout 90s node scripts/browser-daw-pro.mjs; then echo 'PASS scripts/browser-daw-pro.mjs'; else echo 'FAIL scripts/browser-daw-pro.mjs'; failed=1; fi
+          if timeout 170s node scripts/browser-smoke.mjs; then echo 'PASS scripts/browser-smoke.mjs'; else echo 'FAIL scripts/browser-smoke.mjs'; failed=1; fi
+          if timeout 125s node scripts/browser-cinematic.mjs; then echo 'PASS scripts/browser-cinematic.mjs'; else echo 'FAIL scripts/browser-cinematic.mjs'; failed=1; fi
+          if timeout 90s node scripts/browser-rhythm.mjs; then echo 'PASS scripts/browser-rhythm.mjs'; else echo 'FAIL scripts/browser-rhythm.mjs'; failed=1; fi
+          if timeout 110s node scripts/browser-studio.mjs; then echo 'PASS scripts/browser-studio.mjs'; else echo 'FAIL scripts/browser-studio.mjs'; failed=1; fi
+          if timeout 90s node scripts/browser-sound-lab.mjs; then echo 'PASS scripts/browser-sound-lab.mjs'; else echo 'FAIL scripts/browser-sound-lab.mjs'; failed=1; fi
+          if timeout 90s node scripts/browser-v18.mjs; then echo 'PASS scripts/browser-v18.mjs'; else echo 'FAIL scripts/browser-v18.mjs'; failed=1; fi
+          if timeout 90s node scripts/browser-v19.mjs; then echo 'PASS scripts/browser-v19.mjs'; else echo 'FAIL scripts/browser-v19.mjs'; failed=1; fi
+          if timeout 110s node scripts/browser-v21.mjs; then echo 'PASS scripts/browser-v21.mjs'; else echo 'FAIL scripts/browser-v21.mjs'; failed=1; fi
+          if timeout 90s node scripts/browser-v22.mjs; then echo 'PASS scripts/browser-v22.mjs'; else echo 'FAIL scripts/browser-v22.mjs'; failed=1; fi
+          if timeout 120s node scripts/browser-v23.mjs; then echo 'PASS scripts/browser-v23.mjs'; else echo 'FAIL scripts/browser-v23.mjs'; failed=1; fi
+          if timeout 180s node scripts/browser-v24.mjs; then echo 'PASS scripts/browser-v24.mjs'; else echo 'FAIL scripts/browser-v24.mjs'; failed=1; fi
+          exit "$failed"
       - name: Upload Chromium screenshots and audio report
         if: always()
         uses: actions/upload-artifact@v7.0.2

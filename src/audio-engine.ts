@@ -367,7 +367,7 @@ export class AudioEngine {
 
   private engineType: EngineType = 'superwave';
   private voices: Voice[] = [];
-  private nextVoiceIndex = 0;
+  private voiceUntil = new WeakMap<Voice,number>();
   private stringVoices = new Map<number,{voice:Voice;token:number;until:number}>();
   private voiceStrings=new Map<Voice,{id:number;token:number}>();
   private heldVoice: Voice | null = null;
@@ -476,7 +476,8 @@ export class AudioEngine {
       try {
         if (type === 'karplus' || type === 'wavetable' || type === 'physical') await this.ensureWorkletLoaded(type);
         if (type !== this.requestedEngine) return;
-        next = Array.from({length: type==='physical'?24:VOICE_COUNT}, () => this.createVoice(type));
+        // Warm a small pool and grow on actual polyphony, rather than starting up to 96 idle oscillators at each switch.
+        for(let i=0;i<(type==='physical'?8:4);i++)next.push(this.createVoice(type));
         for (const v of next) v.output.connect(this.voiceBus);
         this.heldVoice?.release();
         this.heldVoice = null;
@@ -484,7 +485,7 @@ export class AudioEngine {
         this.voices = next;
         this.voiceStrings.clear();this.stringVoices.clear();
         this.engineType = type;
-        this.nextVoiceIndex = 0;
+        this.voiceUntil = new WeakMap<Voice,number>();
       } catch (error) {
         for (const v of next) v.dispose();
         throw error;
@@ -548,11 +549,19 @@ export class AudioEngine {
     }
   }
 
+  private acquireVoice(at:number,until:number):Voice {
+    // Do not re-route a voice whose previous note is still sounding, except at the hard polyphony cap.
+    let voice=this.voices.find(v=>v!==this.heldVoice&&(this.voiceUntil.get(v)??0)<=Tone.immediate());
+    const cap=this.engineType==='physical'?24:VOICE_COUNT;
+    if(!voice&&this.voices.length<cap){voice=this.createVoice(this.engineType);voice.output.connect(this.voiceBus);this.voices.push(voice);}
+    if(!voice)voice=this.voices.filter(v=>v!==this.heldVoice).reduce((old,v)=>(this.voiceUntil.get(v)??0)<(this.voiceUntil.get(old)??0)?v:old);
+    this.voiceUntil.set(voice,Math.max(at,until));return voice;
+  }
   noteOn(midi: number, velocity: number,patch?:Patch,position?:import('./vj/audio-reactive').VJPosition): void {
     if (!this.started || this.switching || this.voices.length === 0) return;
     this.visualEvents.emit({kind:'melody',at:Tone.immediate(),velocity,midi,position});
-    const voice = this.voices[this.nextVoiceIndex];
-    this.nextVoiceIndex = (this.nextVoiceIndex + 1) % this.voices.length;
+    if(this.heldVoice){this.heldVoice.release();this.voiceUntil.set(this.heldVoice,Tone.now()+ENVELOPE_SHAPES[this.engineType].release);this.heldVoice=null;}
+    const voice=this.acquireVoice(Tone.now(),Infinity);
     this.generation.set(voice, (this.generation.get(voice) ?? 0) + 1);
     this.voiceStrings.delete(voice);
     this.routeVoice(voice);voice.trigger(midiToFreq(midi), velocity);
@@ -569,8 +578,8 @@ export class AudioEngine {
   pluckAt(midi: number, velocity = 0.75, durationMs = 180, at = Tone.now(),profile?:PluckProfile,track?:number,patch?:Patch,dsp?:NodeDSP,visualKind:'melody'|'bass'|null='melody',visualPosition?:import('./vj/audio-reactive').VJPosition): void {
     if (!this.started || this.switching || this.voices.length === 0) return;
     if(visualKind)this.visualEvents.emit({kind:visualKind,at,velocity,midi,duration:durationMs/1000,track,position:visualPosition??profile?.visualPosition});
-    const voice = this.voices[this.nextVoiceIndex];
-    this.nextVoiceIndex = (this.nextVoiceIndex + 1) % this.voices.length;
+    const holdMs=this.engineType==='physical'?Math.max(durationMs,1200*(profile?.sustain??1)):this.engineType==='pad'?Math.max(durationMs,1000):durationMs;
+    const voice=this.acquireVoice(at,at+holdMs/1000+ENVELOPE_SHAPES[this.engineType].release+.05);
     const token = (this.generation.get(voice) ?? 0) + 1;
     this.generation.set(voice, token);
     if(profile?.stringId!==undefined)this.voiceStrings.set(voice,{id:profile.stringId,token});else this.voiceStrings.delete(voice);
@@ -580,7 +589,6 @@ export class AudioEngine {
       const bendDelay=Math.max(0,(at-Tone.immediate())*1000)+35;
       Tone.getContext().setTimeout(()=>{if(this.generation.get(voice)===token)voice.glideTo(midiToFreq(midi));},bendDelay/1000);
     }
-    const holdMs=this.engineType==='physical'?Math.max(durationMs,1200*(profile?.sustain??1)):this.engineType==='pad'?Math.max(durationMs,1000):durationMs;
     const delayMs = Math.max(0, (at - Tone.immediate()) * 1000) + holdMs;
     if(profile?.stringId!==undefined){if(this.stringVoices.size>=64)this.stringVoices.delete(this.stringVoices.keys().next().value!);this.stringVoices.set(profile.stringId,{voice,token,until:Tone.immediate()+delayMs/1000});}
     // Release on the audio clock, not wall time; protect reused voices by generation.
@@ -638,7 +646,7 @@ export class AudioEngine {
 
   noteOff(): void {
     this.soundDesign?.release();
-    this.heldVoice?.release();
+    if(this.heldVoice){this.heldVoice.release();this.voiceUntil.set(this.heldVoice,Tone.now()+ENVELOPE_SHAPES[this.engineType].release);}
     this.heldVoice = null;
   }
 

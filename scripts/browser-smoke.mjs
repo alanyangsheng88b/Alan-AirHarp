@@ -49,7 +49,7 @@ try {
           if(!best || level.rms>best.rms)best=level;
           attempts.push({attempt:attempt+1,peak:level.peak,rms:level.rms});
           if(level.strikes===1 && level.peak>0.00001 && level.rms>0.00001)break;
-        }catch(err){attempts.push({attempt:attempt+1,error:String(err)});}
+        }catch(err){attempts.push({attempt:attempt+1,error:String(err),debug:await page.evaluate(()=>window.__airHarpAudioDebug).catch(()=>null)});}
         await page.waitForTimeout(350);
       }
       report.audioDiagnostics.push({engine,attempts});
