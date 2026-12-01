@@ -1,6 +1,6 @@
 import {renderModularVoice} from './modular-voice';
 import type {ModularPatch} from './modular-model';
-import {sequencePeriod,activeSequenceStep,sequenceControlAt} from './sequencer-pro';
+import {sequencePeriod,activeSequenceStep,sequenceControlAt,type BeatWindow} from './sequencer-pro';
 import {SignalRing} from './signal-ring';
 import {analyzeSpectrum,VisualEventBus,rhythmKind} from './vj/audio-reactive';
 import * as Tone from 'tone';
@@ -342,10 +342,10 @@ export class AudioEngine {
     const graph=createEventDSP(Tone.getContext(),this.trackInput(track)??this.voiceBus,p,(out,dest)=>Tone.connect(out,dest));if(!graph)return null;
     this.activeEventGraphs++;const lifetime=Math.max(0,at-Tone.immediate())+Math.max(5,gate+5)+graph.echoTime;let done=false;const cleanup=()=>{if(done)return;done=true;graph.dispose();this.activeEventGraphs--;};window.setTimeout(cleanup,lifetime*1000);return {input:graph.input,cleanup,lifetime};
   }
-  rhythmHit(kind:'kick'|'snare'|'hat'|'pluck'|'clap'|'open'|'tom'|'rim'|'bell'|'bass'|'synth',velocity:number,at:number,track?:number,midi=60,gate=.1,patch?:Patch,dsp?:NodeDSP,position?:import('./vj/audio-reactive').VJPosition,transportSeconds=0):void {
+  rhythmHit(kind:'kick'|'snare'|'hat'|'pluck'|'clap'|'open'|'tom'|'rim'|'bell'|'bass'|'synth',velocity:number,at:number,track?:number,midi=60,gate=.1,patch?:Patch,dsp?:NodeDSP,position?:import('./vj/audio-reactive').VJPosition,transportSeconds=0,beatWindow?:BeatWindow):void {
     if(!this.started)return;
     this.visualEvents.emit({kind:rhythmKind(kind),at,velocity,midi,duration:gate,track,position});
-    if(kind==='pluck'||kind==='bass'||kind==='synth'){this.pluckAt(kind==='bass'?midi-12:midi,velocity*.55,Math.max(25,gate*1000),at,undefined,track,patch,dsp,null,undefined,transportSeconds);return;}
+    if(kind==='pluck'||kind==='bass'||kind==='synth'){this.pluckAt(kind==='bass'?midi-12:midi,velocity*.55,Math.max(25,gate*1000),at,undefined,track,patch,dsp,null,undefined,transportSeconds,beatWindow);return;}
     const event=this.eventRoute(track,dsp,at,gate),input=event?.input??this.trackInput(track),id=track??-1;let drums=event?undefined:this.rhythmDrums.get(id);
     if(!drums){
       drums=makeDrums();const {kick,snare,hat}=drums;
@@ -639,10 +639,10 @@ export class AudioEngine {
     this.pluckAt(midi, velocity, durationMs, this.engineType==='physical'?Tone.immediate()+.008:Tone.now(),profile,undefined,patch);
   }
   /** Tone.Transport passes a timestamp on the audio clock for tight arpeggio timing. */
-  pluckAt(midi: number, velocity = 0.75, durationMs = 180, at = Tone.now(),profile?:PluckProfile,track?:number,patch?:Patch,dsp?:NodeDSP,visualKind:'melody'|'bass'|null='melody',visualPosition?:import('./vj/audio-reactive').VJPosition,transportSeconds=0): void {
+  pluckAt(midi: number, velocity = 0.75, durationMs = 180, at = Tone.now(),profile?:PluckProfile,track?:number,patch?:Patch,dsp?:NodeDSP,visualKind:'melody'|'bass'|null='melody',visualPosition?:import('./vj/audio-reactive').VJPosition,transportSeconds=0,beatWindow?:BeatWindow): void {
     if (!this.started || this.switching || this.voices.length === 0) return;
     if(visualKind)this.visualEvents.emit({kind:visualKind,at,velocity,midi,duration:durationMs/1000,track,position:visualPosition??profile?.visualPosition});
-    const resolved=patch??(track===undefined?undefined:this.soundTracks[track]??undefined),modular=resolved?.modular;if(modular?.enabled&&track!==undefined){const route=this.eventRoute(track,dsp,at,durationMs/1000),dest=route?.input??this.trackInput(track);if(dest)renderModularVoice(Tone.getContext(),dest,modular,midi,velocity,Math.max(Tone.immediate()+.003,at),durationMs/1000,this.modularMonitor(track),this.fxBpm,transportSeconds);return;}
+    const resolved=patch??(track===undefined?undefined:this.soundTracks[track]??undefined),modular=resolved?.modular;if(modular?.enabled&&track!==undefined){const route=this.eventRoute(track,dsp,at,durationMs/1000),dest=route?.input??this.trackInput(track);if(dest)renderModularVoice(Tone.getContext(),dest,modular,midi,velocity,Math.max(Tone.immediate()+.003,at),durationMs/1000,this.modularMonitor(track),this.fxBpm,transportSeconds,beatWindow);return;}
     const holdMs=this.engineType==='physical'?Math.max(durationMs,1200*(profile?.sustain??1)):this.engineType==='pad'?Math.max(durationMs,1000):durationMs;
     const voice=this.acquireVoice(at,at+holdMs/1000+ENVELOPE_SHAPES[this.engineType].release+.05);
     const token = (this.generation.get(voice) ?? 0) + 1;

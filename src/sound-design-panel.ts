@@ -275,7 +275,7 @@ export class SoundDesignPanel{
  private read(key:string,el:HTMLInputElement|HTMLSelectElement){const value=el instanceof HTMLInputElement&&el.type==='checkbox'?el.checked:bounds[key as keyof Patch]?Number(el.value):el.value;this.p=sanitize({...this.p,[key]:value});this.recordKey(key);this.apply();}
  private setNumber(key:NumericKey,value:number){this.p=sanitize({...this.p,[key]:value});this.recordKey(key);this.apply();}
  private apply(persist=true){this.audio.setSoundDesign(this.p);this.lastMod=0;for(const [k,el] of this.controls){const v=this.p[k as keyof Patch];if(el instanceof HTMLInputElement&&el.type==='checkbox')el.checked=Boolean(v);else el.value=String(v);}for(const el of Array.from(this.root.querySelectorAll<HTMLInputElement>('[data-number]')))el.value=String(this.p[el.dataset.number as NumericKey]);this.syncStudio();if(persist)try{localStorage.setItem('alan-airharp-v15-patch',JSON.stringify(this.p));}catch{}}
- setBpm(bpm:number){if(this.rackBpm!==bpm){this.rackBpm=bpm;this.audio.setTrackEffects(this.trackFx,bpm);}if(this.p.bpm!==bpm&&this.p.sync!=='free'){this.p=sanitize({...this.p,bpm});this.apply(false);}}
+ setBpm(bpm:number){bpm=Math.round(bpm*10)/10;if(this.rackBpm!==bpm){this.rackBpm=bpm;this.audio.setTrackEffects(this.trackFx,bpm);}if(this.p.bpm!==bpm&&this.p.sync!=='free'){this.p=sanitize({...this.p,bpm});this.apply(false);}}
  private installGestureZones(){
   const left=this.root.querySelector<HTMLSelectElement>('[data-gesture]')!,row=left.closest('.sd-row')!;
   const right=document.createElement('label');right.innerHTML='右手控制区 <select data-gesture-right>'+left.innerHTML+'</select>';row.append(right);
