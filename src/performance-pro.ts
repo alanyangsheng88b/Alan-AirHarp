@@ -17,3 +17,8 @@ export class GpuTimer{
  snapshot(now:number){return {supported:!!this.ext,ms:this.value!==null&&now-this.measuredAt<2000?this.value:null};}
  dispose(){if(this.active)this.end();if(this.pending)this.gl.deleteQuery(this.pending);this.pending=null;this.value=null;}
 }
+
+export type PerformancePoint={time:number;mode:string;rafFps:number|null;paintFps:number|null;paintP95:number|null;cpuP95:number|null;gpuMs:number|null;vjFps:number|null;resolution:number|null;heapBytes:number|null;signals:{track:number;rate:number;endFrame:number;samples:number;gaps:number;error:string|null}[]};
+export class PerformanceHistory{private rows:PerformancePoint[]=[];constructor(private limit=600){}append(p:PerformancePoint){this.rows.push(structuredClone(p));if(this.rows.length>this.limit)this.rows.shift();}snapshot(){return structuredClone(this.rows);}clear(){this.rows=[];}}
+/** Slow hysteresis avoids oscillating quality after one missed frame. */
+export function adaptiveResolution(current:number,ceiling:number,dt:number,fps:number,gpuMs:number|null,mobile:boolean){const budget=mobile?1000/30:1000/60,target=Math.max(.4,ceiling);if(!Number.isFinite(fps)||fps<=1)return Math.min(target,current);const load=gpuMs!==null&&Number.isFinite(gpuMs)?gpuMs/budget:0;const lower=fps<(mobile?27:45)||load>.95,raise=fps>(mobile?29:55)&&(gpuMs===null||load<.65);return Math.max(.4,Math.min(target,current+(lower?-.16:raise?.035:0)*Math.max(0,Math.min(.1,dt))));}
