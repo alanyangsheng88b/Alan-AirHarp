@@ -80,3 +80,26 @@ html[data-alan-theme=light] .rhythm-controls{background:#edf3fa;color:var(--rl-i
 
 /* Graphical editing workspace, direct manipulation of shared DAW project. */
 .daw-editors{display:grid;gap:6px;padding:7px;background:#101d32;border:1px solid #40577b;border-radius:8px}.daw-editor-tabs,.daw-editor-tools{display:flex;align-items:center;gap:5px;flex-wrap:wrap}.daw-editor-tabs button,.daw-editor-tools button{border:1px solid #486286;background:#243855;color:#e5edff;border-radius:6px;padding:5px 8px;font-size:11px}.daw-editor-tabs button[aria-pressed=true],.daw-editor-tools button[aria-pressed=true]{background:#6854c9}.daw-editor-tools small{color:#a7bddf;font-size:10px}.rhythm-lab .daw-editors canvas{height:auto!important;min-height:0!important;width:100%!important;aspect-ratio:auto;display:block;touch-action:none;border-radius:5px}.daw-editors [data-editor-panel][hidden]{display:none!important}.rl-daw-desk[open]{max-height:65%}.rl-piano-panel:has(.rl-daw-desk[open]){min-height:680px}.rl-daw-desk[open] .rl-daw-strip{opacity:.92}.daw-editors [data-daw-canvas=arrange]{cursor:grab}.daw-editors [data-daw-canvas=notes],.daw-editors [data-daw-canvas=automation]{cursor:crosshair}@media(max-width:540px){.daw-editor-tabs button,.daw-editor-tools button{min-height:44px}.rhythm-lab .daw-editors canvas{height:180px!important}.rl-daw-desk[open]{max-height:60%}}
+
+/* P0: focused workspaces use the SAME live controls and project, not duplicates. */
+.rl-workspace-nav{display:flex;gap:6px;overflow-x:auto;scrollbar-width:thin;padding:5px 0 9px;min-width:0}
+.rl-workspace-nav[hidden]{display:none!important}
+.rl-workspace-nav button{flex:1 0 auto;min-height:40px;border:1px solid #435575;border-radius:8px;background:#17273d;color:#cfddf3;padding:7px 12px;font-size:12px;font-weight:600}
+.rl-workspace-nav button[aria-pressed=true]{background:#5a4ab3;border-color:#a397f4;color:white}
+.stage-wrap.rhythm-mode[data-rhythm-workspace]:not([data-rhythm-workspace=performance]){aspect-ratio:auto;max-height:none;height:clamp(620px,84dvh,950px);min-height:620px;touch-action:pan-y}
+.rhythm-lab:is([data-workspace=arrange],[data-workspace=notes],[data-workspace=automation]){grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto;grid-template-areas:"piano" "transport";padding:10px;gap:8px;overflow:hidden}
+.rhythm-lab:is([data-workspace=arrange],[data-workspace=notes],[data-workspace=automation]) :is(.rl-stage-canvas,.rl-inspector,.rl-vj-panel,.rl-track-picker,.rl-piano-canvas,.rl-arrange-tools,.rl-arrangement,.rl-piano-panel>header){display:none!important}
+.rhythm-lab:is([data-workspace=arrange],[data-workspace=notes],[data-workspace=automation]) .rl-piano-panel{min-height:0!important;overflow:auto}
+.rhythm-lab:is([data-workspace=arrange],[data-workspace=notes],[data-workspace=automation]) .rl-daw-desk{max-height:none!important;overflow:visible;flex:1 0 auto;border:0;padding:9px}
+.rhythm-lab:is([data-workspace=arrange],[data-workspace=notes],[data-workspace=automation]) .daw-editors{margin-bottom:10px}
+.rhythm-lab:is([data-workspace=arrange],[data-workspace=notes],[data-workspace=automation]) .rl-automation-graph{display:none}
+.rhythm-lab[data-workspace=mixer]{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto;grid-template-areas:"tracks" "transport"}
+.rhythm-lab[data-workspace=mixer] :is(.rl-stage-canvas,.rl-piano-panel,.rl-vj-panel,.rl-inspector){display:none!important}
+.rhythm-lab[data-workspace=mixer] .rl-track-picker{overflow:auto}
+.rhythm-lab[data-workspace=mixer] .rl-mix-strips{max-height:none!important;min-height:300px}
+.rhythm-lab[data-workspace=mixer] .rl-fader{height:180px}
+.rhythm-lab[data-workspace=mixer] .rl-fader input,.rhythm-lab[data-workspace=mixer] .rl-fader meter{height:170px}
+.rhythm-lab[data-workspace=vj]{grid-template-columns:minmax(180px,25%) minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto;grid-template-areas:"vj stage" "transport transport"}
+.rhythm-lab[data-workspace=vj] :is(.rl-piano-panel,.rl-inspector,.rl-track-picker){display:none!important}
+.rhythm-lab[data-workspace=vj] .rl-vj-panel{max-height:none;overflow:auto}
+@media(max-width:540px){.rl-workspace-nav button{min-height:44px}.stage-wrap.rhythm-mode[data-rhythm-workspace]:not([data-rhythm-workspace=performance]){height:850px;min-height:850px;margin-bottom:110px}.rhythm-lab:is([data-workspace=arrange],[data-workspace=notes],[data-workspace=automation]) .daw-editors canvas{height:230px!important}.rhythm-lab[data-workspace=vj]{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(250px,1fr);grid-template-areas:"vj" "stage"}.rhythm-lab[data-workspace=mixer]{grid-template-rows:minmax(0,1fr)}}

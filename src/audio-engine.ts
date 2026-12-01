@@ -578,12 +578,13 @@ export class AudioEngine {
     this.soundDesign?.trigger(midiToFreq(midi+(profile?.pitchBend??0)),velocity,at,durationMs/1000,patch??(track===undefined?undefined:this.soundTracks[track]??undefined),false,event?.input??this.trackInput(track));
     if(this.engineType!=='physical'&&profile&&!profile.holdPitch&&Math.abs(profile.pitchBend)>.001){
       const bendDelay=Math.max(0,(at-Tone.immediate())*1000)+35;
-      setTimeout(()=>{if(this.generation.get(voice)===token)voice.glideTo(midiToFreq(midi));},bendDelay);
+      Tone.getContext().setTimeout(()=>{if(this.generation.get(voice)===token)voice.glideTo(midiToFreq(midi));},bendDelay/1000);
     }
     const holdMs=this.engineType==='physical'?Math.max(durationMs,1200*(profile?.sustain??1)):this.engineType==='pad'?Math.max(durationMs,1000):durationMs;
     const delayMs = Math.max(0, (at - Tone.immediate()) * 1000) + holdMs;
     if(profile?.stringId!==undefined){if(this.stringVoices.size>=64)this.stringVoices.delete(this.stringVoices.keys().next().value!);this.stringVoices.set(profile.stringId,{voice,token,until:Tone.immediate()+delayMs/1000});}
-    setTimeout(() => { if (this.generation.get(voice) === token) voice.release(); }, delayMs);
+    // Release on the audio clock, not wall time; protect reused voices by generation.
+    Tone.getContext().setTimeout(() => { if (this.generation.get(voice) === token) voice.release(); }, delayMs / 1000);
   }
   dampString(id:number):void{
     for(const [voice,entry] of this.voiceStrings)if(entry.id===id&&this.generation.get(voice)===entry.token){
@@ -610,6 +611,7 @@ export class AudioEngine {
     this.outputBus.gain.rampTo(Math.max(0, Math.min(1, value)), PARAM_RAMP_SECONDS);
   }
 
+  get audioClockSeconds(){return Tone.immediate();}
   getOutputLevels(): { rms: number; peak: number } {
     if (!this.started) return { rms: 0, peak: 0 };
     const samples = this.waveform.getValue();

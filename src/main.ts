@@ -150,13 +150,14 @@ class AirHarpApp {
           this.model.restore(snapshot);
           debug('pluck triggered '+type);
           let peak = 0, rms = 0;
-          for (let i=0;i<12;i++) {
-            await new Promise<void>(resolve => setTimeout(resolve, 75));
+          const audioStart=this.audio.audioClockSeconds,deadline=performance.now()+5500;
+          do {
+            await new Promise<void>(resolve => setTimeout(resolve, 25));
             const level = this.audio.getOutputLevels();
             peak = Math.max(peak, level.peak);
             rms = Math.max(rms, level.rms);
-          }
-          debug('measured '+type);
+          } while(this.audio.audioClockSeconds-audioStart<(type==='pad'?1.25:.95)&&performance.now()<deadline);
+          debug('measured '+type+' audio seconds '+(this.audio.audioClockSeconds-audioStart).toFixed(3));
           return { engine: type, peak, rms, strikes };
         },
         soundSamples: () => {const s=this.audio.getSoundDesignSamples();return s?{layer:s.layer,left:s.left,right:s.right}:null;},
