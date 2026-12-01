@@ -16,3 +16,7 @@ test('full polymeter cycle includes master and all audible tracks',()=>{
 import {arrangementOccurrences,inferTriad} from '../src/rhythm-clock.ts';
 test('arrangement events repeat at phrase boundaries, not every bar',()=>{assert.deepEqual(arrangementOccurrences(2,.25,4,0,9),[2.25,6.25]);assert.deepEqual(arrangementOccurrences(0,0,4,0,4),[0]);assert.deepEqual(arrangementOccurrences(3,.75,4,3.8,4),[]);});
 test('triad inference recognizes C major and A minor pitch collections',()=>{assert.equal(inferTriad([60,64,67]).root,0);assert.equal(inferTriad([57,60,64]).root,9);});
+
+import {regionPosition,regionOccurrences,phraseSection} from '../src/rhythm-clock.ts';
+test('region loop repeats only selected events on monotonic clock',()=>{assert.equal(regionPosition(2.5,2,4),2.5);assert.deepEqual(regionOccurrences([.5,2,3.5,4],2,4,0,5),[0,1.5,2,3.5,4]);assert.deepEqual(regionOccurrences([2,3.5],2,4,1.5,2),[1.5]);});
+test('AABA and verse chorus structures',()=>{assert.deepEqual(Array.from({length:8},(_,i)=>phraseSection(i,'AABA')),['A','A','A','A','B','B','A','A']);assert.equal(phraseSection(4,'verse-chorus'),'副歌');});

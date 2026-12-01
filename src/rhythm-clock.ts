@@ -28,3 +28,9 @@ export function commonCycleBars(masterSteps:number,trackSteps:readonly number[],
 /** Explicit arrangement notes are anchored to master bars, not polymetric track cycles. */
 export function arrangementOccurrences(bar:number,phase:number,bars:number,from:number,to:number){return occurrences((bar+phase)/bars,from/bars,to/bars).map(x=>x*bars);}
 export function inferTriad(pitches:readonly number[],minor=false){const scale=minor?[0,2,3,5,7,8,10]:[0,2,4,5,7,9,11];const candidates=scale.map((root,i)=>{const third=scale[(i+2)%7]+(i+2>=7?12:0),fifth=scale[(i+4)%7]+(i+4>=7?12:0);const tones=[root,third%12,fifth%12];const score=pitches.reduce((a,n,j)=>a+(tones.includes((n%12+12)%12)?(j===0?3:2):-.5),0)+(root===0?.2:0);return{root,third:third-root,fifth:fifth-root,score};});return candidates.sort((a,b)=>b.score-a.score)[0];}
+
+/** Map elapsed master bars to a selected timeline region. */
+export function regionPosition(elapsed:number,start:number,end:number){const size=end-start;return size>0?start+((elapsed%size)+size)%size:start;}
+/** Repeated occurrences of a timeline event inside a selected loop, on an unwrapped clock. */
+export function regionOccurrences(points:readonly number[],start:number,end:number,from:number,to:number){const size=end-start;if(size<=0)return [];return points.filter(p=>p>=start&&p<end).flatMap(p=>occurrences((p-start)/size,from/size,to/size).map(x=>x*size)).sort((a,b)=>a-b);}
+export function phraseSection(bar:number,kind:'AABA'|'verse-chorus'){return kind==='AABA'?(bar===4||bar===5?'B':'A'):(bar<4?'主歌':'副歌');}

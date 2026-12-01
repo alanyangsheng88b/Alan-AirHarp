@@ -253,6 +253,8 @@ export class AudioEngine {
   private trackRacks:TrackRack[]=[];private trackFx:TrackFx[]=sanitizeTrackFxList(null);private fxBpm=120;private voiceRoutes=new WeakMap<Voice,GainNode|Tone.Gain>();private activeEventGraphs=0;
   setTrackEffects(fx:TrackFx[],bpm:number){this.trackFx=sanitizeTrackFxList(fx);this.fxBpm=bpm;for(let i=0;i<this.trackRacks.length;i++)this.trackRacks[i].apply(this.trackFx[i],bpm);}
   getTrackSamples(){return this.trackRacks.map(r=>r.samples());}
+  setTrackMixGain(track:number,gain:number){this.trackRacks[track]?.setMixGain(Math.max(0,Math.min(1,gain)));}
+  auditionTrackNote(track:number,midi:number){if(!this.started||this.audioState!=='running')return false;this.pluckAt(midi,.5,260,Tone.now()+.03,undefined,track);return true;}
   setTrackPan(track:number,pan:number){this.trackRacks[track]?.setPan(Math.max(-1,Math.min(1,pan)));}
   readTrackSpectrum(track:number,buffer:Float32Array<ArrayBuffer>){if(!this.started||this.audioState!=='running')return false;const tap=this.analysisTap('track'+track+'post',buffer.length*2,'mono','rhythm-spectrum');if(!tap)return false;tap.getFloatFrequencyData(buffer);return true;}
   private trackInput(track?:number){return track!==undefined&&Number.isInteger(track)?this.trackRacks[track]?.input:undefined;}
