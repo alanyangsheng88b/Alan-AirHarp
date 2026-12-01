@@ -295,16 +295,17 @@ export function scheduleOfflineDrum(context:Tone.OfflineContext,dest:AudioNode,k
  const drums=makeDrums(context);for(const drum of Object.values(drums))Tone.connect(drum,dest);
  triggerDrum(drums,kind,velocity,at,midi,duration);return ()=>{for(const drum of Object.values(drums))drum.dispose();};
 }
-export type MasterSnapshot={cutoff:number;q:number;filter:FilterType;distortion:number;reverb:number;delay:number;chorus:number;pan:number;volume:number;low:number;mid:number;high:number;threshold:number;ratio:number;phaser:number};
+export type MasterSnapshot={designDelay?:Patch;cutoff:number;q:number;filter:FilterType;distortion:number;reverb:number;delay:number;chorus:number;pan:number;volume:number;low:number;mid:number;high:number;threshold:number;ratio:number;phaser:number};
 export const defaultMaster:MasterSnapshot={cutoff:2000,q:.5,filter:'lowpass',distortion:1,reverb:DEFAULT_REVERB_MIX,delay:DEFAULT_DELAY_MIX,chorus:DEFAULT_CHORUS_MIX,pan:0,volume:1,low:0,mid:0,high:0,threshold:-18,ratio:3,phaser:0};
+import {createOfflineDesignDelay} from './offline-sound-layer';
 export async function createOfflineMaster(context:Tone.OfflineContext,p:MasterSnapshot,levels:readonly number[]){
  const voice=new Tone.Gain({context,gain:1}),sat=new Tone.Distortion({context,distortion:.12,oversample:'2x',wet:p.distortion}),filter=new Tone.Filter({context,type:p.filter,frequency:p.cutoff,Q:p.q}),pan=new Tone.Panner({context,pan:p.pan}),volume=new Tone.Gain({context,gain:p.volume}),eq=new Tone.EQ3({context,low:p.low,mid:p.mid,high:p.high}),compressor=new Tone.Compressor({context,threshold:p.threshold,ratio:p.ratio,attack:.005,release:.15}),limiter=new Tone.Limiter({context,threshold:-1});
  const delay=new Tone.PingPongDelay({context,delayTime:.28,feedback:.32,wet:1}),reverb=new Tone.Reverb({context,decay:3.2,wet:1,preDelay:.02}),chorus=new Tone.Chorus({context,frequency:1.4,delayTime:3.5,depth:.7,wet:1}).start(),groupA=new Tone.Gain({context,gain:levels[0]??1}),groupB=new Tone.Gain({context,gain:levels[1]??1});
- const sends=[new Tone.Gain({context,gain:p.delay}),new Tone.Gain({context,gain:p.reverb}),new Tone.Gain({context,gain:p.chorus})];
- const nodes:Tone.ToneAudioNode[]=[voice,sat,filter,pan,volume,eq,compressor,limiter,delay,reverb,chorus,groupA,groupB,...sends];const dispose=()=>{for(const n of nodes)n.dispose();};
+ const sends=[new Tone.Gain({context,gain:p.designDelay?.delayOn?0:p.delay}),new Tone.Gain({context,gain:p.reverb}),new Tone.Gain({context,gain:p.chorus})];
+ const nodes:Tone.ToneAudioNode[]=[voice,sat,filter,pan,volume,eq,compressor,limiter,delay,reverb,chorus,groupA,groupB,...sends];let disposeDesign:(()=>void)|undefined;const dispose=()=>{disposeDesign?.();for(const n of nodes)n.dispose();};
  try{groupA.connect(voice);groupB.connect(voice);voice.chain(sat,filter,pan);filter.chain(sends[0],delay,pan);filter.chain(sends[1],reverb,pan);filter.chain(sends[2],chorus,pan);
  if(p.phaser>0){const phaser=new Tone.Phaser({context,frequency:.6,octaves:3,baseFrequency:350,wet:1}),send=new Tone.Gain({context,gain:p.phaser});nodes.push(phaser,send);filter.chain(send,phaser,pan);}
- pan.chain(volume,eq,compressor,limiter,context.destination);await reverb.ready;return {groupA,groupB,delay,reverb,dispose};}catch(e){dispose();throw e;}
+ if(p.designDelay?.delayOn)disposeDesign=createOfflineDesignDelay(context,filter,pan,p.designDelay);pan.chain(volume,eq,compressor,limiter,context.destination);await reverb.ready;return {groupA,groupB,delay,reverb,dispose};}catch(e){dispose();throw e;}
 }
 export class AudioEngine {
   private rhythmDrums=new Map<number,{kick:Tone.MembraneSynth;snare:Tone.NoiseSynth;hat:Tone.NoiseSynth}>();
@@ -546,7 +547,7 @@ export class AudioEngine {
     return task;
   }
 
-  get offlineMaster():MasterSnapshot{if(!this.started)return {...defaultMaster};return {cutoff:Number(this.filter.frequency.value),q:this.filter.Q.value,filter:this.filter.type as FilterType,distortion:this.saturator.wet.value,reverb:this.reverbSend.gain.value,delay:this.delaySend.gain.value,chorus:this.chorusSend.gain.value,pan:this.panner.pan.value,volume:this.outputBus.gain.value,low:this.eq.low.value,mid:this.eq.mid.value,high:this.eq.high.value,threshold:this.compressor.threshold.value,ratio:this.compressor.ratio.value,phaser:this.designPhaserSend?.gain.value??0};}
+  get offlineMaster():MasterSnapshot{if(!this.started)return {...defaultMaster,designDelay:this.soundPatch};return {designDelay:this.soundPatch,cutoff:Number(this.filter.frequency.value),q:this.filter.Q.value,filter:this.filter.type as FilterType,distortion:this.saturator.wet.value,reverb:this.reverbSend.gain.value,delay:this.delaySend.gain.value,chorus:this.chorusSend.gain.value,pan:this.panner.pan.value,volume:this.outputBus.gain.value,low:this.eq.low.value,mid:this.eq.mid.value,high:this.eq.high.value,threshold:this.compressor.threshold.value,ratio:this.compressor.ratio.value,phaser:this.designPhaserSend?.gain.value??0};}
   get currentSustain():number{return this.sustain;}
   get currentEngine(): EngineType {
     return this.engineType;
