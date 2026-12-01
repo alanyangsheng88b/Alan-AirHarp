@@ -160,6 +160,7 @@ class AirHarpApp {
           debug('measured '+type+' audio seconds '+(this.audio.audioClockSeconds-audioStart).toFixed(3));
           return { engine: type, peak, rms, strikes };
         },
+        offlineProbe: async (type:EngineType|'drum')=>{const {renderStem}=await import('./offline-stems');const {sanitizeTrackFx}=await import('./track-fx-model');const note={track:0,at:.25,duration:.7,midi:60,velocity:.7};const blob=await renderStem([type==='drum'?{...note,drum:'kick'}:{...note,engine:type,sustain:.75}],0,1,1,120,sanitizeTrackFx(null),{volume:1},[],48000,24);const data=new DataView(await blob.arrayBuffer());let peak=0,before=0;for(let i=44;i<data.byteLength;i+=3){const value=(data.getUint8(i)|data.getUint8(i+1)<<8|data.getUint8(i+2)<<16)<<8>>8;peak=Math.max(peak,Math.abs(value));if(i<44+Math.floor(.24*48000)*6)before=Math.max(before,Math.abs(value));}return {peak,before,rate:data.getUint32(24,true),bits:data.getUint16(34,true),channels:data.getUint16(22,true),frames:(data.byteLength-44)/6};},
         soundSamples: () => {const s=this.audio.getSoundDesignSamples();return s?{layer:s.layer,left:s.left,right:s.right}:null;},
         trackSamples: () => this.audio.getTrackSamples(),
         analysisStereoCheck: () => {const a=new Float32Array(4096),b=new Float32Array(4096);const frame=this.audio.readAnalysis('voice','voice',a,b,'left','right');return frame?{left:Math.max(...Array.from(a,Math.abs)),right:Math.max(...Array.from(b,Math.abs))}:null;},

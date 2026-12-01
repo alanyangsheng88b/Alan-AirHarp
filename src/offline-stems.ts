@@ -1,9 +1,35 @@
+import * as Tone from 'tone';
 import {renderModularVoice} from './modular-voice';
 import {TrackRack} from './track-fx-engine';
 import type {TrackFx} from './track-fx-model';
 import type {ModularPatch} from './modular-model';
 import {laneValue,type Keyframe} from './daw-model';
-export type StemNote={track:number;at:number;duration:number;midi:number;velocity:number;patch:ModularPatch};
+import {prepareOfflineEngine,scheduleOfflineLegacy,scheduleOfflineDrum,type EngineType,type DrumKind} from './audio-engine';
+import {wavPCM,type PCMDepth} from './wav-pcm.ts';
+export type StemNote={track:number;at:number;duration:number;midi:number;velocity:number}&({patch:ModularPatch;engine?:never;drum?:never}|{engine:EngineType;sustain:number;patch?:never;drum?:never}|{drum:DrumKind;patch?:never;engine?:never});
 export type StemMix={volume:number;pan?:number};
-export function wav16(buffer:AudioBuffer){const channels=buffer.numberOfChannels,frames=buffer.length,bytes=new ArrayBuffer(44+frames*channels*2),v=new DataView(bytes);const str=(at:number,s:string)=>{for(let i=0;i<s.length;i++)v.setUint8(at+i,s.charCodeAt(i));};str(0,'RIFF');v.setUint32(4,bytes.byteLength-8,true);str(8,'WAVE');str(12,'fmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,channels,true);v.setUint32(24,buffer.sampleRate,true);v.setUint32(28,buffer.sampleRate*channels*2,true);v.setUint16(32,channels*2,true);v.setUint16(34,16,true);str(36,'data');v.setUint32(40,bytes.byteLength-44,true);const data=Array.from({length:channels},(_,c)=>buffer.getChannelData(c));let off=44;for(let i=0;i<frames;i++)for(let c=0;c<channels;c++){const n=Math.max(-1,Math.min(1,data[c][i]));v.setInt16(off,Math.round(n<0?n*32768:n*32767),true);off+=2;}return new Blob([bytes],{type:'audio/wav'});}
-export async function renderStem(notes:StemNote[],track:number,bars:number,barSeconds:number,bpm:number,fx:TrackFx,mix:StemMix,keys:Keyframe[],rate=44100){const duration=bars*barSeconds+6;if(duration>300)throw Error('单次离线渲染上限 300 秒，请缩短编曲');if(notes.length>8000)throw Error('离线音符数量超限');const ctx=new OfflineAudioContext(2,Math.ceil(duration*rate),rate),unused=ctx.createGain();unused.gain.value=0;const rack=new TrackRack(ctx,ctx.destination,unused,unused,unused,{fx,bpm});for(const n of notes)renderModularVoice(ctx,rack.input,n.patch,n.midi,n.velocity,n.at,n.duration);const points=Array.from({length:Math.ceil(bars*32)+1},(_,i)=>{const at=i/32;return {at:at*barSeconds,gain:laneValue(keys,track,'volume',at,mix.volume),pan:laneValue(keys,track,'pan',at,mix.pan??0),cutoff:laneValue(keys,track,'cutoff',at,20000)};});rack.offlineMix(points);return wav16(await ctx.startRendering());}
+export const wav16=(buffer:AudioBuffer)=>wavPCM(buffer,16);
+export async function renderStem(notes:StemNote[],track:number,bars:number,barSeconds:number,bpm:number,fx:TrackFx,mix:StemMix,keys:Keyframe[],rate=44100,depth:PCMDepth=16){
+ const duration=bars*barSeconds+6;
+ if(!Number.isFinite(duration)||duration<=0||duration>300)throw Error('单次离线渲染上限 300 秒，请缩短编曲');
+ if(rate!==44100&&rate!==48000)throw Error('仅支持 44.1 / 48 kHz');
+ const legacy=notes.some(n=>!n.patch);if(notes.length>(legacy?256:8000))throw Error(legacy?'旧音源离线渲染每轨最多 256 音符，请拆分工程':'离线音符数量超限');
+ const points=Array.from({length:Math.ceil(bars*32)+1},(_,i)=>{const at=i/32;return {at:at*barSeconds,gain:laneValue(keys,track,'volume',at,mix.volume),pan:laneValue(keys,track,'pan',at,mix.pan??0),cutoff:laneValue(keys,track,'cutoff',at,20000)};});
+ if(!legacy){
+  const ctx=new OfflineAudioContext(2,Math.ceil(duration*rate),rate),unused=ctx.createGain();unused.gain.value=0;
+  const rack=new TrackRack(ctx,ctx.destination,unused,unused,unused,{fx,bpm});
+  for(const n of notes)if(n.patch)renderModularVoice(ctx,rack.input,n.patch,n.midi,n.velocity,n.at,n.duration);
+  rack.offlineMix(points);return wavPCM(await ctx.startRendering(),depth);
+ }
+ const context=new Tone.OfflineContext(2,duration,rate),unused=context.createGain(),dispose:(()=>void)[]=[];unused.gain.value=0;
+ try{
+  const engines=new Set(notes.flatMap(n=>n.engine?[n.engine]:[]));for(const type of engines)await prepareOfflineEngine(context,type);
+  const rack=new TrackRack(context,context.destination,unused,unused,unused,{fx,bpm});
+  for(const n of notes){
+   if(n.patch)renderModularVoice(context,rack.input,n.patch,n.midi,n.velocity,n.at,n.duration);
+   else if(n.engine)dispose.push(scheduleOfflineLegacy(context,rack.input,n.engine,n.sustain,n.midi,n.velocity,n.at,n.duration));
+   else if(n.drum)dispose.push(scheduleOfflineDrum(context,rack.input,n.drum,n.midi,n.velocity,n.at,n.duration));
+  }
+  rack.offlineMix(points);const result=await context.render(),buffer=result.get();if(!buffer)throw Error('离线渲染没有返回 AudioBuffer');return wavPCM(buffer,depth);
+ }finally{for(const fn of dispose)fn();context.dispose();}
+}

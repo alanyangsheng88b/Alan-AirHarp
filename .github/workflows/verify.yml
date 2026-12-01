@@ -86,6 +86,7 @@ jobs:
           fi
           # Run every suite, preserve each result; fail the job if any suite fails.
           failed=0
+          if timeout 180s node scripts/browser-offline-engines.mjs; then echo 'PASS scripts/browser-offline-engines.mjs'; else echo 'FAIL scripts/browser-offline-engines.mjs'; failed=1; fi
           if timeout 140s node scripts/browser-modular.mjs; then echo 'PASS scripts/browser-modular.mjs'; else echo 'FAIL scripts/browser-modular.mjs'; failed=1; fi
           if timeout 120s node scripts/browser-mobile-layout.mjs; then echo 'PASS scripts/browser-mobile-layout.mjs'; else echo 'FAIL scripts/browser-mobile-layout.mjs'; failed=1; fi
           if timeout 90s node scripts/browser-daw-pro.mjs; then echo 'PASS scripts/browser-daw-pro.mjs'; else echo 'FAIL scripts/browser-daw-pro.mjs'; failed=1; fi
@@ -109,6 +110,7 @@ jobs:
           path: |
             screenshots/*.png
             screenshots/*.wav
+            screenshots/offline-engine-report.json
             screenshots/browser-report.json
             screenshots/v24-vj-report.json
             /tmp/airharp-vite.log

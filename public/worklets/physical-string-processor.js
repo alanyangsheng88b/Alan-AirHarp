@@ -14,9 +14,9 @@ const presets={
  light:[.92,4.5,.20, 310, 720]
 };
 class PhysicalStringProcessor extends AudioWorkletProcessor{
- constructor(){
-  super();this.buf=new Float32Array(SIZE);
-  this.w=0;this.delay=0;this.target=0;this.lp=0;this.active=false;this.pending=null;
+ constructor(options){
+  super(options);this.buf=new Float32Array(SIZE);
+  this.w=0;this.delay=0;this.target=0;this.lp=0;this.active=false;this.pending=options?.processorOptions?.pluck??null;
   this.body1=0;this.body2=0;this.bodyPrev1=0;this.bodyPrev2=0;this.bendEnd=0;
   this.port.onmessage=({data:d})=>{
    if(!d)return;

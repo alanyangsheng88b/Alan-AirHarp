@@ -4,7 +4,7 @@ const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 class KarplusStrongProcessor extends AudioWorkletProcessor {
  constructor(options){
   super(options);this.buffer=new Float32Array(SIZE);this.write=0;this.delay=0;
-  this.target=0;this.last=0;this.decay=DECAY;
+  this.target=0;this.last=0;this.decay=DECAY;this.pending=options?.processorOptions?.pluck??null;
   this.port.onmessage=({data})=>{
    if(!Number.isFinite(data.frequency)||data.frequency<=0)return;
    const d=clamp(sampleRate/data.frequency-.5,2,SIZE-3);
@@ -26,9 +26,10 @@ class KarplusStrongProcessor extends AudioWorkletProcessor {
  }
  process(_inputs,outputs){
   const out=outputs[0]?.[0];if(!out)return true;
-  if(!this.delay){out.fill(0);return true;}
   const glide=1-Math.exp(-1/(sampleRate*.045));
   for(let i=0;i<out.length;i++){
+   if(this.pending&&currentFrame+i>=Math.round(this.pending.at*sampleRate)){const d=this.pending;this.pending=null;this.pluck(clamp(sampleRate/d.frequency-.5,2,SIZE-3),d.brightness,d.decay,d.position);}
+   if(!this.delay){out[i]=0;continue;}
    this.delay+=(this.target-this.delay)*glide;
    const r=(this.write-this.delay+SIZE)%SIZE,k=Math.floor(r),frac=r-k;
    const value=this.buffer[k]*(1-frac)+this.buffer[(k+1)%SIZE]*frac;

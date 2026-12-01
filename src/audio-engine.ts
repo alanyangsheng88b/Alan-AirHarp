@@ -45,17 +45,18 @@ interface Voice {
   readonly output: Tone.ToneAudioNode;
   trigger(freq: number, velocity: number, at?: number, profile?:PluckProfile): void;
   glideTo(freq: number): void;
-  release(): void;
+  release(at?:number): void;
   setSustain(value: number): void;
   dispose(): void;
 }
 
 class SuperwaveVoice implements Voice {
-  private osc = new Tone.FatOscillator({ type: 'sawtooth', count: 6, spread: 28 }).start();
+  private osc:Tone.FatOscillator;
   private envelope: Tone.AmplitudeEnvelope;
 
-  constructor(sustain: number) {
-    this.envelope = new Tone.AmplitudeEnvelope({ ...ENVELOPE_SHAPES.superwave, sustain });
+  constructor(sustain: number,context=Tone.getContext()) {
+    this.osc=new Tone.FatOscillator({context,type:'sawtooth',count:6,spread:28}).start();
+    this.envelope=new Tone.AmplitudeEnvelope({context,...ENVELOPE_SHAPES.superwave,sustain});
     this.osc.connect(this.envelope);
   }
 
@@ -72,8 +73,8 @@ class SuperwaveVoice implements Voice {
     this.osc.frequency.rampTo(freq, PITCH_RAMP_SECONDS);
   }
 
-  release(): void {
-    this.envelope.triggerRelease();
+  release(at?:number): void {
+    this.envelope.triggerRelease(at);
   }
 
   setSustain(value: number): void {
@@ -91,11 +92,12 @@ class WorkletVoice implements Voice {
   private envelope: Tone.AmplitudeEnvelope;
   private mode: 'message' | 'param';
   private physical: boolean;
+  private scheduledPluck=false;
 
-  constructor(processorName: 'ks-processor' | 'wavetable-processor' | 'physical-string-processor', mode: 'message' | 'param', shape: EngineType, sustain: number) {
+  constructor(processorName: 'ks-processor' | 'wavetable-processor' | 'physical-string-processor', mode: 'message' | 'param', shape: EngineType, sustain: number,context=Tone.getContext(),initialPluck?:{frequency:number;at:number;velocity:number}) {
     this.mode = mode;
     this.physical = shape === 'physical';
-    this.envelope = new Tone.AmplitudeEnvelope({ ...ENVELOPE_SHAPES[shape], sustain });
+    this.envelope=new Tone.AmplitudeEnvelope({context,...ENVELOPE_SHAPES[shape],sustain});this.scheduledPluck=Boolean(initialPluck);
     // Tone.getContext().rawContext is NOT a native BaseAudioContext — Tone
     // builds it via the `standardized-audio-context` ponyfill, which fails
     // the browser's internal instanceof check inside `new AudioWorkletNode()`
@@ -103,10 +105,11 @@ class WorkletVoice implements Voice {
     // createAudioWorkletNode() exists specifically to paper over this
     // (it picks the native or ponyfilled AudioWorkletNode to match), so it
     // has to be used instead of constructing the node directly.
-    this.node = Tone.getContext().createAudioWorkletNode(processorName, {
+    this.node = context.createAudioWorkletNode(processorName, {
       numberOfInputs: 0,
       numberOfOutputs: 1,
       outputChannelCount: [1],
+      ...(initialPluck?{processorOptions:{pluck:initialPluck}}:{}),
     });
     Tone.connect(this.node, this.envelope);
   }
@@ -117,7 +120,7 @@ class WorkletVoice implements Voice {
 
   trigger(freq: number, velocity: number, at = Tone.now(),profile?:PluckProfile): void {
     if (this.mode === 'message') {
-      this.node.port.postMessage({ type: 'pluck', frequency: freq, brightness:profile?.brightness, decay:profile?.decay, position:profile?.position, ...(this.physical?{at,velocity,nominalFrequency:freq/Math.pow(2,(profile?.pitchBend??0)/12),damping:profile?.damping,sustain:profile?.sustain,instrument:profile?.instrument,holdPitch:profile?.holdPitch}: {}) });
+      if(!this.scheduledPluck)this.node.port.postMessage({ type: 'pluck', frequency: freq, brightness:profile?.brightness, decay:profile?.decay, position:profile?.position, ...(this.physical?{at,velocity,nominalFrequency:freq/Math.pow(2,(profile?.pitchBend??0)/12),damping:profile?.damping,sustain:profile?.sustain,instrument:profile?.instrument,holdPitch:profile?.holdPitch}: {}) });
     } else {
       const param = this.node.parameters.get('frequency')!;
       param.setValueAtTime(freq, at);
@@ -137,8 +140,8 @@ class WorkletVoice implements Voice {
 
   damp():void {if(this.physical)this.node.port.postMessage({type:'damp'});else this.release();}
 
-  release(): void {
-    this.envelope.triggerRelease();
+  release(at?:number): void {
+    this.envelope.triggerRelease(at);
   }
 
   setSustain(value: number): void {
@@ -154,12 +157,14 @@ class WorkletVoice implements Voice {
 /** Slow-swelling detuned triangle stack with a light built-in vibrato — a
  * lush, evolving pad rather than a plucked or percussive voice. */
 class PadVoice implements Voice {
-  private osc = new Tone.FatOscillator({ type: 'triangle', count: 5, spread: 40 }).start();
-  private vibrato = new Tone.LFO({ frequency: 3.2, min: -3, max: 3 }).start();
+  private osc:Tone.FatOscillator;
+  private vibrato:Tone.LFO;
   private envelope: Tone.AmplitudeEnvelope;
 
-  constructor(sustain: number) {
-    this.envelope = new Tone.AmplitudeEnvelope({ ...ENVELOPE_SHAPES.pad, sustain });
+  constructor(sustain: number,context=Tone.getContext()) {
+    this.osc=new Tone.FatOscillator({context,type:'triangle',count:5,spread:40}).start();
+    this.vibrato=new Tone.LFO({context,frequency:3.2,min:-3,max:3}).start();
+    this.envelope=new Tone.AmplitudeEnvelope({context,...ENVELOPE_SHAPES.pad,sustain});
     this.osc.connect(this.envelope);
     this.vibrato.connect(this.osc.detune);
   }
@@ -177,8 +182,8 @@ class PadVoice implements Voice {
     this.osc.frequency.rampTo(freq, PITCH_RAMP_SECONDS * 3); // slower glide fits the pad's swell
   }
 
-  release(): void {
-    this.envelope.triggerRelease();
+  release(at?:number): void {
+    this.envelope.triggerRelease(at);
   }
 
   setSustain(value: number): void {
@@ -197,13 +202,16 @@ class PadVoice implements Voice {
  * vintage-analog-synth character (think 80s horror-score leads/basses),
  * not a clone of any specific patch. */
 class AnalogVoice implements Voice {
-  private osc = new Tone.FatOscillator({ type: 'sawtooth', count: 3, spread: 12 }).start();
-  private sub = new Tone.Oscillator({ type: 'square' }).start();
-  private subGain = new Tone.Gain(0.4);
+  private osc:Tone.FatOscillator;
+  private sub:Tone.Oscillator;
+  private subGain:Tone.Gain;
   private envelope: Tone.AmplitudeEnvelope;
 
-  constructor(sustain: number) {
-    this.envelope = new Tone.AmplitudeEnvelope({ ...ENVELOPE_SHAPES.analog, sustain });
+  constructor(sustain: number,context=Tone.getContext()) {
+    this.osc=new Tone.FatOscillator({context,type:'sawtooth',count:3,spread:12}).start();
+    this.sub=new Tone.Oscillator({context,type:'square'}).start();
+    this.subGain=new Tone.Gain({context,gain:.4});
+    this.envelope=new Tone.AmplitudeEnvelope({context,...ENVELOPE_SHAPES.analog,sustain});
     this.osc.connect(this.envelope);
     this.sub.connect(this.subGain);
     this.subGain.connect(this.envelope);
@@ -224,8 +232,8 @@ class AnalogVoice implements Voice {
     this.sub.frequency.rampTo(freq / 2, PITCH_RAMP_SECONDS);
   }
 
-  release(): void {
-    this.envelope.triggerRelease();
+  release(at?:number): void {
+    this.envelope.triggerRelease(at);
   }
 
   setSustain(value: number): void {
@@ -250,6 +258,42 @@ const workletModules: Record<'karplus' | 'wavetable' | 'physical', string> = {
   wavetable: `${import.meta.env.BASE_URL}worklets/wavetable-processor.js`,
 };
 
+export type DrumKind='kick'|'snare'|'hat'|'clap'|'open'|'tom'|'rim'|'bell';
+type DrumBank={kick:Tone.MembraneSynth;snare:Tone.NoiseSynth;hat:Tone.NoiseSynth};
+function makeDrums(context=Tone.getContext()):DrumBank{return {
+ kick:new Tone.MembraneSynth({context,pitchDecay:.035,octaves:4,envelope:{attack:.001,decay:.13,sustain:0,release:.035}}),
+ snare:new Tone.NoiseSynth({context,noise:{type:'white'},envelope:{attack:.001,decay:.075,sustain:0,release:.02}}),
+ hat:new Tone.NoiseSynth({context,noise:{type:'white'},envelope:{attack:.001,decay:.025,sustain:0,release:.02}})
+};}
+function triggerDrum(drums:DrumBank,kind:DrumKind,velocity:number,at:number,midi:number,gate:number){
+ const v=Math.max(.01,Math.min(1,velocity))*.35;
+ if(kind==='kick'||kind==='tom'||kind==='rim'||kind==='bell'){const root=kind==='kick'?36:kind==='tom'?45:kind==='rim'?69:81;drums.kick.triggerAttackRelease(midiToFreq(root+midi-60),Math.max(.018,Math.min(.3,gate)),at,v);}
+ else if(kind==='hat'||kind==='open')drums.hat.triggerAttackRelease(kind==='hat'?.025:Math.min(.24,gate),at,v);
+ else drums.snare.triggerAttackRelease(kind==='clap'?.035:.06,at,v);
+}
+export async function prepareOfflineEngine(context:Tone.OfflineContext,type:EngineType){
+ if(type==='karplus'||type==='wavetable'||type==='physical'){
+  const worklet=context.rawContext.audioWorklet;if(!worklet)throw Error('当前浏览器离线 AudioWorklet 不可用: '+type);
+  await worklet.addModule(workletModules[type]);
+ }
+}
+export function scheduleOfflineLegacy(context:Tone.OfflineContext,dest:AudioNode,type:EngineType,sustain:number,midi:number,velocity:number,at:number,duration:number){
+ const freq=midiToFreq(midi),v=Math.max(.05,Math.min(1,velocity)),pluck={frequency:freq,at,velocity:v};
+ let voice:Voice;
+ switch(type){
+  case 'superwave':voice=new SuperwaveVoice(sustain,context);break;
+  case 'pad':voice=new PadVoice(sustain,context);break;
+  case 'analog':voice=new AnalogVoice(sustain,context);break;
+  case 'karplus':voice=new WorkletVoice('ks-processor','message','karplus',sustain,context,pluck);break;
+  case 'physical':voice=new WorkletVoice('physical-string-processor','message','physical',sustain,context,pluck);break;
+  case 'wavetable':voice=new WorkletVoice('wavetable-processor','param','wavetable',sustain,context);break;
+ }
+ Tone.connect(voice.output,dest);voice.trigger(freq,v,at);voice.release(at+Math.max(duration,type==='physical'?1.2:type==='pad'?1:0));return ()=>voice.dispose();
+}
+export function scheduleOfflineDrum(context:Tone.OfflineContext,dest:AudioNode,kind:DrumKind,midi:number,velocity:number,at:number,duration:number){
+ const drums=makeDrums(context);for(const drum of Object.values(drums))Tone.connect(drum,dest);
+ triggerDrum(drums,kind,velocity,at,midi,duration);return ()=>{for(const drum of Object.values(drums))drum.dispose();};
+}
 export class AudioEngine {
   private rhythmDrums=new Map<number,{kick:Tone.MembraneSynth;snare:Tone.NoiseSynth;hat:Tone.NoiseSynth}>();
   private trackRacks:TrackRack[]=[];private trackGroupA:Tone.Gain|null=null;private trackGroupB:Tone.Gain|null=null;private groupLevels=[1,1];private trackFx:TrackFx[]=sanitizeTrackFxList(null);private fxBpm=120;private voiceRoutes=new WeakMap<Voice,GainNode|Tone.Gain>();private activeEventGraphs=0;
@@ -282,18 +326,11 @@ export class AudioEngine {
     if(kind==='pluck'||kind==='bass'||kind==='synth'){this.pluckAt(kind==='bass'?midi-12:midi,velocity*.55,Math.max(25,gate*1000),at,undefined,track,patch,dsp,null);return;}
     const event=this.eventRoute(track,dsp,at,gate),input=event?.input??this.trackInput(track),id=track??-1;let drums=event?undefined:this.rhythmDrums.get(id);
     if(!drums){
-      const kick=new Tone.MembraneSynth({pitchDecay:.035,octaves:4,envelope:{attack:.001,decay:.13,sustain:0,release:.035}});
-      const snare=new Tone.NoiseSynth({noise:{type:'white'},envelope:{attack:.001,decay:.075,sustain:0,release:.02}});
-      const hat=new Tone.NoiseSynth({noise:{type:'white'},envelope:{attack:.001,decay:.025,sustain:0,release:.02}});
+      drums=makeDrums();const {kick,snare,hat}=drums;
       for(const drum of [kick,snare,hat]){if(input)Tone.connect(drum,input);else drum.connect(this.voiceBus);}
-      drums={kick,snare,hat};if(event){window.setTimeout(()=>{kick.dispose();snare.dispose();hat.dispose();},event.lifetime*1000);}else this.rhythmDrums.set(id,drums);
+      if(event){window.setTimeout(()=>{kick.dispose();snare.dispose();hat.dispose();},event.lifetime*1000);}else this.rhythmDrums.set(id,drums);
     }
-    const v=Math.max(.01,Math.min(1,velocity))*.35;
-    try{
-      if(kind==='kick'||kind==='tom'||kind==='rim'||kind==='bell'){const root=kind==='kick'?36:kind==='tom'?45:kind==='rim'?69:81;drums.kick.triggerAttackRelease(midiToFreq(root+midi-60),Math.max(.018,Math.min(.3,gate)),at,v);}
-      else if(kind==='hat'||kind==='open')drums.hat.triggerAttackRelease(kind==='hat'?.025:Math.min(.24,gate),at,v);
-      else drums.snare.triggerAttackRelease(kind==='clap'?.035:.06,at,v);
-    }catch{/* Simultaneous same-voice hits may be coalesced. */}const resolvedPatch=patch??(track===undefined?undefined:this.soundTracks[track]??undefined);if(resolvedPatch)this.soundDesign?.trigger(midiToFreq(midi),velocity,at,gate,resolvedPatch,false,input);
+    try{triggerDrum(drums,kind,velocity,at,midi,gate);}catch{/* Simultaneous same-voice hits may be coalesced. */}const resolvedPatch=patch??(track===undefined?undefined:this.soundTracks[track]??undefined);if(resolvedPatch)this.soundDesign?.trigger(midiToFreq(midi),velocity,at,gate,resolvedPatch,false,input);
   }
   private soundDesign:SoundDesignEngine|null=null;
   private soundPatch:Patch={...defaults};
@@ -500,6 +537,7 @@ export class AudioEngine {
     return task;
   }
 
+  get currentSustain():number{return this.sustain;}
   get currentEngine(): EngineType {
     return this.engineType;
   }
