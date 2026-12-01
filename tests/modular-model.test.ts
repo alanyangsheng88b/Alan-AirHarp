@@ -4,3 +4,8 @@ test('ADSR level matches attack and decay',()=>{const p={...modularDefaults,atta
 
 import {sanitizeGraphLayout} from '../src/sound-design-model.ts';
 test('graph layout persists valid ports and clamps bounds',()=>{const x=sanitizeGraphLayout([[{port:'input',x:80,y:900},{port:'input',x:1,y:1},{port:'not-a-port',x:1,y:1}]]);assert.deepEqual(x[0],[{port:'input',x:80,y:290}]);assert.equal(x.length,10);});
+
+test('additional oscillators and LFOs are bounded and persist with distinct routing',()=>{
+ const p=sanitizeModular({enabled:true,oscillators:[{wave:'square',octave:7,detune:-500,level:.4}],lfos:[{rate:999,pitch:20,filter:900,amp:.4,routes:['pitch','amp','pitch','bad']}]})!;
+ assert.deepEqual(p.oscillators,[{wave:'square',octave:2,detune:-100,level:.4}]);assert.deepEqual(p.lfos,[{rate:20,pitch:20,filter:900,amp:.4,routes:['pitch','amp']}]);assert.deepEqual(sanitizeModular(JSON.parse(JSON.stringify(p))),p);
+});

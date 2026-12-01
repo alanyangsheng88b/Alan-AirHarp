@@ -24,7 +24,8 @@ export async function renderStem(notes:StemNote[],track:number,bars:number,barSe
  const context=new Tone.OfflineContext(2,duration,rate),unused=context.createGain(),dispose:(()=>void)[]=[];unused.gain.value=0;
  try{
   const engines=new Set(notes.flatMap(n=>n.engine?[n.engine]:[]));for(const type of engines)await prepareOfflineEngine(context,type);
-  const rack=new TrackRack(context,context.destination,unused,unused,unused,{fx,bpm});
+  const output=new Tone.Gain({context,gain:1}).toDestination();dispose.push(()=>output.dispose());
+  const rack=new TrackRack(context,output,unused,unused,unused,{fx,bpm});
   for(const n of notes){
    if(n.patch)renderModularVoice(context,rack.input,n.patch,n.midi,n.velocity,n.at,n.duration);
    else if(n.engine)dispose.push(scheduleOfflineLegacy(context,rack.input,n.engine,n.sustain,n.midi,n.velocity,n.at,n.duration));
