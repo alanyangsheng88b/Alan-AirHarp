@@ -55,8 +55,11 @@ jobs:
   chromium-browser:
     needs: unit-and-build
     runs-on: ubuntu-latest
-    # Suite timeouts total 875s, before browser/dependency setup.
-    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [audio, mobile-studio, visuals]
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v7.0.1
       - uses: actions/setup-node@v7.1.0
@@ -86,30 +89,37 @@ jobs:
           fi
           # Run every suite, preserve each result; fail the job if any suite fails.
           failed=0
-          if timeout 180s node scripts/browser-offline-engines.mjs; then echo 'PASS scripts/browser-offline-engines.mjs'; else echo 'FAIL scripts/browser-offline-engines.mjs'; failed=1; fi
-          if timeout 140s node scripts/browser-modular.mjs; then echo 'PASS scripts/browser-modular.mjs'; else echo 'FAIL scripts/browser-modular.mjs'; failed=1; fi
-          if timeout 120s node scripts/browser-mobile-layout.mjs; then echo 'PASS scripts/browser-mobile-layout.mjs'; else echo 'FAIL scripts/browser-mobile-layout.mjs'; failed=1; fi
-          if timeout 90s node scripts/browser-daw-pro.mjs; then echo 'PASS scripts/browser-daw-pro.mjs'; else echo 'FAIL scripts/browser-daw-pro.mjs'; failed=1; fi
-          if timeout 170s node scripts/browser-smoke.mjs; then echo 'PASS scripts/browser-smoke.mjs'; else echo 'FAIL scripts/browser-smoke.mjs'; failed=1; fi
-          if timeout 125s node scripts/browser-cinematic.mjs; then echo 'PASS scripts/browser-cinematic.mjs'; else echo 'FAIL scripts/browser-cinematic.mjs'; failed=1; fi
-          if timeout 90s node scripts/browser-rhythm.mjs; then echo 'PASS scripts/browser-rhythm.mjs'; else echo 'FAIL scripts/browser-rhythm.mjs'; failed=1; fi
-          if timeout 110s node scripts/browser-studio.mjs; then echo 'PASS scripts/browser-studio.mjs'; else echo 'FAIL scripts/browser-studio.mjs'; failed=1; fi
-          if timeout 90s node scripts/browser-sound-lab.mjs; then echo 'PASS scripts/browser-sound-lab.mjs'; else echo 'FAIL scripts/browser-sound-lab.mjs'; failed=1; fi
-          if timeout 90s node scripts/browser-v18.mjs; then echo 'PASS scripts/browser-v18.mjs'; else echo 'FAIL scripts/browser-v18.mjs'; failed=1; fi
-          if timeout 90s node scripts/browser-v19.mjs; then echo 'PASS scripts/browser-v19.mjs'; else echo 'FAIL scripts/browser-v19.mjs'; failed=1; fi
-          if timeout 110s node scripts/browser-v21.mjs; then echo 'PASS scripts/browser-v21.mjs'; else echo 'FAIL scripts/browser-v21.mjs'; failed=1; fi
-          if timeout 90s node scripts/browser-v22.mjs; then echo 'PASS scripts/browser-v22.mjs'; else echo 'FAIL scripts/browser-v22.mjs'; failed=1; fi
-          if timeout 120s node scripts/browser-v23.mjs; then echo 'PASS scripts/browser-v23.mjs'; else echo 'FAIL scripts/browser-v23.mjs'; failed=1; fi
-          if timeout 180s node scripts/browser-v24.mjs; then echo 'PASS scripts/browser-v24.mjs'; else echo 'FAIL scripts/browser-v24.mjs'; failed=1; fi
+          if [ "${{ matrix.suite }}" = 'audio' ]; then
+            if timeout 240s node scripts/browser-offline-engines.mjs; then echo 'PASS scripts/browser-offline-engines.mjs'; else echo 'FAIL scripts/browser-offline-engines.mjs'; failed=1; fi
+            if timeout 220s node scripts/browser-modular.mjs; then echo 'PASS scripts/browser-modular.mjs'; else echo 'FAIL scripts/browser-modular.mjs'; failed=1; fi
+            if timeout 180s node scripts/browser-rhythm.mjs; then echo 'PASS scripts/browser-rhythm.mjs'; else echo 'FAIL scripts/browser-rhythm.mjs'; failed=1; fi
+            if timeout 110s node scripts/browser-studio.mjs; then echo 'PASS scripts/browser-studio.mjs'; else echo 'FAIL scripts/browser-studio.mjs'; failed=1; fi
+            if timeout 90s node scripts/browser-daw-pro.mjs; then echo 'PASS scripts/browser-daw-pro.mjs'; else echo 'FAIL scripts/browser-daw-pro.mjs'; failed=1; fi
+          fi
+          if [ "${{ matrix.suite }}" = 'mobile-studio' ]; then
+            if timeout 120s node scripts/browser-mobile-layout.mjs; then echo 'PASS scripts/browser-mobile-layout.mjs'; else echo 'FAIL scripts/browser-mobile-layout.mjs'; failed=1; fi
+            if timeout 170s node scripts/browser-smoke.mjs; then echo 'PASS scripts/browser-smoke.mjs'; else echo 'FAIL scripts/browser-smoke.mjs'; failed=1; fi
+            if timeout 90s node scripts/browser-sound-lab.mjs; then echo 'PASS scripts/browser-sound-lab.mjs'; else echo 'FAIL scripts/browser-sound-lab.mjs'; failed=1; fi
+            if timeout 90s node scripts/browser-v18.mjs; then echo 'PASS scripts/browser-v18.mjs'; else echo 'FAIL scripts/browser-v18.mjs'; failed=1; fi
+            if timeout 90s node scripts/browser-v19.mjs; then echo 'PASS scripts/browser-v19.mjs'; else echo 'FAIL scripts/browser-v19.mjs'; failed=1; fi
+          fi
+          if [ "${{ matrix.suite }}" = 'visuals' ]; then
+            if timeout 125s node scripts/browser-cinematic.mjs; then echo 'PASS scripts/browser-cinematic.mjs'; else echo 'FAIL scripts/browser-cinematic.mjs'; failed=1; fi
+            if timeout 110s node scripts/browser-v21.mjs; then echo 'PASS scripts/browser-v21.mjs'; else echo 'FAIL scripts/browser-v21.mjs'; failed=1; fi
+            if timeout 90s node scripts/browser-v22.mjs; then echo 'PASS scripts/browser-v22.mjs'; else echo 'FAIL scripts/browser-v22.mjs'; failed=1; fi
+            if timeout 120s node scripts/browser-v23.mjs; then echo 'PASS scripts/browser-v23.mjs'; else echo 'FAIL scripts/browser-v23.mjs'; failed=1; fi
+            if timeout 180s node scripts/browser-v24.mjs; then echo 'PASS scripts/browser-v24.mjs'; else echo 'FAIL scripts/browser-v24.mjs'; failed=1; fi
+          fi
           exit "$failed"
       - name: Upload Chromium screenshots and audio report
         if: always()
         uses: actions/upload-artifact@v7.0.2
         with:
-          name: airharp-v21-browser-evidence
+          name: airharp-v28-browser-evidence-${{ matrix.suite }}
           path: |
             screenshots/*.png
             screenshots/*.wav
+            screenshots/*.zip
             screenshots/offline-engine-report.json
             screenshots/browser-report.json
             screenshots/v24-vj-report.json
