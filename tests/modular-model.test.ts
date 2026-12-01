@@ -11,3 +11,6 @@ test('additional oscillators and LFOs are bounded and persist with distinct rout
 });
 
 test('gate, keyboard CV and rack layout survive project roundtrip',()=>{const p=sanitizeModular({enabled:true,gateConnected:false,pitchConnected:false,rackPositions:{osc0:{x:900,y:-2},bad:{x:12,y:12}}})!;assert.equal(p.gateConnected,false);assert.equal(p.pitchConnected,false);assert.deepEqual(p.rackPositions,{osc0:{x:600,y:4}});assert.deepEqual(sanitizeModular(JSON.parse(JSON.stringify(p))),p);});
+
+import {sanitizeGraphWorkspace} from '../src/sound-design-model.ts';
+test('DSP view and groups are bounded, valid and non-overlapping',()=>{const x=sanitizeGraphWorkspace([{view:{x:20,y:30,w:400},groups:[{id:1,ports:['input','output','bad']},{id:2,ports:['input','output']}]}]);assert.equal(x[0].view.w,400);assert.deepEqual(x[0].groups,[{id:1,ports:['input','output']}]);assert.deepEqual(sanitizeGraphWorkspace(x),x);});

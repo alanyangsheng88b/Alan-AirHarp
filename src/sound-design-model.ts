@@ -37,7 +37,11 @@ export function pulseCoefficients(width:number){const real=new Float32Array(65),
 export type AutomationPoint={phase:number;key:'cutoff'|'q'|'mix'|'feedback'|'wet'|'detune';value:number};
 export type GraphPosition={port:Port;x:number;y:number};
 export function sanitizeGraphLayout(raw:unknown):GraphPosition[][]{const ports:readonly Port[]=['input',...fxKinds,'output'];return Array.from({length:TRACK_COUNT},(_,i)=>{const list=Array.isArray(raw)&&Array.isArray(raw[i])?raw[i]:[];const seen=new Set<Port>();const result:GraphPosition[]=[];for(const n of list){if(!n||!ports.includes(n.port)||seen.has(n.port)||!Number.isFinite(n.x)||!Number.isFinite(n.y))continue;seen.add(n.port);result.push({port:n.port,x:clamp(n.x,0,530),y:clamp(n.y,0,290)});}return result;});}
-export type SoundProject={graphLayout:GraphPosition[][];patch:Patch;tracks:(Patch|null)[];gesture:'off'|AutomationPoint['key'];gestureRight:'off'|AutomationPoint['key'];trackFx:TrackFx[];modulation:ModRoute[];automation:AutomationPoint[]};
+export type GraphView={x:number;y:number;w:number;h:number};
+export type GraphGroup={id:number;ports:Port[]};
+export type GraphWorkspace={view:GraphView;groups:GraphGroup[]};
+export function sanitizeGraphWorkspace(raw:unknown):GraphWorkspace[]{const ports:readonly Port[]=['input',...fxKinds,'output'];return Array.from({length:TRACK_COUNT},(_,i)=>{const n=Array.isArray(raw)?raw[i]:null,v=n?.view,num=(x:unknown,lo:number,hi:number,f:number)=>typeof x==='number'&&Number.isFinite(x)?clamp(x,lo,hi):f,w=num(v?.w,220,1320,660);const seen=new Set<Port>(),ids=new Set<number>(),groups:GraphGroup[]=[];if(Array.isArray(n?.groups))for(const g of n.groups.slice(0,16)){if(!g||!Number.isInteger(g.id)||g.id<1||ids.has(g.id)||!Array.isArray(g.ports))continue;const members:Port[]=[...new Set<Port>(g.ports.filter((p:Port)=>ports.includes(p)&&!seen.has(p)))];if(members.length<2)continue;members.forEach(p=>seen.add(p));ids.add(g.id);groups.push({id:g.id,ports:members});}return {view:{x:num(v?.x,-1320,1320,0),y:num(v?.y,-700,700,0),w,h:w*350/660},groups};});}
+export type SoundProject={graphWorkspace:GraphWorkspace[];graphLayout:GraphPosition[][];patch:Patch;tracks:(Patch|null)[];gesture:'off'|AutomationPoint['key'];gestureRight:'off'|AutomationPoint['key'];trackFx:TrackFx[];modulation:ModRoute[];automation:AutomationPoint[]};
 export function sanitizeProject(value:unknown):SoundProject{
  const s=value&&typeof value==='object'?value as Record<string,unknown>:{};
  const tracks=Array.isArray(s.tracks)?s.tracks:[];
@@ -46,7 +50,7 @@ export function sanitizeProject(value:unknown):SoundProject{
  if(Array.isArray(s.automation))for(const a of s.automation.slice(0,2048)){
   if(a&&keys.includes(a.key)&&Number.isFinite(a.phase)&&Number.isFinite(a.value)){const key=a.key as AutomationPoint['key'],b=bounds[key]!;automation.push({key,phase:clamp(a.phase,0,.999999),value:clamp(a.value,b[0],b[1])});}
  }
- return {graphLayout:sanitizeGraphLayout(s.graphLayout),patch:sanitize(s.patch),tracks:Array.from({length:TRACK_COUNT},(_,i)=>tracks[i]?sanitize(tracks[i]):null),gesture:keys.includes(String(s.gesture))?s.gesture as SoundProject['gesture']:'off',gestureRight:keys.includes(String(s.gestureRight))?s.gestureRight as SoundProject['gestureRight']:'off',trackFx:sanitizeTrackFxList(s.trackFx),modulation:sanitizeRoutes(s.modulation),automation};
+ return {graphWorkspace:sanitizeGraphWorkspace(s.graphWorkspace),graphLayout:sanitizeGraphLayout(s.graphLayout),patch:sanitize(s.patch),tracks:Array.from({length:TRACK_COUNT},(_,i)=>tracks[i]?sanitize(tracks[i]):null),gesture:keys.includes(String(s.gesture))?s.gesture as SoundProject['gesture']:'off',gestureRight:keys.includes(String(s.gestureRight))?s.gestureRight as SoundProject['gestureRight']:'off',trackFx:sanitizeTrackFxList(s.trackFx),modulation:sanitizeRoutes(s.modulation),automation};
 }
 export function automationValue(points:AutomationPoint[],key:AutomationPoint['key'],phase:number):number|undefined{
  const lane=points.filter(p=>p.key===key).sort((a,b)=>a.phase-b.phase);

@@ -548,7 +548,7 @@ export class AudioEngine {
     return task;
   }
 
-  get offlineMaster():MasterSnapshot{if(!this.started)return {...defaultMaster};return {cutoff:this.filter.frequency.value,q:this.filter.Q.value,filter:this.filter.type as FilterType,distortion:this.saturator.wet.value,reverb:this.reverbSend.gain.value,delay:this.delaySend.gain.value,chorus:this.chorusSend.gain.value,pan:this.panner.pan.value,volume:this.outputBus.gain.value,low:this.eq.low.value,mid:this.eq.mid.value,high:this.eq.high.value,threshold:this.compressor.threshold.value,ratio:this.compressor.ratio.value,phaser:this.designPhaserSend?.gain.value??0};}
+  get offlineMaster():MasterSnapshot{if(!this.started)return {...defaultMaster};return {cutoff:Number(this.filter.frequency.value),q:this.filter.Q.value,filter:this.filter.type as FilterType,distortion:this.saturator.wet.value,reverb:this.reverbSend.gain.value,delay:this.delaySend.gain.value,chorus:this.chorusSend.gain.value,pan:this.panner.pan.value,volume:this.outputBus.gain.value,low:this.eq.low.value,mid:this.eq.mid.value,high:this.eq.high.value,threshold:this.compressor.threshold.value,ratio:this.compressor.ratio.value,phaser:this.designPhaserSend?.gain.value??0};}
   get currentSustain():number{return this.sustain;}
   get currentEngine(): EngineType {
     return this.engineType;
