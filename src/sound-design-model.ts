@@ -1,8 +1,9 @@
+import {sanitizeModular,type ModularPatch} from './modular-model.ts';
 import {sanitizeRoutes,type ModRoute} from './studio-modulation.ts';
 import {sanitizeTrackFxList,TRACK_COUNT,type TrackFx} from './track-fx-model.ts';
 export type Wave = 'sine'|'triangle'|'square'|'sawtooth'|'pulse'|'noise'|'stack';
 export type FilterKind = 'lowpass'|'highpass'|'bandpass'|'notch';
-export type Patch = {enabled:boolean;wave:Wave;mix:number;octave:number;detune:number;width:number;layer:number;attack:number;decay:number;sustain:number;release:number;filter:FilterKind;cutoff:number;q:number;env:number;filterDecay:number;velocity:number;delayOn:boolean;time:number;feedback:number;tone:number;wet:number;ping:boolean;sync:string;bpm:number;lfoRate:number;lfoDepth:number};
+export type Patch = {modular?:ModularPatch;enabled:boolean;wave:Wave;mix:number;octave:number;detune:number;width:number;layer:number;attack:number;decay:number;sustain:number;release:number;filter:FilterKind;cutoff:number;q:number;env:number;filterDecay:number;velocity:number;delayOn:boolean;time:number;feedback:number;tone:number;wet:number;ping:boolean;sync:string;bpm:number;lfoRate:number;lfoDepth:number};
 export const clamp=(x:number,a:number,b:number)=>Math.max(a,Math.min(b,x));
 export const presets:Record<string,Partial<Patch>>={
  Pluck:{wave:'sawtooth',attack:.002,decay:.3,sustain:.05,release:.184,cutoff:800,env:3.2,filterDecay:.184},
@@ -22,7 +23,7 @@ export function sanitize(value:unknown):Patch {
  for(const key of ['enabled','delayOn','ping'] as const)if(typeof src[key]==='boolean')p[key]=src[key];
  if(['sine','triangle','square','sawtooth','pulse','noise','stack'].includes(String(src.wave)))p.wave=src.wave as Wave;
  if(['lowpass','highpass','bandpass','notch'].includes(String(src.filter)))p.filter=src.filter as FilterKind;
- if(src.sync==='free'||Object.hasOwn(divisions,String(src.sync)))p.sync=String(src.sync);
+ if(src.sync==='free'||Object.hasOwn(divisions,String(src.sync)))p.sync=String(src.sync);const modular=sanitizeModular(src.modular);if(modular)p.modular=modular;
  return p;
 }
 export function envelopeAt(p:Patch,t:number,hold:number){
