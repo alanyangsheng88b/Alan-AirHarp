@@ -1,12 +1,12 @@
-import {envelopeLevel,type ModularPatch} from './modular-model.ts';
-type Factory=Pick<BaseAudioContext,'createOscillator'|'createGain'|'createBiquadFilter'|'sampleRate'>;
+import {envelopeLevel,modularCables,stepCV,heldCV,type ModularPatch} from './modular-model.ts';
+type Factory=Pick<BaseAudioContext,'createOscillator'|'createGain'|'createBiquadFilter'|'createBuffer'|'createBufferSource'|'sampleRate'>;
 /** Shared by real-time and native OfflineAudioContext. No wall-clock timing. */
 export function renderModularVoice(ctx:Factory,dest:AudioNode,p:ModularPatch,midi:number,velocity:number,at:number,duration:number){
- const filter=ctx.createBiquadFilter(),vca=ctx.createGain(),tremolo=ctx.createGain(),nodes:AudioNode[]=[filter,vca,tremolo],sources:OscillatorNode[]=[];
+ const filter=ctx.createBiquadFilter(),vca=ctx.createGain(),tremolo=ctx.createGain(),nodes:AudioNode[]=[filter,vca,tremolo],sources:AudioScheduledSourceNode[]=[],mixer=ctx.createGain(),output=ctx.createGain(),ports=new Map<string,AudioNode>([['mix',mixer],['filter',filter],['amp',vca],['out',output]]);nodes.push(mixer,output);output.gain.value=.65;output.connect(dest);
  const stop=at+Math.max(.025,duration),end=stop+p.release+.01,peak=(p.gateConnected===false?0:Math.max(0,Math.min(1,velocity)))*p.level;
- const specs=[{wave:p.wave,octave:p.octave,detune:0,level:1},...(p.oscillators??[])],sum=specs.reduce((s,o)=>s+o.level,0);
- const oscillators=specs.map(o=>{const osc=ctx.createOscillator(),mix=ctx.createGain();osc.type=o.wave;osc.frequency.value=Math.min(ctx.sampleRate*.42,440*Math.pow(2,((p.pitchConnected===false?60:midi)-69)/12+o.octave));osc.detune.value=o.detune;mix.gain.value=o.level/sum;osc.connect(mix);mix.connect(filter);sources.push(osc);nodes.push(osc,mix);return osc;});
- filter.type='lowpass';filter.frequency.value=Math.min(ctx.sampleRate*.45,p.cutoff);filter.Q.value=p.q;filter.connect(vca);vca.connect(tremolo);tremolo.connect(dest);
+ const specs=[{wave:p.wave,octave:p.octave,detune:0,level:1},...(p.oscillators??[])],sum=Math.max(1,specs.reduce((s,o)=>s+o.level,0)+(p.noise??0));
+ const oscillators=specs.map((o,i)=>{const osc=ctx.createOscillator(),mix=ctx.createGain();osc.type=o.wave;osc.frequency.value=Math.min(ctx.sampleRate*.42,440*Math.pow(2,((p.pitchConnected===false?60:midi)-69)/12+o.octave));osc.detune.value=o.detune;mix.gain.value=o.level/sum;osc.connect(mix);ports.set('osc'+i,mix);sources.push(osc);nodes.push(osc,mix);return osc;});
+ filter.type='lowpass';filter.frequency.value=Math.min(ctx.sampleRate*.45,p.cutoff);filter.Q.value=p.q;vca.connect(tremolo);const noise=ctx.createGain();noise.gain.value=(p.noise??0)/sum;nodes.push(noise);ports.set('noise',noise);if(p.noise){const src=ctx.createBufferSource(),buffer=ctx.createBuffer(1,Math.floor(ctx.sampleRate),ctx.sampleRate),data=buffer.getChannelData(0);let seed=1234;for(let i=0;i<data.length;i++){seed=(Math.imul(seed,1664525)+1013904223)>>>0;data[i]=seed/2147483648-1;}src.buffer=buffer;src.loop=true;src.connect(noise);sources.push(src);nodes.push(src);}const cables=modularCables(p);for(const e of cables){const from=e.from==='amp'?tremolo:ports.get(e.from),to=ports.get(e.to);if(from&&to){const gain=ctx.createGain();gain.gain.value=1/Math.max(1,cables.filter(c=>c.to===e.to).length);from.connect(gain);gain.connect(to);nodes.push(gain);}}
  const lfos=[{rate:p.rate,pitch:p.pitch,filter:p.filter,amp:p.amp,routes:p.routes},...(p.lfos??[])];
  const total=(k:'pitch'|'filter'|'amp')=>lfos.reduce((s,l)=>s+(l.routes.includes(k)?l[k]:0),0);
  const maxFilter=Math.max(0,Math.min(filter.frequency.value-20,ctx.sampleRate*.45-filter.frequency.value));
@@ -19,5 +19,5 @@ export function renderModularVoice(ctx:Factory,dest:AudioNode,p:ModularPatch,mid
   if(spec.routes.includes('amp'))cable(tremolo.gain,spec.amp*ampScale*.5);
  }
  vca.gain.value=0;vca.gain.setValueAtTime(0,at);const attack=at+p.attack,decay=attack+p.decay;if(stop>=attack)vca.gain.linearRampToValueAtTime(peak,attack);if(stop>=decay)vca.gain.linearRampToValueAtTime(peak*p.sustain,decay);vca.gain.linearRampToValueAtTime(peak*envelopeLevel(p,stop-at),stop);vca.gain.linearRampToValueAtTime(0,stop+p.release);
- for(const source of sources){source.start(at);source.stop(end);}oscillators[0].onended=()=>{for(const n of nodes)try{n.disconnect();}catch{}};return end;
+ for(const [i,osc] of oscillators.entries()){const base=specs[i].detune,seq=p.sequence??[],sr=p.stepRate??2,hr=p.holdRate??4,hd=p.holdDepth??0;if(seq.length||hd>0){const changes=new Set<number>([0]);if(seq.length)for(let k=1;k/sr<end-at&&k<4096;k++)changes.add(k/sr);if(hd>0)for(let k=1;k/hr<end-at&&k<4096;k++)changes.add(k/hr);for(const t of [...changes].sort((a,b)=>a-b))osc.detune.setValueAtTime(base+stepCV(p,t+1e-8)+hd*heldCV(Math.floor((t+1e-8)*hr)),at+t);}}for(const source of sources){source.start(at);source.stop(end);}oscillators[0].onended=()=>{for(const n of nodes)try{n.disconnect();}catch{}};return end;
 }
