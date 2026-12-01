@@ -1,6 +1,7 @@
 import {renderModularVoice} from './modular-voice';
 import type {ModularPatch} from './modular-model';
 import {sequencePeriod,activeSequenceStep,sequenceControlAt} from './sequencer-pro';
+import {SignalRing} from './signal-ring';
 import {analyzeSpectrum,VisualEventBus,rhythmKind} from './vj/audio-reactive';
 import * as Tone from 'tone';
 import {createEventDSP} from './event-dsp';
@@ -320,7 +321,12 @@ export class AudioEngine {
   setTrackCutoff(track:number,value:number){this.trackRacks[track]?.setCutoff(Math.max(80,Math.min(20000,value)));}
   setTrackMixGain(track:number,gain:number){this.trackRacks[track]?.setMixGain(Math.max(0,Math.min(1,gain)));}
   private modularMonitors=new Map<number,import('./modular-voice').ModularMonitor>();
-  private modularMonitor(track:number){let m=this.modularMonitors.get(track);if(!m){const ctx=Tone.getContext(),make=(size=1024)=>{const a=ctx.createAnalyser();a.fftSize=size;return a;};m={audio:make(8192),seq:make(),hold:make()};this.modularMonitors.set(track,m);}return m;}
+  private signalWorklet:Promise<void>|null=null;
+  private signalCaptures=new Map<number,{ring:SignalRing;node?:AudioWorkletNode;pending?:Promise<void>;error?:string}>();
+  private prepareSignalCapture(track:number,m:import('./modular-voice').ModularMonitor){const ctx=Tone.getContext();let capture=this.signalCaptures.get(track);if(!capture){capture={ring:new SignalRing(ctx.sampleRate)};this.signalCaptures.set(track,capture);}const c=capture;if(c.pending)return c.pending;if(c.node)return Promise.resolve();c.pending=(async()=>{try{if(!this.signalWorklet)this.signalWorklet=ctx.rawContext.audioWorklet.addModule(`${import.meta.env.BASE_URL}worklets/signal-capture-processor.js`);await this.signalWorklet;const node=ctx.createAudioWorkletNode('alan-signal-capture',{numberOfInputs:5,numberOfOutputs:1,outputChannelCount:[1],channelCount:1,channelCountMode:'explicit',channelInterpretation:'speakers'});const inputs=[m.seq,m.controls.gate,m.controls.trigger,m.controls.adsr,m.audio];inputs.forEach((n,i)=>n.connect(node,0,i));const sink=ctx.createGain();sink.gain.value=0;node.connect(sink);Tone.connect(sink,ctx.destination);node.port.onmessage=e=>{const d=e.data;if(d&&Array.isArray(d.channels))c.ring.append(d.start,d.channels);};c.node=node;}catch(e){c.error=String(e);}})();return c.pending;}
+  readSignalFrame(track:number){const c=this.signalCaptures.get(track);return {frame:c?.ring.snapshot()??null,error:c?.error??null};}
+  async prepareSignalMonitor(track:number){await this.prepareSignalCapture(track,this.modularMonitor(track));}
+  private modularMonitor(track:number){let m=this.modularMonitors.get(track);if(!m){const ctx=Tone.getContext(),make=(size=1024)=>{const a=ctx.createAnalyser();a.fftSize=size;return a;};m={audio:make(8192),seq:make(),hold:make(),controls:{gate:ctx.createGain(),trigger:ctx.createGain(),adsr:ctx.createGain()}};this.modularMonitors.set(track,m);}return m;}
   readModularStep(track:number){const s=this.modularMonitors.get(track)?.sequence;if(!s||this.audioState!=='running')return -1;return activeSequenceStep(s.steps,Tone.immediate()-s.at);}
   readModularTrace(track:number){const s=this.modularMonitors.get(track)?.sequence;if(!s||this.audioState!=='running'||!s.steps.length)return null;const now=Tone.immediate()-s.at;if(now<0||now>s.steps[s.steps.length-1].end+s.patch.release)return null;const span=1;return Array.from({length:160},(_,i)=>sequenceControlAt(s.patch,s.steps,s.envelope,Math.max(0,now-span+i/(159)*span)));}
   readModularMonitor(track:number,wave:Float32Array<ArrayBuffer>,spectrum:Float32Array<ArrayBuffer>,cv:Float32Array<ArrayBuffer>){const m=this.modularMonitors.get(track);if(!m||this.audioState!=='running')return null;m.audio.getFloatTimeDomainData(wave);m.audio.getFloatFrequencyData(spectrum);m.seq.getFloatTimeDomainData(cv);const seq=cv[cv.length-1];m.hold.getFloatTimeDomainData(cv);return {seq,hold:cv[cv.length-1],rate:Tone.getContext().sampleRate};}
