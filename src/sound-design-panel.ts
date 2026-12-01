@@ -108,7 +108,7 @@ export class SoundDesignPanel{
    if(k==='listen'){void this.audition(false);return;}
    if(k==='a'||k==='b'){this.activeSlot=k==='a'?0:1;this.slots[this.activeSlot]=this.snapshot();this.status.textContent='已保存完整工程 '+k.toUpperCase();this.syncStudio();return;}
    if(k==='ab'){const next=1-this.activeSlot,v=this.slots[next];if(v){this.checkpoint();this.activeSlot=next;this.restoreStudio(v);this.journal.commit(this.snapshot());this.syncStudio();}return;}
-   if(k==='undo'||k==='redo'){const v=k==='undo'?this.journal.undo(this.snapshot()):this.journal.redo(this.snapshot());if(v){this.restoreStudio(v);this.syncStudio();}return;}
+   if(k==='undo'||k==='redo'){const v=k==='undo'?this.journal.undo(this.snapshot()):this.journal.redo(this.snapshot());if(v){this.restoreStudio(v);const normalized=this.snapshot();this.journal.rebase(normalized);this.candidate=JSON.stringify(normalized);this.candidateAt=performance.now();this.historyAt=this.candidateAt;this.syncStudio();}return;}
    if(k==='reset'){if(this.presetName)choose(this.presetName);else{this.checkpoint();this.p={...defaults};this.apply();}return;}
    if(k==='original'){this.checkpoint();this.presetName='';select.value='';this.p={...defaults};this.apply();}
   };

@@ -2,6 +2,7 @@ const clone=<T>(v:T):T=>structuredClone(v);
 const equal=(a:unknown,b:unknown)=>JSON.stringify(a)===JSON.stringify(b);
 export class ProjectTimeline<T>{
  private present:T|null=null;private past:T[]=[];private future:T[]=[];
+ rebase(v:T){this.present=clone(v);}
  get canUndo(){return this.past.length>0;}get canRedo(){return this.future.length>0;}
  commit(v:T){if(this.present===null){this.present=clone(v);return;}if(equal(v,this.present))return;this.past.push(this.present);if(this.past.length>60)this.past.shift();this.present=clone(v);this.future=[];}
  undo(v:T){this.commit(v);const last=this.past.pop();if(last===undefined)return undefined;this.future.push(clone(this.present!));this.present=last;return clone(last);}

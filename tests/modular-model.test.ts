@@ -1,3 +1,6 @@
 import {test} from 'node:test';import assert from 'node:assert/strict';import {modularDefaults,sanitizeModular,envelopeLevel} from '../src/modular-model.ts';
 test('modulation routes and ranges sanitize without duplicates',()=>{const p=sanitizeModular({enabled:true,routes:['pitch','amp','pitch','bad'],cutoff:99999})!;assert.deepEqual(p.routes,['pitch','amp']);assert.equal(p.cutoff,16000);assert.equal(p.enabled,true);});
 test('ADSR level matches attack and decay',()=>{const p={...modularDefaults,attack:1,decay:1,sustain:.5};assert.equal(envelopeLevel(p,.5),.5);assert.equal(envelopeLevel(p,1.5),.75);assert.equal(envelopeLevel(p,3),.5);});
+
+import {sanitizeGraphLayout} from '../src/sound-design-model.ts';
+test('graph layout persists valid ports and clamps bounds',()=>{const x=sanitizeGraphLayout([[{port:'input',x:80,y:900},{port:'input',x:1,y:1},{port:'not-a-port',x:1,y:1}]]);assert.deepEqual(x[0],[{port:'input',x:80,y:290}]);assert.equal(x.length,10);});
