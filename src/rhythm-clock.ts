@@ -24,3 +24,7 @@ export function commonCycleBars(masterSteps:number,trackSteps:readonly number[],
  for(const n of trackSteps){if(!Number.isSafeInteger(n)||n<1||n>96)throw Error('无效轨道循环');steps=steps/gcd(steps,n)*n;if(steps/masterSteps>maxBars)throw Error('完整复节奏超过 '+maxBars+' 小节，请调整轨道步数');}
  return steps/masterSteps;
 }
+
+/** Explicit arrangement notes are anchored to master bars, not polymetric track cycles. */
+export function arrangementOccurrences(bar:number,phase:number,bars:number,from:number,to:number){return occurrences((bar+phase)/bars,from/bars,to/bars).map(x=>x*bars);}
+export function inferTriad(pitches:readonly number[],minor=false){const scale=minor?[0,2,3,5,7,8,10]:[0,2,4,5,7,9,11];const candidates=scale.map((root,i)=>{const third=scale[(i+2)%7]+(i+2>=7?12:0),fifth=scale[(i+4)%7]+(i+4>=7?12:0);const tones=[root,third%12,fifth%12];const score=pitches.reduce((a,n,j)=>a+(tones.includes((n%12+12)%12)?(j===0?3:2):-.5),0)+(root===0?.2:0);return{root,third:third-root,fifth:fifth-root,score};});return candidates.sort((a,b)=>b.score-a.score)[0];}

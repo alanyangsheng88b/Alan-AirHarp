@@ -12,3 +12,7 @@ test('full polymeter cycle includes master and all audible tracks',()=>{
  assert.equal(trackOccurrences(0,0,15,12,16).length,20);assert.equal(trackOccurrences(0,0,15,20,16).length,12);
  assert.throws(()=>commonCycleBars(16,[61,63]),/128/);
 });
+
+import {arrangementOccurrences,inferTriad} from '../src/rhythm-clock.ts';
+test('arrangement events repeat at phrase boundaries, not every bar',()=>{assert.deepEqual(arrangementOccurrences(2,.25,4,0,9),[2.25,6.25]);assert.deepEqual(arrangementOccurrences(0,0,4,0,4),[0]);assert.deepEqual(arrangementOccurrences(3,.75,4,3.8,4),[]);});
+test('triad inference recognizes C major and A minor pitch collections',()=>{assert.equal(inferTriad([60,64,67]).root,0);assert.equal(inferTriad([57,60,64]).root,9);});
