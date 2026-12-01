@@ -1,11 +1,12 @@
 import {envelopeLevel,modularCables,heldCV,cvRoutes,type ModularPatch} from './modular-model.ts';
 import {sequencePlan,sequenceEnvelope,sequenceGateOff,sequenceTriggerOff,type SequenceStep,type EnvelopePoint,type BeatWindow} from './sequencer-pro.ts';
+import type {TransportVoiceHandle} from './transport-dispatch.ts';
 type Factory=Pick<BaseAudioContext,'createOscillator'|'createGain'|'createBiquadFilter'|'createBuffer'|'createBufferSource'|'createConstantSource'|'sampleRate'>;
 export type ModularMonitor={audio:AnalyserNode;seq:AnalyserNode;hold:AnalyserNode;controls:{gate:GainNode;trigger:GainNode;adsr:GainNode};sequence?:{at:number;steps:SequenceStep[];envelope:EnvelopePoint[];patch:ModularPatch}};
 const noiseCache=new WeakMap<Factory,AudioBuffer>();
 /** Shared by real-time and native OfflineAudioContext. No wall-clock timing. */
-export function renderModularVoice(ctx:Factory,dest:AudioNode,p:ModularPatch,midi:number,velocity:number,at:number,duration:number,monitor?:ModularMonitor,bpm=120,transportSeconds=0,beatWindow?:BeatWindow){
- const filter=ctx.createBiquadFilter(),vca=ctx.createGain(),tremolo=ctx.createGain(),nodes:AudioNode[]=[filter,vca,tremolo],sources:AudioScheduledSourceNode[]=[],mixer=ctx.createGain(),output=ctx.createGain(),ports=new Map<string,AudioNode>([['mix',mixer],['filter',filter],['amp',vca],['out',output]]);nodes.push(mixer,output);output.gain.value=p.audioCables===undefined?1:.65;const gateStage=ctx.createGain();nodes.push(gateStage);output.connect(gateStage);gateStage.connect(dest);if(monitor)gateStage.connect(monitor.audio);
+export function renderModularVoice(ctx:Factory,dest:AudioNode,p:ModularPatch,midi:number,velocity:number,at:number,duration:number,monitor?:ModularMonitor,bpm=120,transportSeconds=0,beatWindow?:BeatWindow,onHandle?:(handle:TransportVoiceHandle)=>void){
+ const filter=ctx.createBiquadFilter(),vca=ctx.createGain(),tremolo=ctx.createGain(),nodes:AudioNode[]=[filter,vca,tremolo],sources:AudioScheduledSourceNode[]=[],mixer=ctx.createGain(),output=ctx.createGain(),ports=new Map<string,AudioNode>([['mix',mixer],['filter',filter],['amp',vca],['out',output]]);nodes.push(mixer,output);output.gain.value=p.audioCables===undefined?1:.65;const gateStage=ctx.createGain();nodes.push(gateStage);output.connect(gateStage);const cancelStage=onHandle?ctx.createGain():undefined;if(cancelStage){nodes.push(cancelStage);gateStage.connect(cancelStage);}const final=cancelStage??gateStage;final.connect(dest);if(monitor)final.connect(monitor.audio);
  const stop=at+Math.max(.025,duration),end=stop+p.release+.01,peak=(p.gateConnected===false?0:Math.max(0,Math.min(1,velocity)))*p.level;
  const steps=sequencePlan(p,stop-at,bpm,transportSeconds,beatWindow),sequenced=!!(p.sequenceGate||p.sequenceTrigger),envelope=sequenced?sequenceEnvelope(p,steps,peak):[];if(monitor&&(!monitor.sequence||at>=monitor.sequence.at))monitor.sequence={at,steps:p.sequence?.length||sequenced?steps:[],envelope,patch:p};
  const specs=[{wave:p.wave,octave:p.octave,detune:0,level:1},...(p.oscillators??[])],sum=Math.max(1,specs.reduce((s,o)=>s+o.level,0)+(p.noise??0));
@@ -34,5 +35,5 @@ export function renderModularVoice(ctx:Factory,dest:AudioNode,p:ModularPatch,mid
  if(routes.includes('amp'))cable(tremolo.gain,.08);
  };cv('seq');cv('hold');
  // Sequenced ADSR is scheduled on the final VCA, including bypassed audio paths.
- for(const source of sources){source.start(at);source.stop(end);}oscillators[0].onended=()=>{for(const n of nodes)try{n.disconnect();}catch{}};return end;
+ for(const source of sources){source.start(at);source.stop(end);}oscillators[0].onended=()=>{for(const n of nodes)try{n.disconnect();}catch{}};if(cancelStage&&onHandle){let cancelled=false;onHandle({at,end,cancel:now=>{if(cancelled||!Number.isFinite(now)||now>=end)return;cancelled=true;const stopAt=now<at?now:Math.min(end,now+.012);cancelStage.gain.cancelScheduledValues(now);cancelStage.gain.setValueAtTime(now<at?0:1,now);if(stopAt>now)cancelStage.gain.linearRampToValueAtTime(0,stopAt);for(const source of sources){try{source.stop(stopAt);}catch{/* source may already have ended */}}}});}return end;
 }
