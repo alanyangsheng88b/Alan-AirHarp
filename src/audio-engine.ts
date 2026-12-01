@@ -382,7 +382,7 @@ export class AudioEngine {
   private tapGlobal(key:string,pre:Tone.ToneAudioNode,post:Tone.ToneAudioNode){if(this.globalTaps.has(key))return;const ctx=Tone.getContext(),a=ctx.createAnalyser(),b=ctx.createAnalyser();a.fftSize=512;b.fftSize=512;Tone.connect(pre,a);Tone.connect(post,b);this.globalTaps.set(key,{pre:a,post:b,a:new Float32Array(512),b:new Float32Array(512)});}
   getGlobalEffectSamples(key:string){if(key==='delay'&&this.soundPatch.delayOn)return this.soundDesign?.delaySamples()??null;const t=this.globalTaps.get(key);if(!t)return null;t.pre.getFloatTimeDomainData(t.a);t.post.getFloatTimeDomainData(t.b);return {pre:t.a,post:t.b,reduction:key==='compressor'?this.compressorReduction:undefined};}
   get compressorReduction(){return this.started?this.compressor.reduction:0;}
-  getTrackEffectSamples(track:number,kind:import('./track-fx-model').FxKind){return this.trackRacks[track]?.effectSamples(kind)??null;}
+  getTrackEffectSamples(track:number,kind:import('./track-fx-model').UnifiedPort){return this.trackRacks[track]?.effectSamples(kind)??null;}
   auditionSound(hold=false,midi=69):boolean {if(!this.started||this.audioState!=='running')return false;if(this.soundPatch.enabled&&this.soundPatch.mix>0){return Boolean(this.soundDesign?.trigger(midiToFreq(midi),.75,Tone.immediate()+.02,hold?null:.65,undefined,hold));}if(this.switching||!this.voices.length)return false;this.pluck(midi,.65,350);return true;}
   stopSoundAudition(){this.soundDesign?.stopAudition();}
   auditionComparison(p:Patch,duration:number,midi=69):boolean{if(!this.started||this.audioState!=='running')return false;return Boolean(this.soundDesign?.trigger(midiToFreq(midi),.75,Tone.immediate()+.008,duration,sanitize({...p,enabled:true}),false,undefined,true));}

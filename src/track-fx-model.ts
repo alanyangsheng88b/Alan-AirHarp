@@ -9,7 +9,8 @@ export type UnifiedPort=Port|`insert:${number}`;
 export type UnifiedCable={from:UnifiedPort;to:UnifiedPort};
 export type MacroBinding={path:number[];param:FxNumber;min:number;max:number;curve:'linear'|'ease-in'|'ease-out'};
 export type FxMacro={name:string;value:number;bindings:MacroBinding[]};
-export type TrackFx={unifiedGraph?:UnifiedCable[];macros?:FxMacro[];insertGraph?:InsertCable[];inserts?:FxInsert[];graph?:Cable[];order:FxKind[];enabled:FxKind[];gain:number;eq:number;drive:number;threshold:number;ratio:number;delayTime:number;feedback:number;delayWet:number;sync:'free'|'4n'|'8n'|'8d'|'8t'|'16n';reverbWet:number;chorusWet:number;phaserWet:number};
+export type UnifiedLayout={nodes:{port:UnifiedPort;x:number;y:number}[];view:{x:number;y:number;w:number;h:number}};
+export type TrackFx={unifiedLayout?:UnifiedLayout;unifiedGraph?:UnifiedCable[];macros?:FxMacro[];insertGraph?:InsertCable[];inserts?:FxInsert[];graph?:Cable[];order:FxKind[];enabled:FxKind[];gain:number;eq:number;drive:number;threshold:number;ratio:number;delayTime:number;feedback:number;delayWet:number;sync:'free'|'4n'|'8n'|'8d'|'8t'|'16n';reverbWet:number;chorusWet:number;phaserWet:number};
 export const trackFxDefaults:TrackFx={order:[...fxKinds],enabled:[],gain:1,eq:0,drive:.3,threshold:-18,ratio:3,delayTime:.3,feedback:.3,delayWet:.3,sync:'free',reverbWet:.25,chorusWet:.3,phaserWet:.3};
 export const fxBounds={gain:[0,1,.01],eq:[-12,12,.5],drive:[0,1,.01],threshold:[-48,0,1],ratio:[1,12,.1],delayTime:[.01,1.5,.005],feedback:[0,.65,.01],delayWet:[0,.8,.01],reverbWet:[0,.7,.01],chorusWet:[0,.6,.01],phaserWet:[0,.6,.01]} as const;
 export type FxNumber=keyof typeof fxBounds;
@@ -24,6 +25,7 @@ export function sanitizeTrackFx(v:unknown,allowInserts=true,depth=0):TrackFx{
  if(allowInserts&&depth<2&&Array.isArray(raw.inserts)){const ids=new Set<number>();p.inserts=[];for(const item of raw.inserts.slice(0,depth===0?4:2)){if(!item||!Number.isSafeInteger(item.id)||item.id<1||ids.has(item.id)||typeof item.name!=='string'||!item.patch||typeof item.patch!=='object')continue;ids.add(item.id);p.inserts.push({id:item.id,name:item.name.slice(0,40)||'DSP 子图',patch:sanitizeTrackFx(item.patch,true,depth+1)});}}
  if(raw.insertGraph!==undefined)try{p.insertGraph=validateInsertGraph(raw.insertGraph,p.inserts??[]);}catch{/* Invalid or stale instance routing restores legacy serial routing. */}
  if(raw.unifiedGraph!==undefined)try{p.unifiedGraph=validateUnifiedGraph(raw.unifiedGraph,p.inserts??[]);}catch{/* Keep the legacy routing if imported unified routing is invalid. */}
+ if(raw.unifiedLayout!==undefined)p.unifiedLayout=sanitizeUnifiedLayout(raw.unifiedLayout,p.inserts??[]);
  if(Array.isArray(raw.macros))p.macros=sanitizeMacros(raw.macros,p);
  return p;
 }
@@ -87,3 +89,5 @@ export function setFxMacro(p:TrackFx,index:number,value:number):TrackFx{
  for(const a of macros[index].bindings){const t=a.curve==='ease-in'?v*v:a.curve==='ease-out'?1-(1-v)*(1-v):v,param=a.min+(a.max-a.min)*t;if(!getPatch(next,a.path))continue;next=a.path.length?editFxInsert(next,a.path,s=>({...s,[a.param]:param})):{...next,[a.param]:param};}
  return sanitizeTrackFx(next);
 }
+
+export function sanitizeUnifiedLayout(raw:unknown,items:readonly FxInsert[]):UnifiedLayout{const v=(raw&&typeof raw==='object'?raw:{}) as Partial<UnifiedLayout>,ports=new Set<UnifiedPort>(['input','output',...fxKinds,...items.map(i=>insertPort(i.id))]),seen=new Set<UnifiedPort>(),nodes:UnifiedLayout['nodes']=[];const n=(x:unknown,lo:number,hi:number,f:number)=>typeof x==='number'&&Number.isFinite(x)?Math.max(lo,Math.min(hi,x)):f;const h=Math.max(330,Math.ceil(ports.size/4)*94+25);if(Array.isArray(v.nodes))for(const p of v.nodes){if(!p||!ports.has(p.port)||seen.has(p.port)||!Number.isFinite(p.x)||!Number.isFinite(p.y))continue;seen.add(p.port);nodes.push({port:p.port,x:n(p.x,0,590,0),y:n(p.y,0,h-65,0)});}const w=n(v.view?.w,250,1440,720);return {nodes,view:{x:n(v.view?.x,-1440,1440,0),y:n(v.view?.y,-1440,1440,0),w,h:w*h/720}};}
