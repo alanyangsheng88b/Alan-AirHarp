@@ -84,6 +84,7 @@ jobs:
             cat /tmp/airharp-vite.log
             exit 1
           fi
+          timeout 90s node scripts/browser-daw-pro.mjs
           timeout 170s node scripts/browser-smoke.mjs
           timeout 125s node scripts/browser-cinematic.mjs
           timeout 90s node scripts/browser-rhythm.mjs
