@@ -4,7 +4,7 @@ export type Port='input'|'output'|FxKind;
 export type Cable={from:Port;to:Port};
 export type InsertPort='input'|'output'|`insert:${number}`;
 export type InsertCable={from:InsertPort;to:InsertPort};
-export type FxInsert={id:number;name:string;patch:TrackFx};
+export type FxInsert={id:number;name:string;bypass?:boolean;patch:TrackFx};
 export type UnifiedPort=Port|`insert:${number}`;
 export type UnifiedCable={from:UnifiedPort;to:UnifiedPort};
 export type MacroBinding={path:number[];param:FxNumber;min:number;max:number;curve:'linear'|'ease-in'|'ease-out'};
@@ -22,7 +22,7 @@ export function sanitizeTrackFx(v:unknown,allowInserts=true,depth=0):TrackFx{
  for(const k of Object.keys(fxBounds) as FxNumber[]){const x=raw[k],b=fxBounds[k];if(typeof x==='number'&&Number.isFinite(x))p[k]=Math.max(b[0],Math.min(b[1],x));}
  if(['free','4n','8n','8d','8t','16n'].includes(String(raw.sync)))p.sync=raw.sync as TrackFx['sync'];
  if(raw.graph!==undefined)try{p.graph=validateGraph(raw.graph);}catch{/* Fall back to the previous serial topology for invalid imports. */}
- if(allowInserts&&depth<2&&Array.isArray(raw.inserts)){const ids=new Set<number>();p.inserts=[];for(const item of raw.inserts.slice(0,depth===0?4:2)){if(!item||!Number.isSafeInteger(item.id)||item.id<1||ids.has(item.id)||typeof item.name!=='string'||!item.patch||typeof item.patch!=='object')continue;ids.add(item.id);p.inserts.push({id:item.id,name:item.name.slice(0,40)||'DSP 子图',patch:sanitizeTrackFx(item.patch,true,depth+1)});}}
+ if(allowInserts&&depth<2&&Array.isArray(raw.inserts)){const ids=new Set<number>();p.inserts=[];for(const item of raw.inserts.slice(0,depth===0?4:2)){if(!item||!Number.isSafeInteger(item.id)||item.id<1||ids.has(item.id)||typeof item.name!=='string'||!item.patch||typeof item.patch!=='object')continue;ids.add(item.id);p.inserts.push({id:item.id,name:item.name.slice(0,40)||'DSP 子图',...(item.bypass===true?{bypass:true}:{}),patch:sanitizeTrackFx(item.patch,true,depth+1)});}}
  if(raw.insertGraph!==undefined)try{p.insertGraph=validateInsertGraph(raw.insertGraph,p.inserts??[]);}catch{/* Invalid or stale instance routing restores legacy serial routing. */}
  if(raw.unifiedGraph!==undefined)try{p.unifiedGraph=validateUnifiedGraph(raw.unifiedGraph,p.inserts??[]);}catch{/* Keep the legacy routing if imported unified routing is invalid. */}
  if(raw.unifiedLayout!==undefined)p.unifiedLayout=sanitizeUnifiedLayout(raw.unifiedLayout,p.inserts??[]);
@@ -91,3 +91,7 @@ export function setFxMacro(p:TrackFx,index:number,value:number):TrackFx{
 }
 
 export function sanitizeUnifiedLayout(raw:unknown,items:readonly FxInsert[]):UnifiedLayout{const v=(raw&&typeof raw==='object'?raw:{}) as Partial<UnifiedLayout>,ports=new Set<UnifiedPort>(['input','output',...fxKinds,...items.map(i=>insertPort(i.id))]),seen=new Set<UnifiedPort>(),nodes:UnifiedLayout['nodes']=[];const n=(x:unknown,lo:number,hi:number,f:number)=>typeof x==='number'&&Number.isFinite(x)?Math.max(lo,Math.min(hi,x)):f;const h=Math.max(330,Math.ceil(ports.size/4)*94+25);if(Array.isArray(v.nodes))for(const p of v.nodes){if(!p||!ports.has(p.port)||seen.has(p.port)||!Number.isFinite(p.x)||!Number.isFinite(p.y))continue;seen.add(p.port);nodes.push({port:p.port,x:n(p.x,0,590,0),y:n(p.y,0,h-65,0)});}const w=n(v.view?.w,250,1440,720);return {nodes,view:{x:n(v.view?.x,-1440,1440,0),y:n(v.view?.y,-1440,1440,0),w,h:w*h/720}};}
+
+export function updateFxInstance(p:TrackFx,path:readonly number[],change:{name?:string;bypass?:boolean}):TrackFx{if(!path.length)throw Error('缺少实例路径');const [id,...rest]=path;if(!p.inserts?.some(i=>i.id===id))throw Error('子图不存在');return {...p,inserts:p.inserts.map(i=>i.id!==id?i:rest.length?{...i,patch:updateFxInstance(i.patch,rest,change)}:{...i,...(change.name!==undefined?{name:change.name.trim().slice(0,40)||i.name}:{}),...(change.bypass!==undefined?{bypass:change.bypass||undefined}:{})})};}
+export function duplicateFxInstance(p:TrackFx,path:readonly number[],depth=0):TrackFx{if(!path.length)throw Error('缺少实例路径');const [id,...rest]=path;if(!p.inserts?.some(i=>i.id===id))throw Error('子图不存在');if(rest.length)return {...p,inserts:p.inserts.map(i=>i.id===id?{...i,patch:duplicateFxInstance(i.patch,rest,depth+1)}:i)};const items=p.inserts,source=items.find(i=>i.id===id)!;if(items.length>=(depth===0?4:2))throw Error('子图数量已达上限');const newId=Math.max(0,...items.map(i=>i.id))+1;return {...p,insertGraph:insertRoutes(p).map(e=>({...e})),inserts:[...items,{...structuredClone(source),id:newId,name:(source.name.slice(0,35)+' 副本').slice(0,40)}]};}
+export function learnFxMacro(p:TrackFx,index:number,path:number[],param:FxNumber):TrackFx{const m=p.macros?.[index];if(!m||!getPatch(p,path))throw Error('无效学习目标');if(m.bindings.some(b=>b.param===param&&b.path.join('.')===path.join('.')))return p;if(m.bindings.length>=16)throw Error('最多 16 个映射');const [min,max]=fxBounds[param];return sanitizeTrackFx({...p,macros:p.macros!.map((x,i)=>i===index?{...x,bindings:[...x.bindings,{path:[...path],param,min,max,curve:'linear'}]}:x)});}
