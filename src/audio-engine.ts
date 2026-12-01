@@ -311,9 +311,10 @@ export async function createOfflineMaster(context:Tone.OfflineContext,p:MasterSn
 }
 export class AudioEngine {
   private rhythmDrums=new Map<number,{kick:Tone.MembraneSynth;snare:Tone.NoiseSynth;hat:Tone.NoiseSynth}>();
-  private trackRacks:TrackRack[]=[];private trackGroupA:Tone.Gain|null=null;private trackGroupB:Tone.Gain|null=null;private groupLevels=[1,1];private trackFx:TrackFx[]=sanitizeTrackFxList(null);private fxBpm=120;private macroBeat:number|null=null;private voiceRoutes=new WeakMap<Voice,GainNode|Tone.Gain>();private activeEventGraphs=0;
+  private trackRacks:TrackRack[]=[];private trackGroupA:Tone.Gain|null=null;private trackGroupB:Tone.Gain|null=null;private groupLevels=[1,1];private trackFx:TrackFx[]=sanitizeTrackFxList(null);private fxBpm=120;private macroBeat:number|null=null;private macroPosition:number|null=null;
+   get macroPlayback(){return {beat:this.macroPosition,effectiveBeat:this.macroBeat};}private voiceRoutes=new WeakMap<Voice,GainNode|Tone.Gain>();private activeEventGraphs=0;
   setTrackEffects(fx:TrackFx[],bpm:number){this.trackFx=sanitizeTrackFxList(fx);this.fxBpm=bpm;for(let i=0;i<this.trackRacks.length;i++)this.trackRacks[i].apply(this.macroBeat===null?this.trackFx[i]:fxAtBeat(this.trackFx[i],this.macroBeat),bpm);}
-  setMacroBeat(beat:number|null){const next=beat===null?null:macroGridBeat(beat);if(next===this.macroBeat)return;this.macroBeat=next;for(let i=0;i<this.trackRacks.length;i++){const fx=this.trackFx[i];if(hasFxAutomation(fx))this.trackRacks[i].apply(next===null?fx:fxAtBeat(fx,next),this.fxBpm);}}
+  setMacroBeat(beat:number|null){this.macroPosition=beat;const next=beat===null?null:macroGridBeat(beat);if(next===this.macroBeat)return;this.macroBeat=next;for(let i=0;i<this.trackRacks.length;i++){const fx=this.trackFx[i];if(hasFxAutomation(fx))this.trackRacks[i].apply(next===null?fx:fxAtBeat(fx,next),this.fxBpm);}}
   createTrackStems(){return this.trackRacks.map(r=>r.createStem());}
   setTrackRouting(track:number,group:number,delay:number,reverb:number){this.trackRacks[track]?.setRouting(group===1?1:0,Math.max(0,Math.min(1,delay)),Math.max(0,Math.min(1,reverb)));}
   setGroupLevels(a:number,b:number){if(a!==this.groupLevels[0])this.trackGroupA?.gain.rampTo(a,PARAM_RAMP_SECONDS);if(b!==this.groupLevels[1])this.trackGroupB?.gain.rampTo(b,PARAM_RAMP_SECONDS);this.groupLevels=[a,b];}
