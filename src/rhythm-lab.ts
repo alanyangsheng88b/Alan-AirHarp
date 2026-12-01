@@ -172,7 +172,7 @@ export class RhythmLab{
     for(let j=0;j<repeats;j++){
      const shift=wrap(phase+j/steps/repeats),times=e.bar!==undefined?arrangementOccurrences(e.bar,shift,bars,0,bars):trackOccurrences(shift,0,bars,steps,this.steps);
      for(const n of times){if(rng()>(e.probability??1))continue;const base={track:e.track,at:n*seconds,duration:Math.max(.025,e.length*bar),midi:e.midi-(kind==='node'&&instrument==='bass'?12:0),velocity:velocity*(kind==='node'&&melodic&&instrument!=='pluck'?.55:1)};
-      if(modular&&mod)all.push({...base,patch:mod});else if(melodic)all.push({...base,engine,sustain});else if(instrument!=='pluck'&&instrument!=='bass'&&instrument!=='synth')all.push({...base,duration:e.length*bar,drum:instrument});
+      if(modular&&mod)all.push({...base,patch:mod});else if(melodic)all.push({...base,engine,sustain});else all.push({...base,duration:e.length*bar,drum:instrument});
      }
     }
    };
