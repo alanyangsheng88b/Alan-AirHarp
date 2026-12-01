@@ -4,7 +4,8 @@ type Host={ports:Port[];names:Record<Port,string>;edges:Cable[];commit:(edges:Ca
 const NS='http://www.w3.org/2000/svg';
 export class DspGraphEditor{
  readonly root=document.createElement('div');private svg=document.createElementNS(NS,'svg');private cables=document.createElementNS(NS,'g');private nodes=document.createElementNS(NS,'g');private pos:Map<Port,Point>;private meters=new Map<Port,SVGRectElement>();private drag:{port:Port;mode:'node'|'wire';start:Point;original:Point;target:Point}|null=null;
- constructor(private h:Host){this.pos=h.positions;this.root.className='sd-graph-editor';this.svg.setAttribute('viewBox','0 0 660 350');this.svg.setAttribute('aria-label','可拖动 DSP 节点与真实音频连接');this.svg.append(this.cables,this.nodes);this.root.append(this.svg);const note=document.createElement('small');note.textContent='拖动节点标题移动 · 从蓝色 OUT 拖到绿色 IN 接线 · 点线删除 · 电平为实测';this.root.append(note);
+ private h:Host;
+ constructor(h:Host){this.h=h;this.pos=h.positions;this.root.className='sd-graph-editor';this.svg.setAttribute('viewBox','0 0 660 350');this.svg.setAttribute('aria-label','可拖动 DSP 节点与真实音频连接');this.svg.append(this.cables,this.nodes);this.root.append(this.svg);const note=document.createElement('small');note.textContent='拖动节点标题移动 · 从蓝色 OUT 拖到绿色 IN 接线 · 点线删除 · 电平为实测';this.root.append(note);
  h.ports.forEach((p,i)=>{if(!this.pos.has(p))this.pos.set(p,{x:10+i%4*163,y:18+Math.floor(i/4)*105});});this.draw();
  const point=(e:PointerEvent)=>{const b=this.svg.getBoundingClientRect();return{x:(e.clientX-b.left)/b.width*660,y:(e.clientY-b.top)/b.height*350};};
  this.svg.addEventListener('pointerdown',e=>{const el=(e.target as Element).closest<SVGElement>('[data-port]');if(!el)return;const p=el.dataset.port as Port,mode=el.dataset.handle==='out'?'wire':el.dataset.handle==='node'?'node':null;if(!mode)return;const start=point(e);this.drag={port:p,mode,start,original:{...this.pos.get(p)!},target:start};this.svg.setPointerCapture(e.pointerId);});
