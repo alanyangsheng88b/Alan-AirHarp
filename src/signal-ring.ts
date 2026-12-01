@@ -2,7 +2,8 @@ export const SIGNAL_CHANNELS=['CV','Gate','Trigger','ADSR','Audio'] as const;
 export type SignalFrame={channels:Float32Array[];rate:number;startFrame:number;endFrame:number;gaps:number};
 export class SignalRing{
  private data:Float32Array[];private end=0;private size=0;private gaps=0;
- constructor(readonly rate:number,readonly capacity=65536){this.data=Array.from({length:5},()=>new Float32Array(capacity));}
+ readonly rate:number;readonly capacity:number;
+ constructor(rate:number,capacity=65536){this.rate=rate;this.capacity=capacity;this.data=Array.from({length:5},()=>new Float32Array(capacity));}
  append(start:number,channels:Float32Array[]){const n=channels[0]?.length??0;if(!Number.isSafeInteger(start)||start<0||!n||channels.length!==5||channels.some(c=>c.length!==n))return;
  if(this.size&&start!==this.end){this.gaps++;this.size=0;}
  const skip=Math.max(0,n-this.capacity);for(let j=skip;j<n;j++){const k=(start+j)%this.capacity;for(let c=0;c<5;c++)this.data[c][k]=channels[c][j];}
