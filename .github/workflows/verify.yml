@@ -73,7 +73,7 @@ jobs:
         run: sudo apt-get update -qq && sudo apt-get install -y -qq fonts-noto-cjk
       - name: Install Playwright
         run: npm install --no-save --no-audit --no-fund playwright
-      - run: npx playwright install --with-deps chromium
+      - run: npx playwright install --with-deps chromium webkit
       - name: Chromium interactive and audio smoke test (synthetic camera)
         run: |
           set -euo pipefail
@@ -86,6 +86,7 @@ jobs:
           fi
           # Run every suite, preserve each result; fail the job if any suite fails.
           failed=0
+          if timeout 120s node scripts/browser-mobile-layout.mjs; then echo 'PASS scripts/browser-mobile-layout.mjs'; else echo 'FAIL scripts/browser-mobile-layout.mjs'; failed=1; fi
           if timeout 90s node scripts/browser-daw-pro.mjs; then echo 'PASS scripts/browser-daw-pro.mjs'; else echo 'FAIL scripts/browser-daw-pro.mjs'; failed=1; fi
           if timeout 170s node scripts/browser-smoke.mjs; then echo 'PASS scripts/browser-smoke.mjs'; else echo 'FAIL scripts/browser-smoke.mjs'; failed=1; fi
           if timeout 125s node scripts/browser-cinematic.mjs; then echo 'PASS scripts/browser-cinematic.mjs'; else echo 'FAIL scripts/browser-cinematic.mjs'; failed=1; fi
