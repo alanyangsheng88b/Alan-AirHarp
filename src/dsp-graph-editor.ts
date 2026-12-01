@@ -1,6 +1,6 @@
 import {type Cable,type Port,type FxKind} from './track-fx-model';
 type Point={x:number;y:number};
-type Host={ports:Port[];names:Record<Port,string>;edges:Cable[];commit:(edges:Cable[])=>void;level:(kind:FxKind)=>number;positions:Map<Port,Point>;enabled:(p:Port)=>boolean};
+type Host={ports:Port[];names:Record<Port,string>;edges:Cable[];commit:(edges:Cable[])=>void;level:(kind:FxKind)=>number;positions:Map<Port,Point>;enabled:(p:Port)=>boolean;beforeMove?:()=>void;afterMove?:()=>void};
 const NS='http://www.w3.org/2000/svg';
 export class DspGraphEditor{
  readonly root=document.createElement('div');private svg=document.createElementNS(NS,'svg');private cables=document.createElementNS(NS,'g');private nodes=document.createElementNS(NS,'g');private pos:Map<Port,Point>;private meters=new Map<Port,SVGRectElement>();private drag:{port:Port;mode:'node'|'wire';start:Point;original:Point;target:Point}|null=null;
@@ -8,9 +8,9 @@ export class DspGraphEditor{
  constructor(h:Host){this.h=h;this.pos=h.positions;this.root.className='sd-graph-editor';this.svg.setAttribute('viewBox','0 0 660 350');this.svg.setAttribute('aria-label','可拖动 DSP 节点与真实音频连接');this.svg.append(this.cables,this.nodes);this.root.append(this.svg);const note=document.createElement('small');note.textContent='拖动节点标题移动 · 从蓝色 OUT 拖到绿色 IN 接线 · 点线删除 · 电平为实测';this.root.append(note);
  h.ports.forEach((p,i)=>{if(!this.pos.has(p))this.pos.set(p,{x:10+i%4*163,y:18+Math.floor(i/4)*105});});this.draw();
  const point=(e:PointerEvent)=>{const b=this.svg.getBoundingClientRect();return{x:(e.clientX-b.left)/b.width*660,y:(e.clientY-b.top)/b.height*350};};
- this.svg.addEventListener('pointerdown',e=>{const el=(e.target as Element).closest<SVGElement>('[data-port]');if(!el)return;const p=el.dataset.port as Port,mode=el.dataset.handle==='out'?'wire':el.dataset.handle==='node'?'node':null;if(!mode)return;const start=point(e);this.drag={port:p,mode,start,original:{...this.pos.get(p)!},target:start};this.svg.setPointerCapture(e.pointerId);});
+ this.svg.addEventListener('pointerdown',e=>{const el=(e.target as Element).closest<SVGElement>('[data-port]');if(!el)return;const p=el.dataset.port as Port,mode=el.dataset.handle==='out'?'wire':el.dataset.handle==='node'?'node':null;if(!mode)return;const start=point(e);if(mode==='node')h.beforeMove?.();this.drag={port:p,mode,start,original:{...this.pos.get(p)!},target:start};this.svg.setPointerCapture(e.pointerId);});
  this.svg.addEventListener('pointermove',e=>{const d=this.drag;if(!d)return;const q=point(e);d.target=q;if(d.mode==='node')this.pos.set(d.port,{x:Math.max(0,Math.min(530,d.original.x+q.x-d.start.x)),y:Math.max(0,Math.min(290,d.original.y+q.y-d.start.y))});this.draw();});
- this.svg.addEventListener('pointerup',e=>{const d=this.drag;if(!d)return;this.drag=null;const q=point(e);if(d.mode==='wire'){const target=h.ports.find(p=>p!=='input'&&p!==d.port&&Math.hypot(q.x-this.pos.get(p)!.x,q.y-this.pos.get(p)!.y-39)<18);if(target&&!h.edges.some(c=>c.from===d.port&&c.to===target))h.commit([...h.edges,{from:d.port,to:target}]);}this.draw();});
+ this.svg.addEventListener('pointerup',e=>{const d=this.drag;if(!d)return;this.drag=null;const q=point(e);if(d.mode==='node')h.afterMove?.();if(d.mode==='wire'){const target=h.ports.find(p=>p!=='input'&&p!==d.port&&Math.hypot(q.x-this.pos.get(p)!.x,q.y-this.pos.get(p)!.y-39)<18);if(target&&!h.edges.some(c=>c.from===d.port&&c.to===target))h.commit([...h.edges,{from:d.port,to:target}]);}this.draw();});
  this.svg.addEventListener('pointercancel',()=>{if(this.drag?.mode==='node')this.pos.set(this.drag.port,this.drag.original);this.drag=null;this.draw();});
  }
  private el<K extends keyof SVGElementTagNameMap>(name:K,attrs:Record<string,string|number>){const e=document.createElementNS(NS,name);for(const [k,v] of Object.entries(attrs))e.setAttribute(k,String(v));return e;}

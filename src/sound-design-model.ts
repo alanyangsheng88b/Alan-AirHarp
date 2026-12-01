@@ -1,6 +1,6 @@
 import {sanitizeModular,type ModularPatch} from './modular-model.ts';
 import {sanitizeRoutes,type ModRoute} from './studio-modulation.ts';
-import {sanitizeTrackFxList,TRACK_COUNT,type TrackFx} from './track-fx-model.ts';
+import {sanitizeTrackFxList,TRACK_COUNT,fxKinds,type Port,type TrackFx} from './track-fx-model.ts';
 export type Wave = 'sine'|'triangle'|'square'|'sawtooth'|'pulse'|'noise'|'stack';
 export type FilterKind = 'lowpass'|'highpass'|'bandpass'|'notch';
 export type Patch = {modular?:ModularPatch;enabled:boolean;wave:Wave;mix:number;octave:number;detune:number;width:number;layer:number;attack:number;decay:number;sustain:number;release:number;filter:FilterKind;cutoff:number;q:number;env:number;filterDecay:number;velocity:number;delayOn:boolean;time:number;feedback:number;tone:number;wet:number;ping:boolean;sync:string;bpm:number;lfoRate:number;lfoDepth:number};
@@ -35,7 +35,9 @@ export function echoGain(p:Patch,n:number){return n===0?1:p.wet*Math.pow(p.feedb
 export function pulseCoefficients(width:number){const real=new Float32Array(65),imag=new Float32Array(65);for(let n=1;n<real.length;n++){real[n]=2*Math.sin(2*Math.PI*n*width)/(Math.PI*n);imag[n]=2*(1-Math.cos(2*Math.PI*n*width))/(Math.PI*n);}return {real,imag};}
 
 export type AutomationPoint={phase:number;key:'cutoff'|'q'|'mix'|'feedback'|'wet'|'detune';value:number};
-export type SoundProject={patch:Patch;tracks:(Patch|null)[];gesture:'off'|AutomationPoint['key'];gestureRight:'off'|AutomationPoint['key'];trackFx:TrackFx[];modulation:ModRoute[];automation:AutomationPoint[]};
+export type GraphPosition={port:Port;x:number;y:number};
+export function sanitizeGraphLayout(raw:unknown):GraphPosition[][]{const ports:readonly Port[]=['input',...fxKinds,'output'];return Array.from({length:TRACK_COUNT},(_,i)=>{const list=Array.isArray(raw)&&Array.isArray(raw[i])?raw[i]:[];const seen=new Set<Port>();const result:GraphPosition[]=[];for(const n of list){if(!n||!ports.includes(n.port)||seen.has(n.port)||!Number.isFinite(n.x)||!Number.isFinite(n.y))continue;seen.add(n.port);result.push({port:n.port,x:clamp(n.x,0,530),y:clamp(n.y,0,290)});}return result;});}
+export type SoundProject={graphLayout:GraphPosition[][];patch:Patch;tracks:(Patch|null)[];gesture:'off'|AutomationPoint['key'];gestureRight:'off'|AutomationPoint['key'];trackFx:TrackFx[];modulation:ModRoute[];automation:AutomationPoint[]};
 export function sanitizeProject(value:unknown):SoundProject{
  const s=value&&typeof value==='object'?value as Record<string,unknown>:{};
  const tracks=Array.isArray(s.tracks)?s.tracks:[];
@@ -44,7 +46,7 @@ export function sanitizeProject(value:unknown):SoundProject{
  if(Array.isArray(s.automation))for(const a of s.automation.slice(0,2048)){
   if(a&&keys.includes(a.key)&&Number.isFinite(a.phase)&&Number.isFinite(a.value)){const key=a.key as AutomationPoint['key'],b=bounds[key]!;automation.push({key,phase:clamp(a.phase,0,.999999),value:clamp(a.value,b[0],b[1])});}
  }
- return {patch:sanitize(s.patch),tracks:Array.from({length:TRACK_COUNT},(_,i)=>tracks[i]?sanitize(tracks[i]):null),gesture:keys.includes(String(s.gesture))?s.gesture as SoundProject['gesture']:'off',gestureRight:keys.includes(String(s.gestureRight))?s.gestureRight as SoundProject['gestureRight']:'off',trackFx:sanitizeTrackFxList(s.trackFx),modulation:sanitizeRoutes(s.modulation),automation};
+ return {graphLayout:sanitizeGraphLayout(s.graphLayout),patch:sanitize(s.patch),tracks:Array.from({length:TRACK_COUNT},(_,i)=>tracks[i]?sanitize(tracks[i]):null),gesture:keys.includes(String(s.gesture))?s.gesture as SoundProject['gesture']:'off',gestureRight:keys.includes(String(s.gestureRight))?s.gestureRight as SoundProject['gestureRight']:'off',trackFx:sanitizeTrackFxList(s.trackFx),modulation:sanitizeRoutes(s.modulation),automation};
 }
 export function automationValue(points:AutomationPoint[],key:AutomationPoint['key'],phase:number):number|undefined{
  const lane=points.filter(p=>p.key===key).sort((a,b)=>a.phase-b.phase);
