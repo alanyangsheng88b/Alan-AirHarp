@@ -5,7 +5,11 @@ export type Cable={from:Port;to:Port};
 export type InsertPort='input'|'output'|`insert:${number}`;
 export type InsertCable={from:InsertPort;to:InsertPort};
 export type FxInsert={id:number;name:string;patch:TrackFx};
-export type TrackFx={insertGraph?:InsertCable[];inserts?:FxInsert[];graph?:Cable[];order:FxKind[];enabled:FxKind[];gain:number;eq:number;drive:number;threshold:number;ratio:number;delayTime:number;feedback:number;delayWet:number;sync:'free'|'4n'|'8n'|'8d'|'8t'|'16n';reverbWet:number;chorusWet:number;phaserWet:number};
+export type UnifiedPort=Port|`insert:${number}`;
+export type UnifiedCable={from:UnifiedPort;to:UnifiedPort};
+export type MacroBinding={path:number[];param:FxNumber;min:number;max:number;curve:'linear'|'ease-in'|'ease-out'};
+export type FxMacro={name:string;value:number;bindings:MacroBinding[]};
+export type TrackFx={unifiedGraph?:UnifiedCable[];macros?:FxMacro[];insertGraph?:InsertCable[];inserts?:FxInsert[];graph?:Cable[];order:FxKind[];enabled:FxKind[];gain:number;eq:number;drive:number;threshold:number;ratio:number;delayTime:number;feedback:number;delayWet:number;sync:'free'|'4n'|'8n'|'8d'|'8t'|'16n';reverbWet:number;chorusWet:number;phaserWet:number};
 export const trackFxDefaults:TrackFx={order:[...fxKinds],enabled:[],gain:1,eq:0,drive:.3,threshold:-18,ratio:3,delayTime:.3,feedback:.3,delayWet:.3,sync:'free',reverbWet:.25,chorusWet:.3,phaserWet:.3};
 export const fxBounds={gain:[0,1,.01],eq:[-12,12,.5],drive:[0,1,.01],threshold:[-48,0,1],ratio:[1,12,.1],delayTime:[.01,1.5,.005],feedback:[0,.65,.01],delayWet:[0,.8,.01],reverbWet:[0,.7,.01],chorusWet:[0,.6,.01],phaserWet:[0,.6,.01]} as const;
 export type FxNumber=keyof typeof fxBounds;
@@ -19,12 +23,14 @@ export function sanitizeTrackFx(v:unknown,allowInserts=true,depth=0):TrackFx{
  if(raw.graph!==undefined)try{p.graph=validateGraph(raw.graph);}catch{/* Fall back to the previous serial topology for invalid imports. */}
  if(allowInserts&&depth<2&&Array.isArray(raw.inserts)){const ids=new Set<number>();p.inserts=[];for(const item of raw.inserts.slice(0,depth===0?4:2)){if(!item||!Number.isSafeInteger(item.id)||item.id<1||ids.has(item.id)||typeof item.name!=='string'||!item.patch||typeof item.patch!=='object')continue;ids.add(item.id);p.inserts.push({id:item.id,name:item.name.slice(0,40)||'DSP 子图',patch:sanitizeTrackFx(item.patch,true,depth+1)});}}
  if(raw.insertGraph!==undefined)try{p.insertGraph=validateInsertGraph(raw.insertGraph,p.inserts??[]);}catch{/* Invalid or stale instance routing restores legacy serial routing. */}
+ if(raw.unifiedGraph!==undefined)try{p.unifiedGraph=validateUnifiedGraph(raw.unifiedGraph,p.inserts??[]);}catch{/* Keep the legacy routing if imported unified routing is invalid. */}
+ if(Array.isArray(raw.macros))p.macros=sanitizeMacros(raw.macros,p);
  return p;
 }
 export const TRACK_COUNT=10;
 export function sanitizeTrackFxList(v:unknown):TrackFx[]{return Array.from({length:TRACK_COUNT},(_,i)=>sanitizeTrackFx(Array.isArray(v)?v[i]:undefined));}
 export function fxDelay(p:TrackFx,bpm:number){const division={'4n':1,'8n':.5,'8d':.75,'8t':1/3,'16n':.25};return Math.max(.01,Math.min(1.5,p.sync==='free'?p.delayTime:60/Math.max(30,Math.min(240,Number.isFinite(bpm)?bpm:120))*division[p.sync]));}
-export const rackKey=(p:TrackFx)=>p.order.filter(k=>p.enabled.includes(k)).join(',')+(p.graph?':'+JSON.stringify(p.graph):'')+(p.inserts?.length?':inserts:'+JSON.stringify(p.inserts):'')+(p.insertGraph?':insertGraph:'+JSON.stringify(p.insertGraph):'');
+export const rackKey=(p:TrackFx)=>p.order.filter(k=>p.enabled.includes(k)).join(',')+(p.graph?':'+JSON.stringify(p.graph):'')+(p.inserts?.length?':inserts:'+JSON.stringify(p.inserts):'')+(p.insertGraph?':insertGraph:'+JSON.stringify(p.insertGraph):'')+(p.unifiedGraph?':unified:'+JSON.stringify(p.unifiedGraph):'');
 export function moveFx(p:TrackFx,key:FxKind,delta:number){const order=[...p.order],i=order.indexOf(key),j=Math.max(0,Math.min(order.length-1,i+delta));if(i<0||i===j)return p;order.splice(i,1);order.splice(j,0,key);return {...p,order};}
 
 export function validateGraph(raw:unknown):Cable[]{if(!Array.isArray(raw)||raw.length>40)throw Error('无效连接数量');const ports:Port[]=['input',...fxKinds,'output'],seen=new Set<string>();const edges:Cable[]=raw.map((e:Cable)=>{if(!e||!ports.includes(e.from)||!ports.includes(e.to)||e.from==='output'||e.to==='input'||e.from===e.to||seen.has(e.from+'>'+e.to))throw Error('无效连接');seen.add(e.from+'>'+e.to);return {from:e.from,to:e.to};});const visiting=new Set<Port>(),done=new Set<Port>();const walk=(p:Port)=>{if(visiting.has(p))throw Error('禁止反馈环');if(done.has(p))return;visiting.add(p);for(const e of edges)if(e.from===p)walk(e.to);visiting.delete(p);done.add(p);};for(const p of ports)walk(p);const reachable=new Set<Port>();const reach=(p:Port)=>{if(reachable.has(p))return;reachable.add(p);for(const e of edges)if(e.from===p)reach(e.to);};reach('input');if(!reachable.has('output'))throw Error('需要至少一条输入到输出的路径');return edges;}
@@ -55,3 +61,29 @@ export function validateInsertGraph(raw:unknown,items:readonly FxInsert[]):Inser
  return edges;
 }
 export function insertRoutes(p:TrackFx):InsertCable[]{return p.insertGraph??serialInsertGraph(p.inserts??[]);}
+
+/** Unified effect and instance ports, with a bounded acyclic audio graph. */
+export function validateUnifiedGraph(raw:unknown,items:readonly FxInsert[]):UnifiedCable[]{
+ if(!Array.isArray(raw)||raw.length>64)throw Error('统一路由最多 64 条连接');
+ const ports=new Set<UnifiedPort>(['input','output',...fxKinds,...items.map(i=>insertPort(i.id))]),seen=new Set<string>();
+ const edges:UnifiedCable[]=raw.map(e=>{if(!e||!ports.has(e.from)||!ports.has(e.to)||e.from==='output'||e.to==='input'||e.from===e.to||seen.has(e.from+'>'+e.to))throw Error('无效或重复统一接线');seen.add(e.from+'>'+e.to);return {from:e.from,to:e.to};});
+ const active=new Set<UnifiedPort>(),done=new Set<UnifiedPort>();const visit=(p:UnifiedPort)=>{if(active.has(p))throw Error('禁止统一拓扑反馈环');if(done.has(p))return;active.add(p);for(const e of edges)if(e.from===p)visit(e.to);active.delete(p);done.add(p);};for(const p of ports)visit(p);
+ const reachable=new Set<UnifiedPort>();const reach=(p:UnifiedPort)=>{if(reachable.has(p))return;reachable.add(p);for(const e of edges)if(e.from===p)reach(e.to);};reach('input');if(!reachable.has('output'))throw Error('必须保留输入至输出的路径');return edges;
+}
+/** Explicit opt-in draft: flatten the existing two stages; parallel fan-in may change. */
+export function unifiedDraft(p:TrackFx):UnifiedCable[]{
+ if(p.unifiedGraph)return p.unifiedGraph.map(e=>({...e}));
+ const main=p.graph??serialGraph(p),sub=insertRoutes(p);
+ return validateUnifiedGraph([...main.filter(e=>e.to!=='output'),...sub.filter(e=>e.from!=='input'),...main.filter(e=>e.to==='output').flatMap(a=>sub.filter(e=>e.from==='input').map(z=>({from:a.from,to:z.to})))],p.inserts??[]);
+}
+function getPatch(p:TrackFx,path:readonly number[]):TrackFx|undefined{let at:TrackFx|undefined=p;for(const id of path)at=at?.inserts?.find(i=>i.id===id)?.patch;return at;}
+function sanitizeMacros(raw:unknown[],p:TrackFx):FxMacro[]{
+ return raw.slice(0,8).flatMap(v=>{if(!v||typeof v!=='object'||typeof v.name!=='string'||typeof v.value!=='number'||!Number.isFinite(v.value)||!Array.isArray(v.bindings))return [];
+ const seen=new Set<string>();const bindings:MacroBinding[]=v.bindings.slice(0,16).flatMap((x:unknown)=>{if(!x||typeof x!=='object')return [];const a=x as Partial<MacroBinding>;if(!Array.isArray(a.path)||a.path.length>2||!a.path.every(i=>Number.isSafeInteger(i)&&i>0)||!getPatch(p,a.path)||typeof a.param!=='string'||!Object.prototype.hasOwnProperty.call(fxBounds,a.param)||typeof a.min!=='number'||!Number.isFinite(a.min)||typeof a.max!=='number'||!Number.isFinite(a.max))return [];const key=a.path.join('.')+':'+a.param;if(seen.has(key))return [];seen.add(key);const [lo,hi]=fxBounds[a.param];const clamp=(n:number)=>Math.max(lo,Math.min(hi,n));return [{path:[...a.path],param:a.param,min:clamp(a.min),max:clamp(a.max),curve:a.curve==='ease-in'||a.curve==='ease-out'?a.curve:'linear'}];});
+ return [{name:v.name.slice(0,40)||'Macro',value:Math.max(0,Math.min(1,v.value)),bindings}];});
+}
+export function setFxMacro(p:TrackFx,index:number,value:number):TrackFx{
+ if(!p.macros?.[index]||!Number.isFinite(value))throw Error('无效宏参数');const v=Math.max(0,Math.min(1,value)),macros=p.macros.map((m,i)=>i===index?{...m,value:v}:m);let next:TrackFx={...p,macros};
+ for(const a of macros[index].bindings){const t=a.curve==='ease-in'?v*v:a.curve==='ease-out'?1-(1-v)*(1-v):v,param=a.min+(a.max-a.min)*t;if(!getPatch(next,a.path))continue;next=a.path.length?editFxInsert(next,a.path,s=>({...s,[a.param]:param})):{...next,[a.param]:param};}
+ return sanitizeTrackFx(next);
+}
