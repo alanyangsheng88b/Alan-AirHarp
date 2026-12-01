@@ -1,2 +1,5 @@
 import {test} from 'node:test';import assert from 'node:assert/strict';import {modularDefaults,sanitizeModular,validateAudioCables,modularCables,stepCV,heldCV} from '../src/modular-model.ts';
 test('free audio topology, bypass, disconnect, no feedback and persisted CV',()=>{const p=sanitizeModular({...modularDefaults,audioCables:[{from:'osc0',to:'amp'},{from:'amp',to:'out'}],sequence:[0,7,12],stepRate:2,holdDepth:40})!;assert.equal(modularCables(p).length,2);assert.equal(stepCV(p,.6),700);assert.equal(stepCV(p,1.6),0);assert.equal(heldCV(3),heldCV(3));assert.throws(()=>validateAudioCables(p,[{from:'filter',to:'amp'},{from:'amp',to:'filter'}]));assert.deepEqual(validateAudioCables(p,[]),[]);assert.deepEqual(sanitizeModular(JSON.parse(JSON.stringify(p))),p);});
+
+import {cvRoutes} from '../src/modular-model.ts';
+test('independent CV source routing preserves empty disconnected routes',()=>{const p=sanitizeModular({...modularDefaults,sequenceRoutes:['filter','amp','filter','invalid'],holdRoutes:[]})!;assert.deepEqual(cvRoutes(p,'seq'),['filter','amp']);assert.deepEqual(cvRoutes(p,'hold'),[]);assert.deepEqual(cvRoutes(modularDefaults,'seq'),['pitch']);});
