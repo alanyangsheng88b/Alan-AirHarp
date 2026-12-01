@@ -9,3 +9,5 @@ test('additional oscillators and LFOs are bounded and persist with distinct rout
  const p=sanitizeModular({enabled:true,oscillators:[{wave:'square',octave:7,detune:-500,level:.4}],lfos:[{rate:999,pitch:20,filter:900,amp:.4,routes:['pitch','amp','pitch','bad']}]})!;
  assert.deepEqual(p.oscillators,[{wave:'square',octave:2,detune:-100,level:.4}]);assert.deepEqual(p.lfos,[{rate:20,pitch:20,filter:900,amp:.4,routes:['pitch','amp']}]);assert.deepEqual(sanitizeModular(JSON.parse(JSON.stringify(p))),p);
 });
+
+test('gate, keyboard CV and rack layout survive project roundtrip',()=>{const p=sanitizeModular({enabled:true,gateConnected:false,pitchConnected:false,rackPositions:{osc0:{x:900,y:-2},bad:{x:12,y:12}}})!;assert.equal(p.gateConnected,false);assert.equal(p.pitchConnected,false);assert.deepEqual(p.rackPositions,{osc0:{x:600,y:4}});assert.deepEqual(sanitizeModular(JSON.parse(JSON.stringify(p))),p);});
