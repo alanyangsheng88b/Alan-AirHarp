@@ -2,8 +2,10 @@ export const fxKinds=['eq','distortion','compressor','delay','reverb','chorus','
 export type FxKind=typeof fxKinds[number];
 export type Port='input'|'output'|FxKind;
 export type Cable={from:Port;to:Port};
+export type InsertPort='input'|'output'|`insert:${number}`;
+export type InsertCable={from:InsertPort;to:InsertPort};
 export type FxInsert={id:number;name:string;patch:TrackFx};
-export type TrackFx={inserts?:FxInsert[];graph?:Cable[];order:FxKind[];enabled:FxKind[];gain:number;eq:number;drive:number;threshold:number;ratio:number;delayTime:number;feedback:number;delayWet:number;sync:'free'|'4n'|'8n'|'8d'|'8t'|'16n';reverbWet:number;chorusWet:number;phaserWet:number};
+export type TrackFx={insertGraph?:InsertCable[];inserts?:FxInsert[];graph?:Cable[];order:FxKind[];enabled:FxKind[];gain:number;eq:number;drive:number;threshold:number;ratio:number;delayTime:number;feedback:number;delayWet:number;sync:'free'|'4n'|'8n'|'8d'|'8t'|'16n';reverbWet:number;chorusWet:number;phaserWet:number};
 export const trackFxDefaults:TrackFx={order:[...fxKinds],enabled:[],gain:1,eq:0,drive:.3,threshold:-18,ratio:3,delayTime:.3,feedback:.3,delayWet:.3,sync:'free',reverbWet:.25,chorusWet:.3,phaserWet:.3};
 export const fxBounds={gain:[0,1,.01],eq:[-12,12,.5],drive:[0,1,.01],threshold:[-48,0,1],ratio:[1,12,.1],delayTime:[.01,1.5,.005],feedback:[0,.65,.01],delayWet:[0,.8,.01],reverbWet:[0,.7,.01],chorusWet:[0,.6,.01],phaserWet:[0,.6,.01]} as const;
 export type FxNumber=keyof typeof fxBounds;
@@ -16,12 +18,13 @@ export function sanitizeTrackFx(v:unknown,allowInserts=true,depth=0):TrackFx{
  if(['free','4n','8n','8d','8t','16n'].includes(String(raw.sync)))p.sync=raw.sync as TrackFx['sync'];
  if(raw.graph!==undefined)try{p.graph=validateGraph(raw.graph);}catch{/* Fall back to the previous serial topology for invalid imports. */}
  if(allowInserts&&depth<2&&Array.isArray(raw.inserts)){const ids=new Set<number>();p.inserts=[];for(const item of raw.inserts.slice(0,depth===0?4:2)){if(!item||!Number.isSafeInteger(item.id)||item.id<1||ids.has(item.id)||typeof item.name!=='string'||!item.patch||typeof item.patch!=='object')continue;ids.add(item.id);p.inserts.push({id:item.id,name:item.name.slice(0,40)||'DSP 子图',patch:sanitizeTrackFx(item.patch,true,depth+1)});}}
+ if(raw.insertGraph!==undefined)try{p.insertGraph=validateInsertGraph(raw.insertGraph,p.inserts??[]);}catch{/* Invalid or stale instance routing restores legacy serial routing. */}
  return p;
 }
 export const TRACK_COUNT=10;
 export function sanitizeTrackFxList(v:unknown):TrackFx[]{return Array.from({length:TRACK_COUNT},(_,i)=>sanitizeTrackFx(Array.isArray(v)?v[i]:undefined));}
 export function fxDelay(p:TrackFx,bpm:number){const division={'4n':1,'8n':.5,'8d':.75,'8t':1/3,'16n':.25};return Math.max(.01,Math.min(1.5,p.sync==='free'?p.delayTime:60/Math.max(30,Math.min(240,Number.isFinite(bpm)?bpm:120))*division[p.sync]));}
-export const rackKey=(p:TrackFx)=>p.order.filter(k=>p.enabled.includes(k)).join(',')+(p.graph?':'+JSON.stringify(p.graph):'')+(p.inserts?.length?':inserts:'+JSON.stringify(p.inserts):'');
+export const rackKey=(p:TrackFx)=>p.order.filter(k=>p.enabled.includes(k)).join(',')+(p.graph?':'+JSON.stringify(p.graph):'')+(p.inserts?.length?':inserts:'+JSON.stringify(p.inserts):'')+(p.insertGraph?':insertGraph:'+JSON.stringify(p.insertGraph):'');
 export function moveFx(p:TrackFx,key:FxKind,delta:number){const order=[...p.order],i=order.indexOf(key),j=Math.max(0,Math.min(order.length-1,i+delta));if(i<0||i===j)return p;order.splice(i,1);order.splice(j,0,key);return {...p,order};}
 
 export function validateGraph(raw:unknown):Cable[]{if(!Array.isArray(raw)||raw.length>40)throw Error('无效连接数量');const ports:Port[]=['input',...fxKinds,'output'],seen=new Set<string>();const edges:Cable[]=raw.map((e:Cable)=>{if(!e||!ports.includes(e.from)||!ports.includes(e.to)||e.from==='output'||e.to==='input'||e.from===e.to||seen.has(e.from+'>'+e.to))throw Error('无效连接');seen.add(e.from+'>'+e.to);return {from:e.from,to:e.to};});const visiting=new Set<Port>(),done=new Set<Port>();const walk=(p:Port)=>{if(visiting.has(p))throw Error('禁止反馈环');if(done.has(p))return;visiting.add(p);for(const e of edges)if(e.from===p)walk(e.to);visiting.delete(p);done.add(p);};for(const p of ports)walk(p);const reachable=new Set<Port>();const reach=(p:Port)=>{if(reachable.has(p))return;reachable.add(p);for(const e of edges)if(e.from===p)reach(e.to);};reach('input');if(!reachable.has('output'))throw Error('需要至少一条输入到输出的路径');return edges;}
@@ -30,3 +33,25 @@ export function serialGraph(p:TrackFx):Cable[]{const ports:Port[]=['input',...p.
 export function instantiateFx(p:TrackFx,name:string,raw:unknown):TrackFx{const items=p.inserts??[];if(items.length>=4)throw Error('每轨最多 4 个独立 DSP 子图');return sanitizeTrackFx({...p,inserts:[...items,{id:Math.max(0,...items.map(i=>i.id))+1,name,patch:sanitizeTrackFx(raw,true,1)}]});}
 
 export function editFxInsert(p:TrackFx,path:readonly number[],fn:(patch:TrackFx)=>TrackFx|null):TrackFx{if(!path.length)throw Error('缺少实例路径');const [id,...rest]=path;if(!p.inserts?.some(i=>i.id===id))throw Error('子图不存在');return {...p,inserts:p.inserts.flatMap(i=>{if(i.id!==id)return [i];const next=rest.length?editFxInsert(i.patch,rest,fn):fn(i.patch);return next?[{...i,patch:next}]:[];})};}
+
+/** Independent audio ports for the insert stage; legacy projects use the serial chain. */
+export function insertPort(id:number):InsertPort{return `insert:${id}`;}
+export function serialInsertGraph(items:readonly FxInsert[]):InsertCable[]{
+ const ports:InsertPort[]=['input',...items.map(i=>insertPort(i.id)),'output'];
+ return ports.slice(1).map((to,i)=>({from:ports[i],to}));
+}
+export function parallelInsertGraph(items:readonly FxInsert[]):InsertCable[]{
+ return items.length?items.flatMap(i=>[{from:'input' as const,to:insertPort(i.id)},{from:insertPort(i.id),to:'output' as const}]):[{from:'input',to:'output'}];
+}
+export function validateInsertGraph(raw:unknown,items:readonly FxInsert[]):InsertCable[]{
+ if(!Array.isArray(raw)||raw.length>40)throw Error('子图接线数量无效');
+ const ports=new Set<InsertPort>(['input','output',...items.map(i=>insertPort(i.id))]),seen=new Set<string>();
+ const edges:InsertCable[]=raw.map(e=>{if(!e||!ports.has(e.from)||!ports.has(e.to)||e.from==='output'||e.to==='input'||e.from===e.to||seen.has(e.from+'>'+e.to))throw Error('子图端口无效或重复接线');seen.add(e.from+'>'+e.to);return {from:e.from,to:e.to};});
+ const visiting=new Set<InsertPort>(),done=new Set<InsertPort>();
+ const walk=(p:InsertPort)=>{if(visiting.has(p))throw Error('禁止子图反馈环');if(done.has(p))return;visiting.add(p);for(const e of edges)if(e.from===p)walk(e.to);visiting.delete(p);done.add(p);};
+ for(const p of ports)walk(p);
+ const reachable=new Set<InsertPort>();const reach=(p:InsertPort)=>{if(reachable.has(p))return;reachable.add(p);for(const e of edges)if(e.from===p)reach(e.to);};reach('input');
+ if(!reachable.has('output'))throw Error('需要保留至少一条子图输入到输出的路径');
+ return edges;
+}
+export function insertRoutes(p:TrackFx):InsertCable[]{return p.insertGraph??serialInsertGraph(p.inserts??[]);}
