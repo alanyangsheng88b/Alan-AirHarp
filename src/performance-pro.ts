@@ -10,13 +10,26 @@ export class FrameMonitor{
 type TimerExt={TIME_ELAPSED_EXT:number;GPU_DISJOINT_EXT:number};
 /** Non-blocking WebGL2 timer; never substitute CPU duration for GPU duration. */
 export class GpuTimer{
- private ext:TimerExt|null;private pending:WebGLQuery|null=null;private active=false;private value:number|null=null;private measuredAt=0;private next=0;
+ private ext:TimerExt|null;private pending:WebGLQuery|null=null;private active=false;private value:number|null=null;private measuredAt=0;private next=0;private lost=false;
  private gl:WebGL2RenderingContext;
  constructor(gl:WebGL2RenderingContext){this.gl=gl;this.ext=gl.getExtension('EXT_disjoint_timer_query_webgl2') as TimerExt|null;}
- begin(now:number){const e=this.ext,g=this.gl;if(!e||g.isContextLost())return;try{if(g.getParameter(e.GPU_DISJOINT_EXT)){this.value=null;if(this.pending){g.deleteQuery(this.pending);this.pending=null;}return;}if(this.pending&&g.getQueryParameter(this.pending,g.QUERY_RESULT_AVAILABLE)){this.value=Number(g.getQueryParameter(this.pending,g.QUERY_RESULT))/1e6;this.measuredAt=now;g.deleteQuery(this.pending);this.pending=null;}if(this.pending||now<this.next||g.getQuery(e.TIME_ELAPSED_EXT,g.CURRENT_QUERY))return;const q=g.createQuery();if(q){g.beginQuery(e.TIME_ELAPSED_EXT,q);this.pending=q;this.active=true;this.next=now+250;}}catch{this.value=null;}}
- end(){if(!this.active||!this.ext)return;try{this.gl.endQuery(this.ext.TIME_ELAPSED_EXT);}finally{this.active=false;}}
- snapshot(now:number){return {supported:!!this.ext,ms:this.value!==null&&now-this.measuredAt<2000?this.value:null};}
- dispose(){if(this.active)this.end();if(this.pending)this.gl.deleteQuery(this.pending);this.pending=null;this.value=null;}
+ private discard(){const q=this.pending;this.pending=null;this.active=false;if(q&&!this.gl.isContextLost()){try{this.gl.deleteQuery(q);}catch{/* context may have been lost */}}}
+ begin(now:number){
+  const g=this.gl;if(g.isContextLost()){this.lost=true;this.pending=null;this.active=false;this.value=null;return;}
+  if(this.lost){this.lost=false;this.ext=g.getExtension('EXT_disjoint_timer_query_webgl2') as TimerExt|null;this.next=0;}
+  const e=this.ext;if(!e||this.active)return;
+  let q:WebGLQuery|null=null;
+  try{
+   if(g.getParameter(e.GPU_DISJOINT_EXT)){this.value=null;this.discard();return;}
+   if(this.pending&&g.getQueryParameter(this.pending,g.QUERY_RESULT_AVAILABLE)){const ms=Number(g.getQueryParameter(this.pending,g.QUERY_RESULT))/1e6;this.value=Number.isFinite(ms)&&ms>=0?ms:null;this.measuredAt=now;this.discard();}
+   if(this.pending||now<this.next||g.getQuery(e.TIME_ELAPSED_EXT,g.CURRENT_QUERY))return;
+   q=g.createQuery();if(!q)return;
+   g.beginQuery(e.TIME_ELAPSED_EXT,q);this.pending=q;this.active=true;this.next=now+250;
+  }catch{this.value=null;if(q&&!this.pending){try{g.deleteQuery(q);}catch{/* context loss */}}else this.discard();}
+ }
+ end(){if(!this.active||!this.ext)return;try{this.gl.endQuery(this.ext.TIME_ELAPSED_EXT);}catch{this.value=null;this.discard();}finally{this.active=false;}}
+ snapshot(now:number){return {supported:!!this.ext,ms:!this.gl.isContextLost()&&this.value!==null&&now-this.measuredAt<2000?this.value:null};}
+ dispose(){if(this.active)this.end();this.discard();this.value=null;this.next=0;}
 }
 
 export type PerformancePoint={time:number;mode:string;rafFps:number|null;paintFps:number|null;paintP95:number|null;cpuP95:number|null;gpuMs:number|null;vjFps:number|null;resolution:number|null;heapBytes:number|null;signals:{track:number;rate:number;endFrame:number;samples:number;gaps:number;error:string|null}[]};

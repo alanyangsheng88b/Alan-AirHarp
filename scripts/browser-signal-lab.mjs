@@ -24,6 +24,21 @@ try{
    await ctx.resume();await captured;return {rate:ctx.sampleRate,blocks};
   }finally{await ctx.close();}
  });
+ const rc=await page.evaluate(async()=>{
+  const rate=48000,ctx=new OfflineAudioContext(2,4800,rate);
+  await ctx.audioWorklet.addModule('/worklets/digital-rc-processor.js');
+  const node=new AudioWorkletNode(ctx,'alan-digital-rc',{numberOfInputs:0,numberOfOutputs:1,outputChannelCount:[2],processorOptions:{frequency:100,duty:.25,tau:.001}});
+  node.connect(ctx.destination);const b=await ctx.startRendering();
+  node.disconnect();node.port.close();
+  return {rate:b.sampleRate,input:Array.from(b.getChannelData(0)),output:Array.from(b.getChannelData(1))};
+ });
+ assert.equal(rc.input.length,4800);assert.equal(rc.output.length,4800);
+ const rcMetrics=measureScope(Float32Array.from(rc.input),rc.rate);
+ assert.ok(Math.abs(rcMetrics.frequency-100)<.2);assert.ok(Math.abs(rcMetrics.duty-.25)<.005);
+ const alpha=-Math.expm1(-1/(rc.rate*.001));let prior=0,maxError=0;
+ for(let i=0;i<rc.output.length;i++){const expected=prior+alpha*(rc.input[i]-prior);maxError=Math.max(maxError,Math.abs(rc.output[i]-expected));prior=rc.output[i];}
+ assert.ok(maxError<1e-6,'actual digital RC recurrence');assert.ok(Math.max(...rc.output)>.8&&Math.max(...rc.output)<1);
+ console.log('Signal Lab 2.3 actual AudioWorklet offline RC',JSON.stringify({rate:rc.rate,frames:rc.input.length,frequency:rcMetrics.frequency,duty:rcMetrics.duty,peak:Math.max(...rc.output),maxRecurrenceError:maxError,source:'actual digital samples, not hardware voltage'}));
  const ring=new SignalRing(capture.rate);
  for(const b of capture.blocks)ring.append(b.start,b.channels.map(c=>Float32Array.from(c)));
  const f=ring.snapshot();assert.equal(f.gaps,0);assert.equal(f.channels.length,5);
