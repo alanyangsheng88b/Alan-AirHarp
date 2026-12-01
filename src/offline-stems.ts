@@ -22,7 +22,7 @@ export async function renderStem(notes:StemNote[],track:number,bars:number,barSe
  if(!legacy){
   const ctx=new OfflineAudioContext(2,Math.ceil(duration*rate),rate),unused=ctx.createGain();unused.gain.value=0;
   const rack=new TrackRack(ctx,ctx.destination,unused,unused,unused,{fx,bpm});
-  for(const n of notes)if(n.patch){const g=createEventDSP(ctx,rack.input,n.dsp,(out,dest)=>out.connect(dest));renderModularVoice(ctx,g?.input??rack.input,n.patch,n.midi,n.velocity,n.at,n.duration,undefined,bpm);}
+  for(const n of notes)if(n.patch){const g=createEventDSP(ctx,rack.input,n.dsp,(out,dest)=>out.connect(dest));renderModularVoice(ctx,g?.input??rack.input,n.patch,n.midi,n.velocity,n.at,n.duration,undefined,bpm,n.at);}
   rack.offlineMix(points);return wavPCM(await ctx.startRendering(),depth);
  }
  const context=new Tone.OfflineContext(2,duration,rate),unused=context.createGain(),dispose:(()=>void)[]=[];unused.gain.value=0;
@@ -35,7 +35,7 @@ export async function renderStem(notes:StemNote[],track:number,bars:number,barSe
  }finally{for(const fn of dispose)fn();context.dispose();}
 }
 
-function scheduleEvent(context:Tone.OfflineContext,dest:AudioNode,n:StemNote,dispose:(()=>void)[],bpm:number){const graph=createEventDSP(context,dest,n.dsp,(out,target)=>Tone.connect(out,target)),input=graph?.input??dest;if(graph)dispose.push(graph.dispose);if(n.patch)renderModularVoice(context,input,n.patch,n.midi,n.velocity,n.at,n.duration,undefined,bpm);else if(n.engine)dispose.push(scheduleOfflineLegacy(context,input,n.engine,n.sustain,n.midi,n.velocity,n.at,n.duration));else if(n.drum)dispose.push(scheduleOfflineDrum(context,input,n.drum,n.midi,n.velocity,n.at,n.duration));if(!n.patch&&n.layer?.enabled)dispose.push(scheduleSoundLayer(context,input,n.layer,n.midi,n.velocity,n.at,n.duration));}
+function scheduleEvent(context:Tone.OfflineContext,dest:AudioNode,n:StemNote,dispose:(()=>void)[],bpm:number){const graph=createEventDSP(context,dest,n.dsp,(out,target)=>Tone.connect(out,target)),input=graph?.input??dest;if(graph)dispose.push(graph.dispose);if(n.patch)renderModularVoice(context,input,n.patch,n.midi,n.velocity,n.at,n.duration,undefined,bpm,n.at);else if(n.engine)dispose.push(scheduleOfflineLegacy(context,input,n.engine,n.sustain,n.midi,n.velocity,n.at,n.duration));else if(n.drum)dispose.push(scheduleOfflineDrum(context,input,n.drum,n.midi,n.velocity,n.at,n.duration));if(!n.patch&&n.layer?.enabled)dispose.push(scheduleSoundLayer(context,input,n.layer,n.midi,n.velocity,n.at,n.duration));}
 export type ProjectTrack={track:number;fx:TrackFx;mix:StemMix&{bus?:number;delaySend?:number;reverbSend?:number}};
 /** All supported events share the same offline context, master and FX sends. */
 export async function renderProjectMix(notes:StemNote[],tracks:ProjectTrack[],bars:number,barSeconds:number,bpm:number,keys:Keyframe[],master:MasterSnapshot,levels:readonly number[],rate=44100,depth:PCMDepth=16,bus?:0|1){
