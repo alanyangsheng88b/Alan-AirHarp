@@ -46,3 +46,35 @@ export function fillAnatomyKick(samples:Float32Array,rate:number,raw:AnatomyKick
  const p=sanitizeAnatomyKick(raw),a=1-Math.exp(-2*Math.PI*Math.min(rate*.45,p.cutoff)/rate);let y=0;
  for(let i=0;i<samples.length;i++){const t=i/rate;y+=a*(anatomyKickSample(t,p)-y);samples[i]=i===samples.length-1?0:y*Math.min(1,Math.max(0,velocity))*.45*Math.min(1,Math.max(0,(samples.length-1-i)/(rate*.002)));}
 }
+
+
+/** Original four-bar teaching phrases. All events are normal, editable project nodes. */
+export const anatomyPhraseBars=4;
+export type AnatomyPhraseEvent={track:number;bar:number;step:number;midi:number;velocity:number;length:number};
+export function arrangeAnatomyPreset(index:number):AnatomyPhraseEvent[]{
+ const preset=anatomyPresets[index];if(!preset)return [];
+ const events:AnatomyPhraseEvent[]=[];
+ const melodicIntervals=[0,0,3,7,0,5,3,7];
+ for(let bar=0;bar<anatomyPhraseBars;bar++)for(const [track,layer] of preset.layers.entries()){
+  const sound:string=layer.sound,melodic=sound==='bass'||sound==='synth'||sound==='pluck',metal=sound==='hat'||sound==='open';
+  const steps=new Set<number>(layer.steps);
+  if(bar===0&&melodic&&index!==6){for(const step of steps)if(step%4!==0&&step>=8)steps.delete(step);}
+  if(bar===3&&index!==6){if(sound==='snare'||sound==='clap'){steps.add(14);steps.add(15);}else if(sound==='kick'&&index!==1&&index!==3)steps.add(15);else if(metal)steps.add(15);}
+  if(bar===2&&sound==='kick'&&index===4)steps.add(13);
+  for(const [n,step] of [...steps].sort((a,b)=>a-b).entries()){
+   const rootOffset=bar===2?3:bar===3?-2:0;
+   const midi=melodic?layer.midi+rootOffset+melodicIntervals[(n+bar*2)%melodicIntervals.length]:layer.midi;
+   const velocity=metal?(step%4===0?.52:step%2===0?.42:.28):sound==='kick'?(step%4===0?.88:.69):melodic?(n%2===0?.65:.48):step>=14&&bar===3?.55:.78;
+   const length=melodic?(index===6?.42:sound==='bass'?.09:.105):sound==='kick'?.22:sound==='open'?.12:.045;
+   events.push({track,bar,step,midi,velocity,length});
+  }
+ }
+ return events;
+}
+export function anatomyPresetKick(index:number):AnatomyKick{
+ const style:Partial<AnatomyKick>[]=[
+  {hz:midiHz(29),duration:.30,drive:3},{hz:midiHz(36),duration:.19,drive:1.3},{hz:midiHz(29),duration:.25,drive:2.5},
+  {hz:midiHz(36),duration:.18,drive:1.1},{hz:midiHz(29),duration:.27,drive:2},{hz:midiHz(36),duration:.13,drive:1.5},{hz:midiHz(27),duration:.42,drive:.7,pitchRatio:3,sustain:.2}
+ ];
+ return sanitizeAnatomyKick({...defaultAnatomyKick,...style[index]});
+}
