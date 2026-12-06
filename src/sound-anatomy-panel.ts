@@ -1,4 +1,4 @@
-import {beatMs,kickSample,midiHz,hardcoreLayers} from './sound-anatomy-model';
+import {beatMs,kickSample,midiHz} from './sound-anatomy-model';
 import type {AudioEngine} from './audio-engine';
 import * as Tone from 'tone';
 type EventView={track:number;phase:number;bar?:number;muted:boolean;velocity:number};
@@ -8,7 +8,9 @@ const hues:Record<string,string>={kick:'#c67555',clap:'#54b5bc',snare:'#54b5bc',
 export class SoundAnatomyPanel{
  readonly root=document.createElement('details');
  private scene:HTMLCanvasElement;private scope:HTMLCanvasElement;private status:HTMLOutputElement;private track:HTMLSelectElement;private pitch:HTMLSelectElement;private tail:HTMLInputElement;private drive:HTMLInputElement;private live:HTMLInputElement;private last=0;private subscribed=false;private pulses=new Map<number,number>();private wave=new Float32Array(2048);private scratch=new Float32Array(2048);
- constructor(private audio:AudioEngine,private snapshot:()=>Snapshot,preset:()=>void){
+ private audio:AudioEngine;private snapshot:()=>Snapshot;
+ constructor(audio:AudioEngine,snapshot:()=>Snapshot,preset:()=>void){
+  this.audio=audio;this.snapshot=snapshot;
   this.root.className='rl-anatomy';this.root.style.cssText='position:relative;min-width:0;box-sizing:border-box;padding:12px;margin:8px 0;background:#121923;color:#f4efe4;border:1px solid #39414a;border-radius:10px';
   this.root.innerHTML='<summary style="cursor:pointer;font-weight:700">声音解剖 · SOUND ANATOMY</summary><div style="display:grid;gap:10px;margin-top:12px"><div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px"><strong style="font-size:20px">节奏分层 / SOUND LAYERS</strong><output data-status></output></div><button type="button" data-preset>载入原创 Hardcore 180 教学节奏（替换节奏工程，可撤销）</button><canvas data-scene aria-label="轨道分层与节拍格" style="width:100%;height:300px;display:block"></canvas><strong>底鼓解剖 / KICK ANATOMY</strong><div style="display:flex;flex-wrap:wrap;gap:10px"><label>模型鼓尾 <select data-pitch><option value="29">F1</option><option value="27">E♭1</option><option value="36">C2</option></select></label><label>尾长 ms <input data-tail type="range" min="60" max="500" value="300"></label><label>失真 <input data-drive type="range" min="1" max="8" value="3"></label></div><label><input type="checkbox" data-live> 实测轨道后级波形 <select data-track aria-label="实测轨道"></select></label><canvas data-scope aria-label="底鼓模型或实测波形" style="width:100%;height:150px;display:block"></canvas><small data-description></small><small>分层闪动来自 Transport 调度事件，不等同于实际输出电平。16 格为编排概览，不显示全部微时序、复节奏与概率变化。模型参数只改变教学波形，不改动工程音源。</small></div>';
   this.scene=this.root.querySelector('[data-scene]')!;this.scope=this.root.querySelector('[data-scope]')!;this.status=this.root.querySelector('[data-status]')!;this.track=this.root.querySelector('[data-track]')!;this.pitch=this.root.querySelector('[data-pitch]')!;this.tail=this.root.querySelector('[data-tail]')!;this.drive=this.root.querySelector('[data-drive]')!;this.live=this.root.querySelector('[data-live]')!;
