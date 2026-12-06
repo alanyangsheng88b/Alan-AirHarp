@@ -12,7 +12,7 @@ import type {AudioEngine} from './audio-engine';
 import type {Vec2} from './harp/geometry';
 import './rhythm.css';
 import {SoundAnatomyPanel} from './sound-anatomy-panel';
-import {hardcoreLayers} from './sound-anatomy-model';
+import {anatomyPresets} from './sound-anatomy-model';
 
 type Sound='kick'|'snare'|'hat'|'pluck'|'clap'|'open'|'tom'|'rim'|'bell'|'bass'|'synth';
 const instruments:Sound[]=['kick','snare','clap','hat','open','tom','rim','bell','bass','synth'];
@@ -47,7 +47,7 @@ export class RhythmLab{
   this.root=document.createElement('div');this.root.className='rhythm-lab rl-warm';this.root.hidden=true;
   this.root.innerHTML='<canvas class="rl-stage-canvas" aria-label="圆形节拍盘"></canvas><section class="rl-piano-panel"><header><b>♫ 旋律编辑 · Piano Roll</b><span>拖动音符 · 右边缘调时值 · 下方调力度</span></header><canvas class="rl-piano-canvas" aria-label="钢琴卷帘与力度编辑"></canvas></section><div class="rhythm-controls"></div>';
   stage.append(this.root);this.canvas=this.root.querySelector('canvas')!;this.ctx=this.canvas.getContext('2d')!;this.controls=this.root.querySelector<HTMLDivElement>('.rhythm-controls')!;this.piano=this.root.querySelector<HTMLCanvasElement>('.rl-piano-canvas')!;this.pianoCtx=this.piano.getContext('2d')!;
-  this.reset();this.renderControls();this.bind();this.anatomy=new SoundAnatomyPanel(this.audio,()=>({bpm:this.bpm,meter:this.p.meter,phase:wrap(this.timelinePosition),bar:Math.min(this.phraseBars-1,Math.floor(this.timelinePosition)),playing:this.playing,sounds:this.p.sounds,events:[...this.p.nodes,...this.p.notes,...this.expandedClips()],solo:this.p.sounds.map((_,i)=>!!this.p.mix?.[i]?.solo),muted:this.p.sounds.map((_,i)=>!!this.p.mix?.[i]?.mute)}),()=>this.loadAnatomyPreset());this.root.prepend(this.anatomy.root);this.piano.addEventListener('pointerdown',e=>{e.stopPropagation();this.piano.setPointerCapture(e.pointerId);this.pianoGrab('p'+e.pointerId,this.pianoPoint(e));});this.piano.addEventListener('pointermove',e=>{e.stopPropagation();this.pianoMove('p'+e.pointerId,this.pianoPoint(e));});for(const ev of ['pointerup','pointercancel','lostpointercapture'])this.piano.addEventListener(ev,e=>{e.stopPropagation();this.pianoRelease('p'+(e as PointerEvent).pointerId,ev!=='pointerup');});
+  this.reset();this.renderControls();this.bind();this.anatomy=new SoundAnatomyPanel(this.audio,()=>({bpm:this.bpm,meter:this.p.meter,phase:wrap(this.timelinePosition),bar:Math.min(this.phraseBars-1,Math.floor(this.timelinePosition)),playing:this.playing,sounds:this.p.sounds,events:[...this.p.nodes,...this.p.notes,...this.expandedClips()],solo:this.p.sounds.map((_,i)=>!!this.p.mix?.[i]?.solo),muted:this.p.sounds.map((_,i)=>!!this.p.mix?.[i]?.mute),volume:this.p.sounds.map((_,i)=>this.p.mix?.[i]?.volume??1)}),index=>this.loadAnatomyPreset(index),{unlock:()=>this.unlock(),mix:(track,key,value)=>this.anatomyMix(track,key,value),step:(track,step)=>this.anatomyStep(track,step),play:()=>void this.toggle(),stop:()=>this.stop(),undo:()=>this.recall(false),redo:()=>this.recall(true)});this.root.prepend(this.anatomy.root);this.piano.addEventListener('pointerdown',e=>{e.stopPropagation();this.piano.setPointerCapture(e.pointerId);this.pianoGrab('p'+e.pointerId,this.pianoPoint(e));});this.piano.addEventListener('pointermove',e=>{e.stopPropagation();this.pianoMove('p'+e.pointerId,this.pianoPoint(e));});for(const ev of ['pointerup','pointercancel','lostpointercapture'])this.piano.addEventListener(ev,e=>{e.stopPropagation();this.pianoRelease('p'+(e as PointerEvent).pointerId,ev!=='pointerup');});
   this.canvas.addEventListener('pointerdown',e=>{e.stopPropagation();this.canvas.setPointerCapture(e.pointerId);this.grab('p'+e.pointerId,this.pointer(e));});
   this.canvas.addEventListener('pointermove',e=>{e.stopPropagation();this.move('p'+e.pointerId,this.pointer(e));});
   for(const ev of ['pointerup','pointercancel','lostpointercapture'])this.canvas.addEventListener(ev,e=>{e.stopPropagation();this.release('p'+(e as PointerEvent).pointerId,ev!=='pointerup');});
@@ -77,12 +77,15 @@ export class RhythmLab{
   const first=this.p.nodes.filter(n=>n.track===0);
   first.forEach((n,i)=>{const e=this.event(n.phase,0,melody[i%melody.length]);if(this.phraseBars>1)e.bar=0;e.link=n.id;this.p.notes.push(e);});
  }
- private loadAnatomyPreset(){
-  if(!window.confirm('载入 180 BPM Hardcore 教学节奏？当前节奏工程将被替换，可使用撤销恢复。'))return;
-  this.stop();this.checkpoint();this.p={bpm:180,meter:'4/4',density:4,ratio:'single',scale:'chromatic',swing:0,snap:true,linked:false,metro:false,loop:true,sounds:hardcoreLayers.map(l=>l.sound),nodes:[],notes:[],gridSteps:16,bars:1};
+ openAnatomy(){if(!this.anatomy)return;this.setWorkspace('performance');this.anatomy.root.open=true;this.anatomy.root.scrollIntoView({block:'start'});}
+ private anatomyMix(track:number,key:'mute'|'solo'|'volume',value:boolean|number){if(!Number.isInteger(track)||track<0||track>=10)return;this.checkpoint();this.ensureTracks();const m=this.p.mix![track];if(key==='volume')m.volume=clamp(Number(value),0,1);else m[key]=Boolean(value);this.syncControls();}
+ private anatomyStep(track:number,step:number){if(track<0||track>=10||step<0||step>=16)return;if(this.steps!==16||this.trackSteps(track)!==16){this.message('声音解剖格编辑仅支持 16 步轨道，请使用原有 Sequencer 编辑其他步数。');return;}const bar=Math.min(this.phraseBars-1,Math.floor(this.timelinePosition));const existing=this.p.nodes.find(e=>e.track===track&&(e.bar===undefined||e.bar===bar)&&Math.abs(e.phase-step/16)<1e-6);if(!existing&&this.p.nodes.length>=640)return;this.checkpoint();if(existing)existing.muted=!existing.muted;else{const e=this.event(step/16,track,60);if(this.phraseBars>1)e.bar=bar;this.p.nodes.push(e);}this.track=track;this.selected=null;this.syncControls();}
+ private loadAnatomyPreset(index=0){const preset=anatomyPresets[index];if(!preset)return;
+  if(!window.confirm('载入 '+preset.name+' 教学节奏？当前节奏工程将被替换，可使用撤销恢复。'))return;
+  this.stop();this.checkpoint();this.p={bpm:preset.bpm,meter:'4/4',density:4,ratio:'single',scale:'chromatic',swing:0,snap:true,linked:false,metro:false,loop:true,sounds:preset.layers.map(l=>l.sound),nodes:[],notes:[],gridSteps:16,bars:1};
   this.ensureTracks();this.p.mix!.forEach(m=>m.volume=.55);
-  for(const [track,layer] of hardcoreLayers.entries())for(const step of layer.steps){const e=this.event(step/16,track,layer.midi);e.velocity=layer.sound==='hat'?.45:.8;e.length=layer.sound==='kick'?.22:layer.sound==='synth'?.11:.045;this.p.nodes.push(e);}
-  this.track=0;this.editBar=0;this.viewBars=1;this.selected=null;this.selection.clear();this.grips.clear();this.pianoGrips.clear();this.resetTransport();this.syncControls();this.message('180 BPM Hardcore 教学节奏已载入 · F1 鼓尾目标 · 16 步');
+  for(const [track,layer] of preset.layers.entries())for(const step of layer.steps){const e=this.event(step/16,track,layer.midi);e.velocity=layer.sound==='hat'?.45:.8;e.length=layer.sound==='kick'?.22:layer.sound==='synth'?.11:.045;this.p.nodes.push(e);}
+  this.track=0;this.editBar=0;this.viewBars=1;this.selected=null;this.selection.clear();this.grips.clear();this.pianoGrips.clear();this.resetTransport();this.syncControls();this.message(preset.bpm+' BPM '+preset.name+' 教学节奏已载入 · 16 步');
  }
  private renderControls(){
   const options=(xs:string[])=>xs.map(x=>'<option>'+x+'</option>').join('');

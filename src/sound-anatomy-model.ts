@@ -14,3 +14,13 @@ export const hardcoreLayers=[
  {sound:'hat',label:'踩镲',color:'#d7b773',steps:[2,3,6,7,10,11,14,15],midi:60},
  {sound:'synth',label:'合成器',color:'#a68bd4',steps:[0,4,7,10],midi:65},
 ] as const;
+
+export const anatomyPresets=[
+ {name:'Hardcore',bpm:180,layers:hardcoreLayers},
+ {name:'House',bpm:124,layers:[{sound:'kick',steps:[0,4,8,12],midi:60},{sound:'clap',steps:[4,12],midi:60},{sound:'hat',steps:[2,6,10,14],midi:60},{sound:'bass',steps:[2,6,9,14],midi:48}]},
+ {name:'Techno',bpm:136,layers:[{sound:'kick',steps:[0,4,8,12],midi:60},{sound:'rim',steps:[3,11],midi:60},{sound:'hat',steps:[0,2,4,6,8,10,12,14,15],midi:60},{sound:'bass',steps:[1,5,9,13],midi:48}]},
+ {name:'Trance',bpm:138,layers:[{sound:'kick',steps:[0,4,8,12],midi:60},{sound:'clap',steps:[4,12],midi:60},{sound:'hat',steps:[2,6,10,14],midi:60},{sound:'bass',steps:[2,6,10,14],midi:48},{sound:'synth',steps:[1,3,5,7,9,11,13,15],midi:69}]},
+ {name:'Dubstep',bpm:140,layers:[{sound:'kick',steps:[0,3,10],midi:60},{sound:'snare',steps:[8],midi:60},{sound:'hat',steps:[0,2,6,9,12,15],midi:60},{sound:'bass',steps:[0,6,10,14],midi:48}]},
+ {name:'Drum & Bass',bpm:174,layers:[{sound:'kick',steps:[0,10],midi:60},{sound:'snare',steps:[4,12],midi:60},{sound:'hat',steps:[0,2,4,6,8,10,12,14,15],midi:60},{sound:'bass',steps:[0,3,8,11],midi:48}]},
+ {name:'Ambient',bpm:65,layers:[{sound:'kick',steps:[0],midi:60},{sound:'open',steps:[8],midi:60},{sound:'synth',steps:[0,8],midi:64},{sound:'bass',steps:[0],midi:48}]}
+] as const;

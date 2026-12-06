@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {beatMs,kickSample,midiHz,hardcoreLayers} from '../src/sound-anatomy-model.ts';
+import {beatMs,kickSample,midiHz,hardcoreLayers,anatomyPresets} from '../src/sound-anatomy-model.ts';
 test('180 BPM and reference kick tail tuning',()=>{
  assert.ok(Math.abs(beatMs(180)-333.333333)<.001);
  assert.ok(Math.abs(midiHz(29)-43.6535)<.001);
@@ -22,3 +22,5 @@ test('hardcore layers have legal distinct sixteenth steps',()=>{
   assert.ok(layer.steps.every(n=>Number.isInteger(n)&&n>=0&&n<16));
  }
 });
+
+test('all seven anatomy presets have valid tempo and 16-step layers',()=>{assert.equal(anatomyPresets.length,7);for(const p of anatomyPresets){assert.ok(p.bpm>=30&&p.bpm<=240);assert.ok(p.layers.length<=10);for(const l of p.layers){assert.equal(new Set(l.steps).size,l.steps.length);assert.ok(l.steps.every(s=>Number.isInteger(s)&&s>=0&&s<16));}}});

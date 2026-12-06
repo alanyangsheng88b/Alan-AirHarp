@@ -1,3 +1,4 @@
+import {kickSample} from './sound-anatomy-model';
 import {renderModularVoice} from './modular-voice';
 import type {TransportVoiceHandle} from './transport-dispatch.ts';
 import type {ModularPatch} from './modular-model';
@@ -337,6 +338,13 @@ export class AudioEngine {
   auditionModular(track:number,p:ModularPatch){const dest=this.trackInput(track);if(!dest||this.audioState!=='running')return false;renderModularVoice(Tone.getContext(),dest,p,60,.75,Tone.immediate()+.035,p.sequence?.length||p.stepModes?Math.min(32,Math.max(.8,(p.stepModes?8:p.sequence?.length??8)*sequencePeriod(p,this.fxBpm))):.8,this.modularMonitor(track),this.fxBpm);return true;}
   auditionTrackNote(track:number,midi:number){if(!this.started||this.audioState!=='running')return false;this.pluckAt(midi,.5,260,Tone.now()+.03,undefined,track);return true;}
   setTrackPan(track:number,pan:number){this.trackRacks[track]?.setPan(Math.max(-1,Math.min(1,pan)));}
+  auditionAnatomyKick(hz:number, duration:number, drive:number, track?:number){
+    if(!this.started||this.audioState!=='running')return null;
+    const ctx=Tone.getContext(),buffer=ctx.createBuffer(1,Math.ceil(ctx.sampleRate*duration),ctx.sampleRate),samples=buffer.getChannelData(0);
+    for(let i=0;i<samples.length;i++)samples[i]=kickSample(i/ctx.sampleRate,hz,duration,drive)*.45;
+    const source=ctx.createBufferSource();source.buffer=buffer;Tone.connect(source,this.trackInput(track)??this.voiceBus);
+    source.onended=()=>source.disconnect();source.start(Tone.immediate()+.01);return source;
+  }
   readTrackSpectrum(track:number,buffer:Float32Array<ArrayBuffer>){if(!this.started||this.audioState!=='running')return false;const tap=this.analysisTap('track'+track+'post',buffer.length*2,'mono','rhythm-spectrum');if(!tap)return false;tap.getFloatFrequencyData(buffer);return true;}
   private trackInput(track?:number){return track!==undefined&&Number.isInteger(track)?this.trackRacks[track]?.input:undefined;}
   private routeVoice(voice:Voice,track?:number,destination?:GainNode){const input=destination??this.trackInput(track)??this.voiceBus;if((this.voiceRoutes.get(voice)??this.voiceBus)===input)return;voice.output.disconnect();Tone.connect(voice.output,input);this.voiceRoutes.set(voice,input);}
