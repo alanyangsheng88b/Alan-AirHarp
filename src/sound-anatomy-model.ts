@@ -44,5 +44,5 @@ export function anatomyKickSample(t:number,p:AnatomyKick){
 }
 export function fillAnatomyKick(samples:Float32Array,rate:number,raw:AnatomyKick,velocity=1){
  const p=sanitizeAnatomyKick(raw),a=1-Math.exp(-2*Math.PI*Math.min(rate*.45,p.cutoff)/rate);let y=0;
- for(let i=0;i<samples.length;i++){const t=i/rate;y+=a*(anatomyKickSample(t,p)-y);samples[i]=y*Math.min(1,Math.max(0,velocity))*.45*Math.min(1,Math.max(0,(samples.length-1-i)/(rate*.002)));}
+ for(let i=0;i<samples.length;i++){const t=i/rate;y+=a*(anatomyKickSample(t,p)-y);samples[i]=i===samples.length-1?0:y*Math.min(1,Math.max(0,velocity))*.45*Math.min(1,Math.max(0,(samples.length-1-i)/(rate*.002)));}
 }
