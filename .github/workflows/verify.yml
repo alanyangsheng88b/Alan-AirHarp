@@ -97,6 +97,7 @@ jobs:
             if timeout 90s node scripts/browser-daw-pro.mjs; then echo 'PASS scripts/browser-daw-pro.mjs'; else echo 'FAIL scripts/browser-daw-pro.mjs'; failed=1; fi
           fi
           if [ "${{ matrix.suite }}" = 'mobile-studio' ]; then
+            if timeout 150s node scripts/browser-music-anatomy.mjs; then echo 'PASS scripts/browser-music-anatomy.mjs'; else echo 'FAIL scripts/browser-music-anatomy.mjs'; failed=1; fi
             if timeout 120s node scripts/browser-mobile-layout.mjs; then echo 'PASS scripts/browser-mobile-layout.mjs'; else echo 'FAIL scripts/browser-mobile-layout.mjs'; failed=1; fi
             if timeout 170s node scripts/browser-smoke.mjs; then echo 'PASS scripts/browser-smoke.mjs'; else echo 'FAIL scripts/browser-smoke.mjs'; failed=1; fi
             if timeout 90s node scripts/browser-sound-lab.mjs; then echo 'PASS scripts/browser-sound-lab.mjs'; else echo 'FAIL scripts/browser-sound-lab.mjs'; failed=1; fi
