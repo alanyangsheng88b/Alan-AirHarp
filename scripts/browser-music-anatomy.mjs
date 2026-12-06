@@ -11,12 +11,13 @@ try{
   await page.locator('[data-workspace=anatomy]').click();
   const panel=page.locator('.music-anatomy');
   await panel.locator('[data-style]').selectOption('0');
+  page.once('dialog',dialog=>dialog.accept());
   await panel.locator('[data-preset]').click();
   await page.waitForFunction(()=>document.querySelector('.music-anatomy [data-track] option')?.textContent?.includes('底鼓'));
   await panel.locator('[data-track]').selectOption('0');
   await panel.locator('[data-auto-apply]').check();
   await panel.locator('[data-tail]').evaluate(el=>{el.value='240';el.dispatchEvent(new Event('input'));el.dispatchEvent(new Event('change'));});
-  await page.waitForFunction(()=>Math.abs(window.__airHarpTest.fullProject().external.rhythm.mix[0].anatomyKick.duration-.24)<.0001);
+  await page.waitForFunction(()=>Math.abs((window.__airHarpTest.fullProject().external.rhythm.mix?.[0]?.anatomyKick?.duration??0)-.24)<.0001);
   const dimensions=await panel.locator('[data-scene]').evaluate(c=>({width:c.clientWidth,height:c.clientHeight,overflow:document.documentElement.scrollWidth>window.innerWidth+2}));
   assert.ok(dimensions.width>100&&dimensions.height>200);
   assert.equal(dimensions.overflow,false);
