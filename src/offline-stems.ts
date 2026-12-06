@@ -1,3 +1,4 @@
+import {fillAnatomyKick,sanitizeAnatomyKick,type AnatomyKick} from './sound-anatomy-model';
 import * as Tone from 'tone';
 import type {BeatWindow} from './sequencer-pro';
 import {renderModularVoice} from './modular-voice';
@@ -11,7 +12,7 @@ import type {Patch} from './sound-design-model';
 import {createEventDSP} from './event-dsp';
 import type {NodeDSP} from './node-dsp-model';
 import {wavPCM,type PCMDepth} from './wav-pcm.ts';
-export type StemNote={track:number;at:number;duration:number;midi:number;velocity:number;tempoBpm?:number;beatWindow?:BeatWindow;dsp?:NodeDSP;layer?:Patch}&({patch:ModularPatch;engine?:never;drum?:never}|{engine:EngineType;sustain:number;patch?:never;drum?:never}|{drum:DrumKind;patch?:never;engine?:never});
+export type StemNote={track:number;at:number;duration:number;midi:number;velocity:number;tempoBpm?:number;beatWindow?:BeatWindow;dsp?:NodeDSP;layer?:Patch}&({patch:ModularPatch;engine?:never;drum?:never}|{engine:EngineType;sustain:number;patch?:never;drum?:never}|{drum:DrumKind;patch?:never;engine?:never;anatomyKick?:AnatomyKick});
 export type StemMix={volume:number;pan?:number};
 export const wav16=(buffer:AudioBuffer)=>wavPCM(buffer,16);
 export async function renderStem(notes:StemNote[],track:number,bars:number,barSeconds:number,bpm:number,fx:TrackFx,mix:StemMix,keys:Keyframe[],rate=44100,depth:PCMDepth=16,timeAtBar:(bar:number)=>number=bar=>bar*barSeconds,beatUnit=4,bpmAtBeat:(beat:number)=>number=()=>bpm){
@@ -36,7 +37,7 @@ export async function renderStem(notes:StemNote[],track:number,bars:number,barSe
  }finally{for(const fn of dispose)fn();context.dispose();}
 }
 
-function scheduleEvent(context:Tone.OfflineContext,dest:AudioNode,n:StemNote,dispose:(()=>void)[],bpm:number){const graph=createEventDSP(context,dest,n.dsp,(out,target)=>Tone.connect(out,target)),input=graph?.input??dest;if(graph)dispose.push(graph.dispose);if(n.patch)renderModularVoice(context,input,n.patch,n.midi,n.velocity,n.at,n.duration,undefined,n.tempoBpm??bpm,n.at,n.beatWindow);else if(n.engine)dispose.push(scheduleOfflineLegacy(context,input,n.engine,n.sustain,n.midi,n.velocity,n.at,n.duration));else if(n.drum)dispose.push(scheduleOfflineDrum(context,input,n.drum,n.midi,n.velocity,n.at,n.duration));if(!n.patch&&n.layer?.enabled)dispose.push(scheduleSoundLayer(context,input,n.layer,n.midi,n.velocity,n.at,n.duration));}
+function scheduleEvent(context:Tone.OfflineContext,dest:AudioNode,n:StemNote,dispose:(()=>void)[],bpm:number){const graph=createEventDSP(context,dest,n.dsp,(out,target)=>Tone.connect(out,target)),input=graph?.input??dest;if(graph)dispose.push(graph.dispose);if(n.patch)renderModularVoice(context,input,n.patch,n.midi,n.velocity,n.at,n.duration,undefined,n.tempoBpm??bpm,n.at,n.beatWindow);else if(n.engine)dispose.push(scheduleOfflineLegacy(context,input,n.engine,n.sustain,n.midi,n.velocity,n.at,n.duration));else if(n.drum==='kick'&&n.anatomyKick){const p=sanitizeAnatomyKick(n.anatomyKick),b=context.createBuffer(1,Math.ceil(context.sampleRate*p.duration),context.sampleRate);fillAnatomyKick(b.getChannelData(0),context.sampleRate,p,n.velocity);const source=context.createBufferSource();source.buffer=b;source.connect(input);source.start(n.at);dispose.push(()=>source.disconnect());}else if(n.drum)dispose.push(scheduleOfflineDrum(context,input,n.drum,n.midi,n.velocity,n.at,n.duration));if(!n.patch&&n.layer?.enabled)dispose.push(scheduleSoundLayer(context,input,n.layer,n.midi,n.velocity,n.at,n.duration));}
 export type ProjectTrack={track:number;fx:TrackFx;mix:StemMix&{bus?:number;delaySend?:number;reverbSend?:number}};
 /** All supported events share the same offline context, master and FX sends. */
 export async function renderProjectMix(notes:StemNote[],tracks:ProjectTrack[],bars:number,barSeconds:number,bpm:number,keys:Keyframe[],master:MasterSnapshot,levels:readonly number[],rate=44100,depth:PCMDepth=16,bus?:0|1,timeAtBar:(bar:number)=>number=bar=>bar*barSeconds,beatUnit=4,bpmAtBeat:(beat:number)=>number=()=>bpm){

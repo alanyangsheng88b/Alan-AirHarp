@@ -1,4 +1,4 @@
-import {kickSample} from './sound-anatomy-model';
+import {fillAnatomyKick,sanitizeAnatomyKick,type AnatomyKick} from './sound-anatomy-model';
 import {renderModularVoice} from './modular-voice';
 import type {TransportVoiceHandle} from './transport-dispatch.ts';
 import type {ModularPatch} from './modular-model';
@@ -338,12 +338,16 @@ export class AudioEngine {
   auditionModular(track:number,p:ModularPatch){const dest=this.trackInput(track);if(!dest||this.audioState!=='running')return false;renderModularVoice(Tone.getContext(),dest,p,60,.75,Tone.immediate()+.035,p.sequence?.length||p.stepModes?Math.min(32,Math.max(.8,(p.stepModes?8:p.sequence?.length??8)*sequencePeriod(p,this.fxBpm))):.8,this.modularMonitor(track),this.fxBpm);return true;}
   auditionTrackNote(track:number,midi:number){if(!this.started||this.audioState!=='running')return false;this.pluckAt(midi,.5,260,Tone.now()+.03,undefined,track);return true;}
   setTrackPan(track:number,pan:number){this.trackRacks[track]?.setPan(Math.max(-1,Math.min(1,pan)));}
-  auditionAnatomyKick(hz:number, duration:number, drive:number, track?:number){
+  private anatomyBuffers=new Map<string,AudioBuffer>();
+  private playAnatomyKick(raw:AnatomyKick,velocity:number,at:number,track?:number,input?:GainNode){
+    const p=sanitizeAnatomyKick(raw),ctx=Tone.getContext(),key=JSON.stringify(p);let buffer=this.anatomyBuffers.get(key);
+    if(!buffer){buffer=ctx.createBuffer(1,Math.ceil(ctx.sampleRate*p.duration),ctx.sampleRate);fillAnatomyKick(buffer.getChannelData(0),ctx.sampleRate,p);if(this.anatomyBuffers.size>=16)this.anatomyBuffers.delete(this.anatomyBuffers.keys().next().value!);this.anatomyBuffers.set(key,buffer);}
+    const source=ctx.createBufferSource(),gain=ctx.createGain();source.buffer=buffer;gain.gain.value=Math.max(0,Math.min(1,velocity));source.connect(gain);Tone.connect(gain,input??this.trackInput(track)??this.voiceBus);
+    source.onended=()=>{source.disconnect();gain.disconnect();};source.start(at);return source;
+  }
+  auditionAnatomyKick(p:AnatomyKick,track?:number){
     if(!this.started||this.audioState!=='running')return null;
-    const ctx=Tone.getContext(),buffer=ctx.createBuffer(1,Math.ceil(ctx.sampleRate*duration),ctx.sampleRate),samples=buffer.getChannelData(0);
-    for(let i=0;i<samples.length;i++)samples[i]=kickSample(i/ctx.sampleRate,hz,duration,drive)*.45;
-    const source=ctx.createBufferSource();source.buffer=buffer;Tone.connect(source,this.trackInput(track)??this.voiceBus);
-    source.onended=()=>source.disconnect();source.start(Tone.immediate()+.01);return source;
+    return this.playAnatomyKick(p,.8,Tone.immediate()+.01,track);
   }
   readTrackSpectrum(track:number,buffer:Float32Array<ArrayBuffer>){if(!this.started||this.audioState!=='running')return false;const tap=this.analysisTap('track'+track+'post',buffer.length*2,'mono','rhythm-spectrum');if(!tap)return false;tap.getFloatFrequencyData(buffer);return true;}
   private trackInput(track?:number){return track!==undefined&&Number.isInteger(track)?this.trackRacks[track]?.input:undefined;}
@@ -354,11 +358,12 @@ export class AudioEngine {
     const graph=createEventDSP(Tone.getContext(),this.trackInput(track)??this.voiceBus,p,(out,dest)=>Tone.connect(out,dest));if(!graph)return null;
     this.activeEventGraphs++;const lifetime=Math.max(0,at-Tone.immediate())+Math.max(5,gate+5)+graph.echoTime;let done=false;const cleanup=()=>{if(done)return;done=true;graph.dispose();this.activeEventGraphs--;};window.setTimeout(cleanup,lifetime*1000);return {input:graph.input,cleanup,lifetime};
   }
-  rhythmHit(kind:'kick'|'snare'|'hat'|'pluck'|'clap'|'open'|'tom'|'rim'|'bell'|'bass'|'synth',velocity:number,at:number,track?:number,midi=60,gate=.1,patch?:Patch,dsp?:NodeDSP,position?:import('./vj/audio-reactive').VJPosition,transportSeconds=0,beatWindow?:BeatWindow):TransportVoiceHandle|void {
+  rhythmHit(kind:'kick'|'snare'|'hat'|'pluck'|'clap'|'open'|'tom'|'rim'|'bell'|'bass'|'synth',velocity:number,at:number,track?:number,midi=60,gate=.1,patch?:Patch,dsp?:NodeDSP,position?:import('./vj/audio-reactive').VJPosition,transportSeconds=0,beatWindow?:BeatWindow,anatomyKick?:AnatomyKick):TransportVoiceHandle|void {
     if(!this.started)return;
     this.visualEvents.emit({kind:rhythmKind(kind),at,velocity,midi,duration:gate,track,position,scope:beatWindow?'transport':undefined});
     if(kind==='pluck'||kind==='bass'||kind==='synth'){return this.pluckAt(kind==='bass'?midi-12:midi,velocity*.55,Math.max(25,gate*1000),at,undefined,track,patch,dsp,null,undefined,transportSeconds,beatWindow);}
-    const event=this.eventRoute(track,dsp,at,gate),input=event?.input??this.trackInput(track),id=track??-1;let drums=event?undefined:this.rhythmDrums.get(id);
+    const event=this.eventRoute(track,dsp,at,gate),input=event?.input??this.trackInput(track),id=track??-1;
+    if(kind==='kick'&&anatomyKick){const p=sanitizeAnatomyKick(anatomyKick),source=this.playAnatomyKick(p,velocity,at,track,input),resolved=patch??(track===undefined?undefined:this.soundTracks[track]??undefined);if(resolved)this.soundDesign?.trigger(midiToFreq(midi),velocity,at,gate,resolved,false,input);return {at,end:at+p.duration,cancel:now=>{try{source.stop(Math.max(now,Tone.immediate()));}catch{}}};}let drums=event?undefined:this.rhythmDrums.get(id);
     if(!drums){
       drums=makeDrums();const {kick,snare,hat}=drums;
       for(const drum of [kick,snare,hat]){if(input)Tone.connect(drum,input);else drum.connect(this.voiceBus);}

@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {beatMs,kickSample,midiHz,hardcoreLayers,anatomyPresets} from '../src/sound-anatomy-model.ts';
+import {beatMs,kickSample,midiHz,hardcoreLayers,anatomyPresets,defaultAnatomyKick,sanitizeAnatomyKick,fillAnatomyKick,anatomyEnvelope} from '../src/sound-anatomy-model.ts';
 test('180 BPM and reference kick tail tuning',()=>{
  assert.ok(Math.abs(beatMs(180)-333.333333)<.001);
  assert.ok(Math.abs(midiHz(29)-43.6535)<.001);
@@ -24,3 +24,5 @@ test('hardcore layers have legal distinct sixteenth steps',()=>{
 });
 
 test('all seven anatomy presets have valid tempo and 16-step layers',()=>{assert.equal(anatomyPresets.length,7);for(const p of anatomyPresets){assert.ok(p.bpm>=30&&p.bpm<=240);assert.ok(p.layers.length<=10);for(const l of p.layers){assert.equal(new Set(l.steps).size,l.steps.length);assert.ok(l.steps.every(s=>Number.isInteger(s)&&s>=0&&s<16));}}});
+
+test('anatomy kick is deterministic, bounded, finite and fades at the end',()=>{const p=sanitizeAnatomyKick({...defaultAnatomyKick,drive:Infinity,cutoff:-1});assert.equal(p.cutoff,80);assert.equal(p.drive,defaultAnatomyKick.drive);const a=new Float32Array(14400),b=new Float32Array(14400);fillAnatomyKick(a,48000,p);fillAnatomyKick(b,48000,p);assert.deepEqual(a,b);assert.ok(a.some(v=>Math.abs(v)>.01));assert.ok(a.every(v=>Number.isFinite(v)&&Math.abs(v)<=.45));assert.equal(a[a.length-1],0);assert.equal(anatomyEnvelope(p.duration,p),0);});
