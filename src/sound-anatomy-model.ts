@@ -1,0 +1,16 @@
+/** Educational kick model, not a measurement of the Tone drum engine. */
+export const midiHz=(midi:number)=>440*Math.pow(2,(midi-69)/12);
+export const beatMs=(bpm:number)=>60000/Math.max(30,Math.min(240,bpm));
+export function kickSample(t:number,hz:number,decay:number,drive:number){
+ if(t<0||t>=decay)return 0;
+ const tau=.016,start=hz*8;
+ const phase=2*Math.PI*(hz*t+(start-hz)*tau*(1-Math.exp(-t/tau)));
+ const envelope=Math.min(1,t/.0015)*Math.exp(-4*t/decay)*Math.min(1,(decay-t)/.008);
+ return Math.tanh(Math.sin(phase)*drive)*envelope/Math.tanh(drive);
+}
+export const hardcoreLayers=[
+ {sound:'kick',label:'底鼓',color:'#c67555',steps:[0,4,8,12,14],midi:53},
+ {sound:'clap',label:'拍手 / 军鼓',color:'#54b5bc',steps:[4,12],midi:60},
+ {sound:'hat',label:'踩镲',color:'#d7b773',steps:[2,3,6,7,10,11,14,15],midi:60},
+ {sound:'synth',label:'合成器',color:'#a68bd4',steps:[0,4,7,10],midi:65},
+] as const;
