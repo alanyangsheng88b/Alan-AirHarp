@@ -20,3 +20,13 @@
 .rhythm-lab .rl-vj-library [data-vjt-gallery]{display:grid;grid-template-columns:repeat(auto-fit,minmax(104px,1fr));gap:5px;max-height:240px;overflow:auto;align-content:start}
 .rhythm-lab .rl-vj-library [data-scene-asset]{min-width:0;display:grid;gap:3px;align-content:start}
 .rhythm-lab .rl-vj-library [data-scene-asset] canvas{height:auto!important;aspect-ratio:16/9;pointer-events:none;touch-action:auto}
+
+/* Pointer dragging works consistently on Chromium and WebKit without native drag images. */
+.rhythm-lab .rl-vj-library [data-scene-asset]{touch-action:none;user-select:none;-webkit-user-select:none;cursor:grab;padding:4px;background:#18263e;border:1px solid #40577d;border-radius:6px;color:#dce9fc;font-size:11px}
+.rhythm-lab .rl-vj-library [data-scene-asset][data-dragging=true]{cursor:grabbing;outline:2px solid #8cbfff}
+.rhythm-lab .rl-vj-library [data-scene-asset] span{pointer-events:none;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rhythm-lab [data-vjt-canvas][data-asset-drop=true]{outline:2px solid #7ee5d3;outline-offset:-2px}
+.rhythm-lab .rl-vj-library [data-vjt-gallery]{grid-template-columns:repeat(auto-fit,minmax(92px,1fr));max-height:145px;padding:4px}
+@media(min-width:1100px){.rhythm-lab[data-workspace=vj]{grid-template-rows:minmax(120px,1fr) minmax(0,1.8fr) auto}.rhythm-lab[data-workspace=vj] .rl-vj-timeline{min-height:0;max-height:100%}}
+@media(max-width:820px){.rhythm-lab .rl-vj-library [data-vjt-gallery]{max-height:none;grid-template-columns:repeat(3,minmax(0,1fr))}.music-anatomy .ma-dial{touch-action:none;cursor:ns-resize}}
+.ma-dial{touch-action:none;cursor:ns-resize}
