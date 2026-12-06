@@ -77,6 +77,8 @@ export class RhythmLab{
   const first=this.p.nodes.filter(n=>n.track===0);
   first.forEach((n,i)=>{const e=this.event(n.phase,0,melody[i%melody.length]);if(this.phraseBars>1)e.bar=0;e.link=n.id;this.p.notes.push(e);});
  }
+ get anatomyVisualState(){const used=new Set([...this.p.nodes,...this.p.notes,...this.expandedClips()].filter(e=>!e.muted).map(e=>e.track)),solo=this.p.mix?.some(m=>m.solo);return {selected:this.anatomy?.selectedTrack??this.track,tracks:this.p.sounds.map((sound,index)=>({index,sound,active:used.has(index),muted:!!this.p.mix?.[index]?.mute||!!solo&&!this.p.mix?.[index]?.solo,solo:!!this.p.mix?.[index]?.solo,volume:this.p.mix?.[index]?.volume??1,kick:this.p.mix?.[index]?.anatomyKick}))};}
+ selectAnatomyTrack(track:number){if(Number.isInteger(track)&&track>=0&&track<this.p.sounds.length){this.track=track;this.anatomy?.selectTrack(track);this.syncControls();}}
  openAnatomy(){if(!this.anatomy)return;this.setWorkspace('performance');this.anatomy.root.open=true;this.anatomy.root.scrollIntoView({block:'start'});}
  private setAnatomyKick(track:number,p:AnatomyKick|undefined){if(!Number.isInteger(track)||track<0||track>=10)return;if(p&&this.p.sounds[track]!=='kick'){this.message('请先选择底鼓轨道');return;}this.checkpoint();this.ensureTracks();this.p.mix![track].anatomyKick=p?sanitizeAnatomyKick(p):undefined;this.syncControls();}
  private anatomyMix(track:number,key:'mute'|'solo'|'volume',value:boolean|number){if(!Number.isInteger(track)||track<0||track>=10)return;this.checkpoint();this.ensureTracks();const m=this.p.mix![track];if(key==='volume')m.volume=clamp(Number(value),0,1);else m[key]=Boolean(value);this.syncControls();}
