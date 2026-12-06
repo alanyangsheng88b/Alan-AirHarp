@@ -11,6 +11,8 @@ import {sanitize,type Patch} from './sound-design-model';
 import type {AudioEngine} from './audio-engine';
 import type {Vec2} from './harp/geometry';
 import './rhythm.css';
+import {SoundAnatomyPanel} from './sound-anatomy-panel';
+import {hardcoreLayers} from './sound-anatomy-model';
 
 type Sound='kick'|'snare'|'hat'|'pluck'|'clap'|'open'|'tom'|'rim'|'bell'|'bass'|'synth';
 const instruments:Sound[]=['kick','snare','clap','hat','open','tom','rim','bell','bass','synth'];
@@ -32,6 +34,7 @@ const download=(data:Blob,filename:string)=>{const u=URL.createObjectURL(data),a
 const esc=(s:string)=>s.replace(/[&<>"']/g,'');
 export class RhythmLab{
  private p:Project={bpm:100,meter:'4/4',density:2,ratio:'single',scale:'major',swing:0,snap:true,linked:true,metro:false,loop:true,sounds:['hat','snare','pluck'],nodes:[],notes:[]};
+ private anatomy?:SoundAnatomyPanel;
  private next=1;private playing=false;private active=false;private timer:number|null=null;private readonly transport=new TransportClock(100);private scheduled=0;private readonly dispatch=new TransportDispatch();private lastDispatchUI=-Infinity;private startEpoch=0;private starting=false;
  private selected:{kind:'node'|'note';id:number}|null=null;private grips=new Map<string,Grip>();private cursors=new Map<string,Vec2>();private pending=new Map<string,{at:number;point:Vec2}>();private blocked=new Set<string>();private recorder:MediaRecorder|null=null;private chunks:Blob[]=[];
  private root:HTMLDivElement;private canvas:HTMLCanvasElement;private ctx:CanvasRenderingContext2D;private controls:HTMLDivElement;private W=1;private H=1;private track=0;private theme='warm';private grid=false;private history:Project[]=[];private future:Project[]=[];private gestureParam='velocity';
@@ -44,7 +47,7 @@ export class RhythmLab{
   this.root=document.createElement('div');this.root.className='rhythm-lab rl-warm';this.root.hidden=true;
   this.root.innerHTML='<canvas class="rl-stage-canvas" aria-label="圆形节拍盘"></canvas><section class="rl-piano-panel"><header><b>♫ 旋律编辑 · Piano Roll</b><span>拖动音符 · 右边缘调时值 · 下方调力度</span></header><canvas class="rl-piano-canvas" aria-label="钢琴卷帘与力度编辑"></canvas></section><div class="rhythm-controls"></div>';
   stage.append(this.root);this.canvas=this.root.querySelector('canvas')!;this.ctx=this.canvas.getContext('2d')!;this.controls=this.root.querySelector<HTMLDivElement>('.rhythm-controls')!;this.piano=this.root.querySelector<HTMLCanvasElement>('.rl-piano-canvas')!;this.pianoCtx=this.piano.getContext('2d')!;
-  this.reset();this.renderControls();this.bind();this.piano.addEventListener('pointerdown',e=>{e.stopPropagation();this.piano.setPointerCapture(e.pointerId);this.pianoGrab('p'+e.pointerId,this.pianoPoint(e));});this.piano.addEventListener('pointermove',e=>{e.stopPropagation();this.pianoMove('p'+e.pointerId,this.pianoPoint(e));});for(const ev of ['pointerup','pointercancel','lostpointercapture'])this.piano.addEventListener(ev,e=>{e.stopPropagation();this.pianoRelease('p'+(e as PointerEvent).pointerId,ev!=='pointerup');});
+  this.reset();this.renderControls();this.bind();this.anatomy=new SoundAnatomyPanel(this.audio,()=>({bpm:this.bpm,meter:this.p.meter,phase:wrap(this.timelinePosition),bar:Math.min(this.phraseBars-1,Math.floor(this.timelinePosition)),playing:this.playing,sounds:this.p.sounds,events:[...this.p.nodes,...this.p.notes,...this.expandedClips()],solo:this.p.sounds.map((_,i)=>!!this.p.mix?.[i]?.solo),muted:this.p.sounds.map((_,i)=>!!this.p.mix?.[i]?.mute)}),()=>this.loadAnatomyPreset());this.root.prepend(this.anatomy.root);this.piano.addEventListener('pointerdown',e=>{e.stopPropagation();this.piano.setPointerCapture(e.pointerId);this.pianoGrab('p'+e.pointerId,this.pianoPoint(e));});this.piano.addEventListener('pointermove',e=>{e.stopPropagation();this.pianoMove('p'+e.pointerId,this.pianoPoint(e));});for(const ev of ['pointerup','pointercancel','lostpointercapture'])this.piano.addEventListener(ev,e=>{e.stopPropagation();this.pianoRelease('p'+(e as PointerEvent).pointerId,ev!=='pointerup');});
   this.canvas.addEventListener('pointerdown',e=>{e.stopPropagation();this.canvas.setPointerCapture(e.pointerId);this.grab('p'+e.pointerId,this.pointer(e));});
   this.canvas.addEventListener('pointermove',e=>{e.stopPropagation();this.move('p'+e.pointerId,this.pointer(e));});
   for(const ev of ['pointerup','pointercancel','lostpointercapture'])this.canvas.addEventListener(ev,e=>{e.stopPropagation();this.release('p'+(e as PointerEvent).pointerId,ev!=='pointerup');});
@@ -73,6 +76,13 @@ export class RhythmLab{
   const melody=[64,67,65,71,69,65,67,64];
   const first=this.p.nodes.filter(n=>n.track===0);
   first.forEach((n,i)=>{const e=this.event(n.phase,0,melody[i%melody.length]);if(this.phraseBars>1)e.bar=0;e.link=n.id;this.p.notes.push(e);});
+ }
+ private loadAnatomyPreset(){
+  if(!window.confirm('载入 180 BPM Hardcore 教学节奏？当前节奏工程将被替换，可使用撤销恢复。'))return;
+  this.stop();this.checkpoint();this.p={bpm:180,meter:'4/4',density:4,ratio:'single',scale:'chromatic',swing:0,snap:true,linked:false,metro:false,loop:true,sounds:hardcoreLayers.map(l=>l.sound),nodes:[],notes:[],gridSteps:16,bars:1};
+  this.ensureTracks();this.p.mix!.forEach(m=>m.volume=.55);
+  for(const [track,layer] of hardcoreLayers.entries())for(const step of layer.steps){const e=this.event(step/16,track,layer.midi);e.velocity=layer.sound==='hat'?.45:.8;e.length=layer.sound==='kick'?.22:layer.sound==='synth'?.11:.045;this.p.nodes.push(e);}
+  this.track=0;this.editBar=0;this.viewBars=1;this.selected=null;this.selection.clear();this.grips.clear();this.pianoGrips.clear();this.resetTransport();this.syncControls();this.message('180 BPM Hardcore 教学节奏已载入 · F1 鼓尾目标 · 16 步');
  }
  private renderControls(){
   const options=(xs:string[])=>xs.map(x=>'<option>'+x+'</option>').join('');
@@ -247,7 +257,7 @@ export class RhythmLab{
  private follow(n:Event){if(this.p.linked)for(const e of this.p.notes)if(e.link===n.id)e.phase=n.phase;}
  private phase(p:number,track=this.track){const steps=this.trackSteps(track);return this.p.snap?wrap(Math.round(p*steps)/steps):wrap(p);}
  private pitch(m:number){const allowed=scales[this.p.scale]||scales.major;let best=60,dist=Infinity;for(let n=48;n<=84;n++)if(allowed.includes(n%12)&&Math.abs(n-m)<dist){best=n;dist=Math.abs(n-m);}return best;}
- setActive(active:boolean){this.active=active;this.root.hidden=!active;if(this.workspaceNav)this.workspaceNav.hidden=!active;if(!active&&this.workspaceNav)this.setWorkspace('performance');this.placeBackgroundControls(active);this.pianoGrips.clear();if(!active){this.audio.setGroupLevels(1,1);this.stemStop?.();this.root.classList.remove('rl-drawer-open','rl-immersive');const button=this.root.querySelector<HTMLButtonElement>('.rl-immersive-toggle');if(button){button.textContent='沉浸演奏';button.setAttribute('aria-pressed','false');}for(let i=0;i<10;i++){this.audio.setTrackPan(i,0);this.audio.setTrackMixGain(i,1);this.audio.setTrackCutoff(i,20000);this.audio.setTrackRouting(i,0,0,0);}}this.grips.clear();this.pending.clear();this.blocked.clear();this.cursors.clear();if(!active)this.stop();}
+ setActive(active:boolean){this.active=active;this.root.hidden=!active;if(this.workspaceNav)this.workspaceNav.hidden=!active;if(!active&&this.workspaceNav)this.setWorkspace('performance');this.placeBackgroundControls(active);this.pianoGrips.clear();if(!active){this.audio.setGroupLevels(1,1);this.stemStop?.();this.root.classList.remove('rl-drawer-open','rl-immersive');const button=this.root.querySelector<HTMLButtonElement>('.rl-immersive-toggle');if(button){button.textContent='沉浸演奏';button.setAttribute('aria-pressed','false');}for(let i=0;i<10;i++){this.audio.setTrackPan(i,0);this.audio.setTrackMixGain(i,1);this.audio.setTrackCutoff(i,20000);this.audio.setTrackRouting(i,0,0,0);}}this.grips.clear();this.pending.clear();this.blocked.clear();this.cursors.clear();if(!active){this.stop();this.anatomy?.suspend();}}
  setTheme(theme:string){if(this.theme!==theme){this.theme=theme;this.root.dataset.theme=theme;}}
  setWarm(warm:boolean){this.root.classList.toggle('rl-warm',warm);}
  get bpm(){return this.playing?this.transport.tempoMap.bpmAtBeat(Math.max(0,this.position()*this.beatsPerBar)):this.p.bpm;}
@@ -290,7 +300,7 @@ export class RhythmLab{
  private release(id:string,cancel=false){const g=this.grips.get(id);if(g&&cancel){const e=(g.kind==='node'?this.p.nodes:this.p.notes).find(e=>e.id===g.id);if(e){Object.assign(e,g.before);if(g.kind==='node')this.follow(e);}}this.grips.delete(id);}
  hands(inputs:{id:string;point:Vec2;pinched:boolean}[],now:number){const seen=new Set<string>(),stage=this.canvas.getBoundingClientRect(),piano=this.piano.getBoundingClientRect(),parent=this.root.parentElement!.getBoundingClientRect();for(const h of inputs){const id='h'+h.id;seen.add(id);const x=parent.left+h.point.x*parent.width,y=parent.top+h.point.y*parent.height;const usePiano=this.pianoGrips.has(id)||!this.grips.has(id)&&x>=piano.left&&x<=piano.right&&y>=piano.top&&y<=piano.bottom;const rect=usePiano?piano:stage,p={x:(x-rect.left)/Math.max(1,rect.width),y:(y-rect.top)/Math.max(1,rect.height)};this.cursors.set(id,{x:(x-stage.left)/Math.max(1,stage.width),y:(y-stage.top)/Math.max(1,stage.height)});if(!h.pinched){this.release(id);this.pianoRelease(id);this.pending.delete(id);this.blocked.delete(id);continue;}if(this.pianoGrips.has(id)){this.pianoMove(id,p);continue;}if(this.grips.has(id)){this.move(id,p);continue;}if(this.blocked.has(id))continue;const prev=this.pending.get(id);if(!prev){this.pending.set(id,{at:now,point:p});continue;}if(now-prev.at>=70){if(usePiano)this.pianoGrab(id,p);else if(p.x>=0&&p.x<=1&&p.y>=0&&p.y<=1)this.grab(id,p);this.blocked.add(id);this.pending.delete(id);}}for(const id of [...this.cursors.keys()])if(!seen.has(id)){this.release(id,true);this.pianoRelease(id,true);this.cursors.delete(id);this.pending.delete(id);this.blocked.delete(id);}}
  draw(){
-  if(!this.active)return;this.refreshTrackCards();this.refreshTrackMeters();if(performance.now()-this.lastArrangementUi>160){this.lastArrangementUi=performance.now();this.syncArrangement();this.syncDawDesk();this.graphical?.draw();this.vjTimeline?.draw();}this.drawPiano();this.drawSpectrum();const c=this.canvas,rect=c.getBoundingClientRect(),dpr=Math.min(matchMedia('(pointer:coarse)').matches?1.5:2,devicePixelRatio||1);if(rect.width<1||rect.height<1)return;
+  if(!this.active)return;this.anatomy?.draw();this.refreshTrackCards();this.refreshTrackMeters();if(performance.now()-this.lastArrangementUi>160){this.lastArrangementUi=performance.now();this.syncArrangement();this.syncDawDesk();this.graphical?.draw();this.vjTimeline?.draw();}this.drawPiano();this.drawSpectrum();const c=this.canvas,rect=c.getBoundingClientRect(),dpr=Math.min(matchMedia('(pointer:coarse)').matches?1.5:2,devicePixelRatio||1);if(rect.width<1||rect.height<1)return;
   this.W=rect.width;this.H=rect.height;const w=this.W,h=this.H;if(c.width!==Math.round(w*dpr)||c.height!==Math.round(h*dpr)){c.width=Math.round(w*dpr);c.height=Math.round(h*dpr);}
   const g=this.ctx;g.setTransform(dpr,0,0,dpr,0,0);g.clearRect(0,0,w,h);const l=this.layout(),ph=wrap(Math.max(0,this.position())),a=ph*tau-Math.PI/2;
   if(this.grid){this.drawGrid(g);return;}const warm=this.root.classList.contains('rl-warm'),accent=warm?'#ffad58':({paper:'#a66b37',neon:'#79dfff',cyber:'#e484ff',cosmic:'#b1a0ff',minimal:'#a9c9d3'} as Record<string,string>)[this.theme]||'#8be9d9';
