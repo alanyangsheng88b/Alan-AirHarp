@@ -1,10 +1,12 @@
+import {createPianoScene} from './piano-scene';
+import type {PianoFrame} from '../piano-model';
 import {createGpuGalaxy} from './gpu-galaxy';
 import {createFerrofluid,createOcean} from './gpu-surfaces';
 import {createFaultline} from './faultline';
 import * as T from 'three';
 import type {PhysicsFrame} from './rhythm-physics';
 import type {PhysicalHit} from './gpu-step-plan';
-export type Signal={gpuQuality?:number;trail?:number;magnetStrength?:number;magnetAngle?:number;magnetSpacing?:number;physicalHits?:readonly PhysicalHit[];physicalDt?:number;physicalFrozen?:boolean;physicalEpoch?:number;physics?:PhysicsFrame;time:number;dt:number;kick:number;bass:number;snare:number;hat:number;melody:number;low:number;mid:number;high:number;rms:number;pitch:number;onset:number;power:number;reduced:boolean;beat:number;beatPhase:number;barPhase:number;downbeat:number;offbeat:number;locked:boolean};
+export type Signal={piano?:PianoFrame;gpuQuality?:number;trail?:number;magnetStrength?:number;magnetAngle?:number;magnetSpacing?:number;physicalHits?:readonly PhysicalHit[];physicalDt?:number;physicalFrozen?:boolean;physicalEpoch?:number;physics?:PhysicsFrame;time:number;dt:number;kick:number;bass:number;snare:number;hat:number;melody:number;low:number;mid:number;high:number;rms:number;pitch:number;onset:number;power:number;reduced:boolean;beat:number;beatPhase:number;barPhase:number;downbeat:number;offbeat:number;locked:boolean};
 export type VJScene={root:T.Group;update:(f:Signal)=>void};
 type Factory=(renderer?:T.WebGLRenderer)=>VJScene;
 const sin=Math.sin,cos=Math.cos,pi=Math.PI;
@@ -53,5 +55,5 @@ export const scenes:readonly {id:string;label:string;create:Factory}[]=[
 {id:'fault',label:'断层地形',create:fault},{id:'crystal',label:'晶体爆裂',create:crystal},{id:'mechanical',label:'机械核心',create:mechanical},{id:'city',label:'频谱城市',create:city},{id:'morph',label:'几何变形',create:morph},
 {id:'ferro',label:'磁性流体',create:ferro},{id:'ocean',label:'音乐海洋',create:ocean},{id:'liquid',label:'液态金属',create:liquid},{id:'terrain',label:'声音地形',create:terrain},{id:'cymatics',label:'声音振型',create:cymatics},
 {id:'planet',label:'能量星球',create:planet},{id:'galaxy',label:'粒子星系',create:galaxy},{id:'tunnel',label:'无限隧道',create:tunnel},{id:'blackhole',label:'黑洞',create:blackhole},{id:'nebula',label:'宇宙星云',create:nebula},
-{id:'ribbon',label:'霓虹光带',create:ribbon},{id:'sculpture',label:'音乐雕塑',create:sculpture},{id:'laser',label:'激光舞台',create:laser},{id:'kaleido',label:'三维万花筒',create:kaleido},{id:'dna',label:'声音双螺旋',create:dna}];
+{id:'ribbon',label:'霓虹光带',create:ribbon},{id:'sculpture',label:'音乐雕塑',create:sculpture},{id:'laser',label:'激光舞台',create:laser},{id:'kaleido',label:'三维万花筒',create:kaleido},{id:'dna',label:'声音双螺旋',create:dna},{id:'piano',label:'Piano Studio · 钢琴光条',create:createPianoScene}];
 export function disposeScene(root:T.Group){root.userData.disposeGpu?.();const geometries=new Set<T.BufferGeometry>(),materials=new Set<T.Material>();root.traverse(o=>{if(o instanceof T.Mesh||o instanceof T.Points||o instanceof T.Line){geometries.add(o.geometry);for(const m of Array.isArray(o.material)?o.material:[o.material])materials.add(m);}});geometries.forEach(g=>g.dispose());materials.forEach(m=>m.dispose());root.removeFromParent();}

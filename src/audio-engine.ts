@@ -338,6 +338,17 @@ export class AudioEngine {
   auditionModular(track:number,p:ModularPatch){const dest=this.trackInput(track);if(!dest||this.audioState!=='running')return false;renderModularVoice(Tone.getContext(),dest,p,60,.75,Tone.immediate()+.035,p.sequence?.length||p.stepModes?Math.min(32,Math.max(.8,(p.stepModes?8:p.sequence?.length??8)*sequencePeriod(p,this.fxBpm))):.8,this.modularMonitor(track),this.fxBpm);return true;}
   auditionTrackNote(track:number,midi:number){if(!this.started||this.audioState!=='running')return false;this.pluckAt(midi,.5,260,Tone.now()+.03,undefined,track);return true;}
   setTrackPan(track:number,pan:number){this.trackRacks[track]?.setPan(Math.max(-1,Math.min(1,pan)));}
+  // Procedural piano partials, same Tone clock, track rack, master and recording path.
+  private pianoBuffers=new Map<number,AudioBuffer>();
+  private pianoVoices=new Set<()=>void>();
+  pianoAttack(midi:number,velocity:number,at:number,track=9):((when:number)=>void)|null{
+    if(!this.started||this.audioState!=='running'||!Number.isInteger(midi)||midi<21||midi>108)return null;
+    const ctx=Tone.getContext(),start=Math.max(ctx.immediate()+.003,at);let buffer=this.pianoBuffers.get(midi);
+    if(!buffer){const rate=ctx.sampleRate,duration=3.2,frequency=440*Math.pow(2,(midi-69)/12);buffer=ctx.createBuffer(1,Math.ceil(rate*duration),rate);const data=buffer.getChannelData(0);const partials=Array.from({length:8},(_,i)=>({hz:frequency*(i+1)*Math.sqrt(1+.00015*(i+1)**2),amp:Math.pow(i+1,-1.45),decay:.65+i*.55+(midi-21)*.012})).filter(p=>p.hz<rate*.47);for(let i=0;i<data.length;i++){const t=i/rate;let v=0;for(const p of partials)v+=p.amp*Math.sin(2*Math.PI*p.hz*t)*Math.exp(-p.decay*t);data[i]=v*.42*Math.min(1,t/.006)*Math.min(1,(duration-t)/.12);}if(this.pianoBuffers.size>=32)this.pianoBuffers.delete(this.pianoBuffers.keys().next().value!);this.pianoBuffers.set(midi,buffer);}
+    if(this.pianoVoices.size>=40)this.pianoVoices.values().next().value?.();
+    const src=ctx.createBufferSource(),gain=ctx.createGain();src.buffer=buffer;gain.gain.value=Math.max(.02,Math.min(1,velocity))*.23;src.connect(gain);Tone.connect(gain,this.trackInput(track)??this.voiceBus);
+    let end=Infinity;const release=(when:number)=>{const t=Math.max(ctx.immediate(),when);if(t>=end)return;end=t;try{gain.gain.cancelScheduledValues(t);gain.gain.setTargetAtTime(0,t,.035);src.stop(t+.18);}catch{}};const kill=()=>release(ctx.immediate());this.pianoVoices.add(kill);src.onended=()=>{src.disconnect();gain.disconnect();this.pianoVoices.delete(kill);};src.start(start);this.visualEvents.emit({kind:'melody',at:start,velocity,midi,track});return release;
+  }
   private anatomyBuffers=new Map<string,AudioBuffer>();
   private playAnatomyKick(raw:AnatomyKick,velocity:number,at:number,track?:number,input?:GainNode){
     const p=sanitizeAnatomyKick(raw),ctx=Tone.getContext(),key=JSON.stringify(p);let buffer=this.anatomyBuffers.get(key);
