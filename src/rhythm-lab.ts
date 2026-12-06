@@ -12,7 +12,7 @@ import type {AudioEngine} from './audio-engine';
 import type {Vec2} from './harp/geometry';
 import './rhythm.css';
 import {SoundAnatomyPanel} from './sound-anatomy-panel';
-import {anatomyPresets,sanitizeAnatomyKick,defaultAnatomyKick,type AnatomyKick} from './sound-anatomy-model';
+import {anatomyPresets,sanitizeAnatomyKick,anatomyPhraseBars,arrangeAnatomyPreset,anatomyPresetKick,type AnatomyKick} from './sound-anatomy-model';
 
 type Sound='kick'|'snare'|'hat'|'pluck'|'clap'|'open'|'tom'|'rim'|'bell'|'bass'|'synth';
 const instruments:Sound[]=['kick','snare','clap','hat','open','tom','rim','bell','bass','synth'];
@@ -85,10 +85,10 @@ export class RhythmLab{
  private anatomyStep(track:number,step:number){if(track<0||track>=10||step<0||step>=16)return;if(this.steps!==16||this.trackSteps(track)!==16){this.message('声音解剖格编辑仅支持 16 步轨道，请使用原有 Sequencer 编辑其他步数。');return;}const bar=Math.min(this.phraseBars-1,Math.floor(this.timelinePosition));const existing=this.p.nodes.find(e=>e.track===track&&(e.bar===undefined||e.bar===bar)&&Math.abs(e.phase-step/16)<1e-6);if(!existing&&this.p.nodes.length>=640)return;this.checkpoint();if(existing)existing.muted=!existing.muted;else{const e=this.event(step/16,track,60);if(this.phraseBars>1)e.bar=bar;this.p.nodes.push(e);}this.track=track;this.selected=null;this.syncControls();}
  private loadAnatomyPreset(index=0){const preset=anatomyPresets[index];if(!preset)return;
   if(!window.confirm('载入 '+preset.name+' 教学节奏？当前节奏工程将被替换，可使用撤销恢复。'))return;
-  this.stop();this.checkpoint();this.p={bpm:preset.bpm,meter:'4/4',density:4,ratio:'single',scale:'chromatic',swing:0,snap:true,linked:false,metro:false,loop:true,sounds:preset.layers.map(l=>l.sound),nodes:[],notes:[],gridSteps:16,bars:1};
-  this.ensureTracks();this.p.mix!.forEach(m=>m.volume=.55);if(index===0)this.p.mix![0].anatomyKick={...defaultAnatomyKick};
-  for(const [track,layer] of preset.layers.entries())for(const step of layer.steps){const e=this.event(step/16,track,layer.midi);e.velocity=layer.sound==='hat'?.45:.8;e.length=layer.sound==='kick'?.22:layer.sound==='synth'?.11:.045;this.p.nodes.push(e);}
-  this.track=0;this.editBar=0;this.viewBars=1;this.selected=null;this.selection.clear();this.grips.clear();this.pianoGrips.clear();this.resetTransport();this.syncControls();this.message(preset.bpm+' BPM '+preset.name+' 教学节奏已载入 · 16 步');
+  this.stop();this.checkpoint();this.p={bpm:preset.bpm,meter:'4/4',density:4,ratio:'single',scale:'chromatic',swing:0,snap:true,linked:false,metro:false,loop:true,sounds:preset.layers.map(l=>l.sound),nodes:[],notes:[],gridSteps:16,bars:anatomyPhraseBars};
+  this.ensureTracks();this.p.mix!.forEach(m=>m.volume=.55);this.p.mix![0].anatomyKick=anatomyPresetKick(index);
+  for(const note of arrangeAnatomyPreset(index)){const e=this.event(note.step/16,note.track,note.midi);e.bar=note.bar;e.velocity=note.velocity;e.length=note.length;this.p.nodes.push(e);}
+  this.track=0;this.editBar=0;this.viewBars=1;this.selected=null;this.selection.clear();this.grips.clear();this.pianoGrips.clear();this.resetTransport();this.syncControls();this.message(preset.bpm+' BPM '+preset.name+' 原创教学乐句已载入 · 4 小节 / 16 步');
  }
  private renderControls(){
   const options=(xs:string[])=>xs.map(x=>'<option>'+x+'</option>').join('');
