@@ -8,3 +8,8 @@
 ## Follow-up implementation
 - Optional Salamander Grand Piano V3, three actual sampled velocity layers via pinned MP3 URLs, user-triggered score preload, persistent compressed cache, bounded decoded cache and procedural fallback. No sample download/decoding has been manually verified on a real device.
 - Native piano track instrument, existing transport dispatch and DSP graph, track mixer, project validation and expanded offline rendering. Uses same loaded sample buffers or procedural fallback; sample persistence is browser cache, not embedded in project. Import maps score seconds against the existing project tempo map; note duration still capped at one bar.
+
+## Mobile refinement
+- Piano-first layout: score and touch keys above collapsed import/device/settings, performance/teaching/VJ modes, in-page immersive layout, responsive score raster and position slider. Existing VJ controls remain accessible when not in immersive mode.
+- Piano-specific closer camera, higher device-resolution target, reduced bloom and disabled history ghosting; actual score hand assignment drives illustrative hands, with a cabinet and corrected roll widths.
+- Finger numbers are chord-local heuristics, not a full IK solver. Mobile browser tests are synthetic, not physical Safari.

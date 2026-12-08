@@ -1,6 +1,6 @@
 // Piano notes use seconds on the shared audio clock, MIDI pitch 21–108.
 export type PianoNote={midi:number;at:number;duration:number;velocity:number;hand:'left'|'right'};
-export type PianoFrame={notes:readonly PianoNote[];position:number;held:readonly number[];low:number;high:number;theme:string;hands:boolean};
+export type PianoFrame={notes:readonly PianoNote[];position:number;held:readonly number[];low:number;high:number;theme:string;hands:boolean;activeHands?:readonly {midi:number;hand:PianoNote['hand']}[]};
 export const pianoBlack=(m:number)=>[1,3,6,8,10].includes(m%12);
 export const pianoName=(m:number)=>['C','C♯','D','E♭','E','F','F♯','G','A♭','A','B♭','B'][m%12]+(Math.floor(m/12)-1);
 export function pianoKeys(low=21,high=108){let white=0;const keys=[];for(let midi=low;midi<=high;midi++){const black=pianoBlack(midi);keys.push({midi,black,x:black?white-.5:white});if(!black)white++;}return {keys,white};}
@@ -20,4 +20,17 @@ export function pianoSection(notes:readonly PianoNote[],from:number,to:number):P
 export function matchPianoNote(notes:readonly PianoNote[],matched:ReadonlySet<number>,midi:number,position:number,speed:number,tolerance=.22){
  let index=-1,error=Infinity;for(let i=0;i<notes.length;i++){const n=notes[i];if(n.at>position+tolerance*speed)break;if(n.midi!==midi||matched.has(i))continue;const delta=(position-n.at)/speed;if(Math.abs(delta)<=tolerance&&Math.abs(delta)<Math.abs(error)){index=i;error=delta;}}
  return {index,error};
+}
+
+/** Staff positions in logical pixels: treble E4 and bass G2 are bottom lines. */
+export function pianoStaffStep(midi:number,hand:PianoNote['hand']){
+ const step=(m:number)=>Math.floor(m/12)*7+[0,0,1,2,2,3,3,4,5,5,6,6][m%12];
+ return (hand==='left'?138:74)-(step(midi)-step(hand==='left'?43:64))*4;
+}
+/** Deterministic chord-local finger assignment (not a biomechanical fingering solver). */
+export function pianoFingering(notes:readonly PianoNote[]){
+ const result=notes.map(()=>3);
+ for(const hand of ['left','right'] as const){const groups=new Map<number,number[]>();notes.forEach((n,i)=>{if(n.hand!==hand)return;const t=Math.round(n.at*50),g=groups.get(t)??[];g.push(i);groups.set(t,g);});
+ for(const group of groups.values()){group.sort((a,b)=>notes[a].midi-notes[b].midi);group.forEach((i,j)=>{const finger=group.length===1?3:1+Math.round(j*4/(group.length-1));result[i]=hand==='left'?6-finger:finger;});}}
+ return result;
 }
