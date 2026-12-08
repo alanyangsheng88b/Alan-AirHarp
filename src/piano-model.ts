@@ -1,6 +1,6 @@
 // Piano notes use seconds on the shared audio clock, MIDI pitch 21–108.
 export type PianoNote={midi:number;at:number;duration:number;velocity:number;hand:'left'|'right'};
-export type PianoFrame={notes:readonly PianoNote[];position:number;held:readonly number[];low:number;high:number;theme:string;hands:boolean;activeHands?:readonly {midi:number;hand:PianoNote['hand']}[]};
+export type PianoFrame={notes:readonly PianoNote[];position:number;held:readonly number[];low:number;high:number;theme:string;hands:boolean;trackedHands?:readonly import('./gesture-piano').GestureHand[];activeHands?:readonly {midi:number;hand:PianoNote['hand']}[]};
 export const pianoBlack=(m:number)=>[1,3,6,8,10].includes(m%12);
 export const pianoName=(m:number)=>['C','C♯','D','E♭','E','F','F♯','G','A♭','A','B♭','B'][m%12]+(Math.floor(m/12)-1);
 export function pianoKeys(low=21,high=108){let white=0;const keys=[];for(let midi=low;midi<=high;midi++){const black=pianoBlack(midi);keys.push({midi,black,x:black?white-.5:white});if(!black)white++;}return {keys,white};}

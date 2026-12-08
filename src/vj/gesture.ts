@@ -1,6 +1,6 @@
 // VJ-only gesture recognizer. All coordinates are normalized and no camera is started here.
 export type HandPoint={x:number;y:number};
-export type VJHand={id:string;index:HandPoint;thumb:HandPoint;middle:HandPoint;palm:HandPoint;pinch:number;menuRatio:number};
+export type VJHand={id:string;index:HandPoint;thumb:HandPoint;middle:HandPoint;palm:HandPoint;pinch:number;menuRatio:number;landmarks?:readonly import('../gesture-piano').GesturePoint[];score?:number};
 export type VJAction={type:'menu';open:boolean}|{type:'scene';index:number}|{type:'orbit';dx:number;dy:number}|{type:'energy';value:number};
 export class VJGestureController{
  private menu=false;private menuSince=-1;private menuLatch=false;private pinchSince=-1;private pinchLatch=false;private lastSeen=-Infinity;private last:HandPoint|null=null;private lastScene=-Infinity;

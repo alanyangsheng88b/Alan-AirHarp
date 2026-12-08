@@ -1,0 +1,7 @@
+import test from 'node:test';import assert from 'node:assert/strict';
+import {GesturePiano,cameraPianoKey,fingerTips,type GestureHand,type GestureSettings} from '../src/gesture-piano.ts';
+const s:GestureSettings={mode:'desk',left:0,right:1,top:0,bottom:1,threshold:.16,low:60,high:71};
+const hand=(z:number,id='left',score=1):GestureHand=>({id,score,landmarks:Array.from({length:21},(_,i)=>({x:.1+Math.floor(i/4)*.12,y:i===0?.85:i===9?.65:.75,z:(fingerTips as readonly number[]).includes(i)?z:0}))});
+test('white and black key mapping with calibrated bounds',()=>{assert.equal(cameraPianoKey(.02,.8,s),60);assert.equal(cameraPianoKey(1/7,.2,s),61);assert.equal(cameraPianoKey(-.1,.4,s),null);});
+test('two hands, ten independent attacks, no repeat and loss release',()=>{const p=new GesturePiano();assert.equal(p.update([hand(0),hand(0,'right')],0,s).length,0);const e=p.update([hand(.15),hand(.15,'right')],40,s);assert.equal(e.length,10);assert.ok(e.every(v=>v.down&&v.velocity>=.12&&v.velocity<=1));assert.equal(p.update([hand(.15),hand(.15,'right')],80,s).length,0);const off=p.update([],240,s);assert.equal(off.length,10);assert.ok(off.every(v=>!v.down));});
+test('release hysteresis, reset and low classification score',()=>{const p=new GesturePiano();p.update([hand(0)],0,s);assert.equal(p.update([hand(.15)],40,s).length,5);assert.equal(p.update([hand(0)],80,s).length,0);assert.equal(p.update([hand(0)],120,s).length,5);assert.equal(p.reset().length,0);assert.equal(p.update([hand(.2,'left',.1)],160,s).length,0);});
