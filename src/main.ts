@@ -176,7 +176,7 @@ class AirHarpApp {
           const peak=(ch:number,a:number,b:number)=>{const x=audio.getChannelData(ch);let p=0;for(let i=Math.ceil(a*rate);i<Math.min(x.length,Math.floor(b*rate));i++)p=Math.max(p,Math.abs(x[i]));return p;};
           return {source:'native browser OfflineAudioContext samples, not real-time hardware voltage',rate:audio.sampleRate,frames:audio.length,cancelledAt,activeBefore:peak(0,.09,.12),activeDuringFade:peak(0,cancelledAt,cancelledAt+.005),activeAfter:peak(0,cancelledAt+.02,.65),futurePeak:peak(1,.22,.65),independentBefore:peak(2,.09,.12),independentAfter:peak(2,.3,.5),diagnostics:q.snapshot()};
         },
-        pianoGestureReplay:(hands:import('./vj/gesture').VJHand[])=>vj.handleHands(hands,performance.now()),
+        pianoGestureReplay:(hands:import('./vj/gesture').VJHand[],at=performance.now())=>vj.handleHands(hands,at,undefined,false,'test'),
         soundSamples: () => {const s=this.audio.getSoundDesignSamples();return s?{layer:s.layer,left:s.left,right:s.right}:null;},
         trackSamples: () => this.audio.getTrackSamples(),
         analysisStereoCheck: () => {const a=new Float32Array(4096),b=new Float32Array(4096);const frame=this.audio.readAnalysis('voice','voice',a,b,'left','right');return frame?{left:Math.max(...Array.from(a,Math.abs)),right:Math.max(...Array.from(b,Math.abs))}:null;},
