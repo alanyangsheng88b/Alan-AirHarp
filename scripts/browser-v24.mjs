@@ -12,7 +12,7 @@ try{
  await page.waitForFunction(()=>document.querySelector('#vj-fps')?.textContent?.includes('FPS')&&!document.querySelector('#vj-fps')?.textContent?.includes('—'),{},{timeout:20000});
  assert.equal(await page.locator('#vj-strict').isChecked(),true);assert.equal(await page.locator('#vj-drive').inputValue(),'100');
  await page.locator('#vj-rhythm-test summary').click();await page.locator('#vj-test-kind').selectOption('kick');await page.locator('#vj-quality').selectOption('.65');await page.locator('#vj-reduce').check();await page.locator('#vj-start').click();await page.waitForTimeout(1500);await page.locator('#vj-test-play').click();await page.waitForFunction(()=>document.querySelector('#vj-sync-report')?.textContent?.includes('P95'),{},{timeout:30000}).catch(async e=>{throw Error('VJ audio diagnostic: '+await page.locator('#vj-sync-report').textContent()+' / '+await page.locator('#vj-status').textContent()+' / '+report.errors.join('; '),{cause:e});});await page.locator('#vj-test-stop').click();
- const options=await page.locator('#vj-scene option').count();assert.equal(options,20);
+ const options=await page.locator('#vj-scene option').count();assert.equal(options,21);
  // Fast scene switching intentionally bypasses fades in reduced-motion mode.
  await page.locator('#vj-reduce').check();
  for(let i=0;i<options;i++){
@@ -49,7 +49,7 @@ try{
  report.magneticMode=await page.locator('#vj-physical-mode').textContent();if(supportsGpu)assert.match(report.magneticMode,/GPU 多磁极.*SDF/);
  await mkdir('screenshots',{recursive:true});
  await page.locator('.vj-studio').screenshot({path:'screenshots/v24-vj.png'});
- console.log('V24: 20 scenes, film, galaxy and magnetic checks completed');
+ console.log('V24: 21 scenes, film, galaxy and magnetic checks completed');
  // UI continuity phase does not need a second scene or education drawing.
  await page.locator('#vj-reduce').check();
  await page.locator('#vj-education summary').click();
@@ -67,7 +67,7 @@ try{
  const bg=page.locator('#stage-wrap > #vj-canvas');
  await bg.waitFor({state:'visible'});
  await bg.evaluate(c=>c.dataset.continuity='same-renderer');
- assert.equal(await page.locator('#global-vj-scene option').count(),20);
+ assert.equal(await page.locator('#global-vj-scene option').count(),21);
  for(const id of ['mode-ball','mode-synth','mode-rhythm','mode-draw','mode-harp']){
    await page.locator('#'+id).click();
    assert.equal(await bg.getAttribute('data-continuity'),'same-renderer');
