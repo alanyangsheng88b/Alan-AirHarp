@@ -13,3 +13,5 @@
 - Piano-first layout: score and touch keys above collapsed import/device/settings, performance/teaching/VJ modes, in-page immersive layout, responsive score raster and position slider. Existing VJ controls remain accessible when not in immersive mode.
 - Piano-specific closer camera, higher device-resolution target, reduced bloom and disabled history ghosting; actual score hand assignment drives illustrative hands, with a cabinet and corrected roll widths.
 - Finger numbers are chord-local heuristics, not a full IK solver. Mobile browser tests are synthetic, not physical Safari.
+
+- Piano sound anatomy mode uses existing post-fader track 10 PCM tap and Hann FFT, measured harmonic peaks for a single held pitch, RMS history and real waveform. Note names and fundamental are note-event references, not polyphonic pitch detection; other sounds routed to track 10 will also be included.
