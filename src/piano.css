@@ -11,3 +11,36 @@
 .piano-gesture canvas{max-width:720px;touch-action:pan-y}.piano-gesture:has([data-p=calibration-drag]:checked) canvas{touch-action:none;cursor:crosshair}.piano-gesture [data-p=quality],.piano-gesture [data-p=gesture-display]{max-width:180px}.piano-gesture output{font-variant-numeric:tabular-nums}
 
 .piano-gesture [data-p=gesture-view]{height:auto;aspect-ratio:auto}
+
+/* V1.35: one persistent studio, responsive controls, no media remount. */
+.piano-mobile-bar{display:flex;flex-wrap:wrap}.piano-mobile-bar button[aria-pressed=true]{border-color:#65dac8;background:#225b60}
+.piano-drawer{display:block}.piano-drawer-close,.piano-onboarding{display:none}.piano-pip-head{display:none}.piano-studio button:focus-visible{outline:2px solid #7df0db;outline-offset:2px}.piano-mobile-bar button{min-height:36px}.piano-studio .piano-drawer select{max-width:170px}
+.vj-studio.piano-focus .piano-studio{display:contents}.vj-studio.piano-focus .piano-studio>header,.vj-studio.piano-focus .piano-studio>p{display:none}
+.vj-studio.piano-focus .piano-mode{order:0;flex:none;margin:0;grid-template-columns:repeat(4,minmax(0,1fr))}
+.vj-studio.piano-focus .piano-primary{order:1;flex:none;display:flex;flex-wrap:nowrap;gap:4px;margin:0;overflow-x:auto}
+.vj-studio.piano-focus .piano-mobile-bar{order:2;flex:none;margin:0;display:flex;flex-wrap:nowrap;overflow-x:auto}
+.vj-studio.piano-focus .piano-primary button,.vj-studio.piano-focus .piano-mobile-bar button{flex:1 0 auto;white-space:nowrap;min-height:36px;padding:4px 8px}
+.vj-studio.piano-focus .piano-position{order:4;flex:none;margin:0}
+.vj-studio.piano-focus [data-p=score]{display:none}
+.vj-studio.piano-focus [data-piano-mode=teaching] [data-p=score]{display:block;order:5;flex:none;height:clamp(64px,16dvh,110px);margin:0;object-fit:contain}
+.vj-studio.piano-focus .piano-keys{order:6;flex:none;height:clamp(66px,20dvh,150px)}
+.vj-studio.piano-focus .piano-anatomy:not([hidden]){position:absolute;z-index:15;inset:20% 8% 12%;overflow:auto}
+.vj-studio.piano-focus .piano-drawer{display:none;position:absolute;z-index:30;inset:auto 0 0;background:#102131;border:1px solid #496278;border-radius:14px 14px 0 0;padding:12px max(12px,env(safe-area-inset-right)) max(12px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left));max-height:78%;overflow:auto;overscroll-behavior:contain;box-shadow:0 -10px 35px #0009}
+.vj-studio.piano-focus .drawer-open .piano-drawer{display:block}
+.vj-studio.piano-focus .piano-drawer .piano-extra{display:block}
+.vj-studio.piano-focus .piano-drawer-close{display:block;margin-bottom:8px;min-height:44px}
+.vj-studio.piano-focus .piano-onboarding{display:block;margin-bottom:6px;letter-spacing:0;color:#acd0de}
+.vj-studio.piano-focus .piano-gesture:not([hidden]){position:absolute;z-index:12;left:var(--pip-x,auto);top:var(--pip-y,auto);right:calc(8px + env(safe-area-inset-right));bottom:calc(24% + env(safe-area-inset-bottom));width:clamp(130px,24vw,260px);padding:5px;gap:3px;background:#07151feb;box-shadow:0 4px 24px #0009}
+.vj-studio.piano-focus .piano-gesture[style*="--pip-x"]{right:auto;bottom:auto}
+.vj-studio.piano-focus .piano-gesture.pip-large{width:min(48vw,420px)}
+.vj-studio.piano-focus .pip-hidden .piano-gesture{display:none}
+.vj-studio.piano-focus .piano-gesture .piano-tools,.vj-studio.piano-focus .piano-gesture small,.vj-studio.piano-focus [data-p=render-status]{display:none}
+.vj-studio.piano-focus .piano-gesture canvas{margin:0;max-height:24dvh;object-fit:contain}
+.vj-studio.piano-focus .piano-pip-head{display:flex;align-items:center;justify-content:space-between;gap:4px;font-size:11px}
+.piano-pip-handle{touch-action:none;cursor:move;flex:1;min-height:28px;display:flex;align-items:center}
+.piano-pip-head button{font-size:11px;min-height:28px}
+.vj-studio.piano-focus [data-p=gesture-status]{font-size:10px;line-height:1.25}
+.vj-studio.piano-focus .calibration-open .piano-gesture:not([hidden]){display:grid;inset:8% max(8px,env(safe-area-inset-right)) 8% auto;width:min(560px,90%);overflow:auto;z-index:25;padding:10px}
+.vj-studio.piano-focus .calibration-open .piano-gesture .piano-tools,.vj-studio.piano-focus .calibration-open .piano-gesture small{display:flex}
+.vj-studio.piano-focus .calibration-open .piano-gesture canvas{max-height:none;object-fit:fill}
+@media(orientation:landscape) and (max-height:550px){.vj-studio.piano-focus .piano-drawer{inset:0 0 0 auto;width:min(440px,65vw);max-height:none;border-radius:12px 0 0 12px}.vj-studio.piano-focus .piano-mode button,.vj-studio.piano-focus .piano-primary button,.vj-studio.piano-focus .piano-mobile-bar button{min-height:32px;font-size:12px}.vj-studio.piano-focus .piano-mode{order:0}.vj-studio.piano-focus .piano-primary{order:1}.vj-studio.piano-focus .piano-mobile-bar{order:2}.vj-studio.piano-focus .piano-keys{height:clamp(48px,18dvh,92px)}}
