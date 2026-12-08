@@ -5,7 +5,7 @@ import './music-anatomy.css';
 type EventView={track:number;phase:number;bar?:number;muted:boolean;velocity:number};
 type Snapshot={bpm:number;meter:string;phase:number;bar:number;bars:number;playing:boolean;sounds:readonly string[];events:readonly EventView[];solo:readonly boolean[];muted:readonly boolean[];volume:readonly number[];kicks:readonly (AnatomyKick|undefined)[]};
 type Actions={tempo:(bpm:number)=>void;bar:(bar:number)=>void;select:(track:number)=>void;unlock:()=>Promise<void>;mix:(track:number,key:'mute'|'solo'|'volume',value:boolean|number)=>void;step:(track:number,step:number)=>void;kick:(track:number,p:AnatomyKick|undefined)=>void;play:()=>void;stop:()=>void;undo:()=>void;redo:()=>void};
-const names:Record<string,string>={kick:'底鼓',clap:'拍手',snare:'军鼓',hat:'闭镲',open:'开镲',synth:'合成器',bass:'贝斯',pluck:'拨弦',tom:'通鼓',rim:'边击',bell:'牛铃'};
+const names:Record<string,string>={kick:'底鼓',clap:'拍手',snare:'军鼓',hat:'闭镲',open:'开镲',synth:'合成器',bass:'贝斯',pluck:'拨弦',piano:'钢琴',tom:'通鼓',rim:'边击',bell:'牛铃'};
 const hues:Record<string,string>={kick:'#c67555',clap:'#54b5bc',snare:'#54b5bc',hat:'#d7b773',open:'#d7b773',synth:'#a68bd4',bass:'#aa88cf',pluck:'#a68bd4'};
 export class SoundAnatomyPanel{
  readonly root=document.createElement('details');

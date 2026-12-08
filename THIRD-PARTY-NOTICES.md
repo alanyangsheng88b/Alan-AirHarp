@@ -25,3 +25,6 @@ Other dependencies: Three.js (MIT), Tone.js (MIT), MediaPipe Tasks Vision (Apach
 See each dependency's own distribution license for the corresponding conditions.
 
 This fork is independent of the user's Alan 3D project.
+
+## Salamander Grand Piano V3 audio recordings
+Alexander Holm, licensed CC BY 3.0: https://creativecommons.org/licenses/by/3.0/ . Original: https://archive.org/details/SalamanderGrandPianoV3 . MP3 conversion/distribution: https://github.com/darosh/samples-piano-mp3 . The app requests a subset of original velocity layers 6, 11 and 16 via pinned version 1.0.5 on UNPKG; it uses nearest-note resampling and gain/release processing. Samples are not MIT-licensed. The application can cache them locally; no endorsement is implied.

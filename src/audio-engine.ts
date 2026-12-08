@@ -1,3 +1,4 @@
+import {pianoSamples,fillPianoFallback} from './piano-samples';
 import {fillAnatomyKick,sanitizeAnatomyKick,type AnatomyKick} from './sound-anatomy-model';
 import {renderModularVoice} from './modular-voice';
 import type {TransportVoiceHandle} from './transport-dispatch.ts';
@@ -336,18 +337,20 @@ export class AudioEngine {
   readModularTrace(track:number){const s=this.modularMonitors.get(track)?.sequence;if(!s||this.audioState!=='running'||!s.steps.length)return null;const now=Tone.immediate()-s.at;if(now<0||now>s.steps[s.steps.length-1].end+s.patch.release)return null;const span=1;return Array.from({length:160},(_,i)=>sequenceControlAt(s.patch,s.steps,s.envelope,Math.max(0,now-span+i/(159)*span)));}
   readModularMonitor(track:number,wave:Float32Array<ArrayBuffer>,spectrum:Float32Array<ArrayBuffer>,cv:Float32Array<ArrayBuffer>){const m=this.modularMonitors.get(track);if(!m||this.audioState!=='running')return null;m.audio.getFloatTimeDomainData(wave);m.audio.getFloatFrequencyData(spectrum);m.seq.getFloatTimeDomainData(cv);const seq=cv[cv.length-1];m.hold.getFloatTimeDomainData(cv);return {seq,hold:cv[cv.length-1],rate:Tone.getContext().sampleRate};}
   auditionModular(track:number,p:ModularPatch){const dest=this.trackInput(track);if(!dest||this.audioState!=='running')return false;renderModularVoice(Tone.getContext(),dest,p,60,.75,Tone.immediate()+.035,p.sequence?.length||p.stepModes?Math.min(32,Math.max(.8,(p.stepModes?8:p.sequence?.length??8)*sequencePeriod(p,this.fxBpm))):.8,this.modularMonitor(track),this.fxBpm);return true;}
-  auditionTrackNote(track:number,midi:number){if(!this.started||this.audioState!=='running')return false;this.pluckAt(midi,.5,260,Tone.now()+.03,undefined,track);return true;}
+  auditionTrackNote(track:number,midi:number,piano=false){if(!this.started||this.audioState!=='running')return false;const at=Tone.now()+.03;if(piano){const release=this.pianoAttack(midi,.65,at,track);release?.(at+.5);return !!release;}this.pluckAt(midi,.5,260,at,undefined,track);return true;}
   setTrackPan(track:number,pan:number){this.trackRacks[track]?.setPan(Math.max(-1,Math.min(1,pan)));}
   // Procedural piano partials, same Tone clock, track rack, master and recording path.
   private pianoBuffers=new Map<number,AudioBuffer>();
   private pianoVoices=new Set<()=>void>();
-  pianoAttack(midi:number,velocity:number,at:number,track=9):((when:number)=>void)|null{
+  preparePianoSamples(notes:readonly {midi:number;velocity:number}[],progress:(done:number,total:number)=>void){return pianoSamples.prepare(notes,b=>Tone.getContext().decodeAudioData(b),progress);}
+  pianoAttack(midi:number,velocity:number,at:number,track=9,dsp?:NodeDSP):((when:number)=>void)|null{
     if(!this.started||this.audioState!=='running'||!Number.isInteger(midi)||midi<21||midi>108)return null;
-    const ctx=Tone.getContext(),start=Math.max(ctx.immediate()+.003,at);let buffer=this.pianoBuffers.get(midi);
-    if(!buffer){const rate=ctx.sampleRate,duration=3.2,frequency=440*Math.pow(2,(midi-69)/12);buffer=ctx.createBuffer(1,Math.ceil(rate*duration),rate);const data=buffer.getChannelData(0);const partials=Array.from({length:8},(_,i)=>({hz:frequency*(i+1)*Math.sqrt(1+.00015*(i+1)**2),amp:Math.pow(i+1,-1.45),decay:.65+i*.55+(midi-21)*.012})).filter(p=>p.hz<rate*.47);for(let i=0;i<data.length;i++){const t=i/rate;let v=0;for(const p of partials)v+=p.amp*Math.sin(2*Math.PI*p.hz*t)*Math.exp(-p.decay*t);data[i]=v*.42*Math.min(1,t/.006)*Math.min(1,(duration-t)/.12);}if(this.pianoBuffers.size>=32)this.pianoBuffers.delete(this.pianoBuffers.keys().next().value!);this.pianoBuffers.set(midi,buffer);}
-    if(this.pianoVoices.size>=40)this.pianoVoices.values().next().value?.();
-    const src=ctx.createBufferSource(),gain=ctx.createGain();src.buffer=buffer;gain.gain.value=Math.max(.02,Math.min(1,velocity))*.23;src.connect(gain);Tone.connect(gain,this.trackInput(track)??this.voiceBus);
-    let end=Infinity;const release=(when:number)=>{const t=Math.max(ctx.immediate(),when);if(t>=end)return;end=t;try{gain.gain.cancelScheduledValues(t);gain.gain.setTargetAtTime(0,t,.035);src.stop(t+.18);}catch{}};const kill=()=>release(ctx.immediate());this.pianoVoices.add(kill);src.onended=()=>{src.disconnect();gain.disconnect();this.pianoVoices.delete(kill);};src.start(start);this.visualEvents.emit({kind:'melody',at:start,velocity,midi,track});return release;
+    const ctx=Tone.getContext(),start=Math.max(ctx.immediate()+.003,at),sample=pianoSamples.enabled?pianoSamples.lookup(midi,velocity):null;let buffer=sample?.buffer??this.pianoBuffers.get(midi);
+    if(!sample&&pianoSamples.enabled)void pianoSamples.load(midi,velocity,b=>ctx.decodeAudioData(b)).catch(()=>{});
+    if(!buffer){const rate=ctx.sampleRate;buffer=ctx.createBuffer(1,Math.ceil(rate*3.2),rate);fillPianoFallback(buffer.getChannelData(0),rate,midi);if(this.pianoBuffers.size>=32)this.pianoBuffers.delete(this.pianoBuffers.keys().next().value!);this.pianoBuffers.set(midi,buffer);}
+    if(this.pianoVoices.size>=40){const oldest=this.pianoVoices.values().next().value;if(oldest){this.pianoVoices.delete(oldest);oldest();}}
+    const src=ctx.createBufferSource(),gain=ctx.createGain(),target=this.trackInput(track)??this.voiceBus,graph=createEventDSP(ctx,target,dsp,(out,dest)=>Tone.connect(out,dest));src.buffer=buffer;src.playbackRate.value=sample?.rate??1;gain.gain.value=Math.max(.02,Math.min(1,velocity))*(sample?.buffer?.numberOfChannels===2?.32:.23);src.connect(gain);Tone.connect(gain,graph?.input??target);
+    let end=Infinity;const release=(when:number)=>{const t=Math.max(ctx.immediate(),when);if(t>=end)return;end=t;try{gain.gain.cancelScheduledValues(t);if(t<=start){gain.gain.setValueAtTime(0,start);src.stop(start);}else{gain.gain.setTargetAtTime(0,t,.035);src.stop(t+.18);}}catch{}};const kill=()=>release(ctx.immediate());this.pianoVoices.add(kill);src.onended=()=>{src.disconnect();gain.disconnect();graph?.dispose();this.pianoVoices.delete(kill);};src.start(start);this.visualEvents.emit({kind:'melody',at:start,velocity,midi,track});return release;
   }
   private anatomyBuffers=new Map<string,AudioBuffer>();
   private playAnatomyKick(raw:AnatomyKick,velocity:number,at:number,track?:number,input?:GainNode){
