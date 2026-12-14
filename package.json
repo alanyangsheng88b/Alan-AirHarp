@@ -2,7 +2,7 @@
   "name": "alan-airharp",
   "description": "Interactive AI light-string instrument, based on Air-Synth",
   "private": true,
-  "version": "1.41.0",
+  "version": "1.42.0",
   "license": "MIT",
   "type": "module",
   "engines": {

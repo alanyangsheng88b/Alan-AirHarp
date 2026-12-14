@@ -84,6 +84,10 @@ The existing Cloudflare Pages production route must stay pinned to the V1.0 prod
 
 在同一个钢琴工作台选择手势、电脑键盘或触屏。打开手势后可在画面中对齐琴键，再采集稳定的静止姿势。摄像头关闭不影响键盘和触屏。乐谱工具支持分手、分段移调和节奏对齐，可撤销，不覆盖原文件和录音。参阅 [V1.37 更新及实测报告](docs/v1.37-ai-music-studio.md)。
 
+## V1.42 · 钢琴双手精修
+
+[模型、触键与近景验证](docs/v1.42-piano-hands.md)。在 3D 钢琴舞台点「手部特写」。
+
 ## V1.40 · 五大工作室界面升级
 
 [界面迁移、操作路径与验收说明](docs/v1.40-studio-ui.md)。使用顶部「查找功能」或 Command+K / Ctrl+K 直达现有工具；试弹不要求打开摄像头。
