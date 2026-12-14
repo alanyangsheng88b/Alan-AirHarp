@@ -1,6 +1,14 @@
 import {studioIds,studios,studioFor,studioHref,readStudio,toolLabels,type StudioTool} from './studio-routing.ts';
-const svgPaths={gesture:'M8 14V7a1.5 1.5 0 0 1 3 0v5-7a1.5 1.5 0 0 1 3 0v7-5a1.5 1.5 0 0 1 3 0v6-3a1.5 1.5 0 0 1 3 0v5a6 6 0 0 1-6 6h-1a6 6 0 0 1-5-2.5L4 14a1.5 1.5 0 0 1 2-2Z',piano:'M3 5h18v14H3zM8 5v9m4-9v9m4-9v9M7 14h2m2 0h2m2 0h2',rhythm:'M3 8h3m1 0 3 8 3-12 3 14 2-10h3',sound:'M5 4v16m7-16v16m7-16v16M3 9h4m3 6h4m3-8h4',visual:'M12 3l8 5v8l-8 5-8-5V8zM4 8l8 5 8-5m-8 5v8'};
+const svgPaths={
+ gesture:'M7.5 13V6a1.6 1.6 0 0 1 3.2 0v4V3.5a1.6 1.6 0 1 1 3.2 0V10 5.2a1.6 1.6 0 1 1 3.2 0V11 8a1.6 1.6 0 1 1 3.2 0v7a7 7 0 0 1-7 7h-.8a7 7 0 0 1-5-2L3 14a1.6 1.6 0 1 1 2.2-2.3l2.3 1.5Z',
+ piano:'M2 5h20v14H2zM7 5v7m5-7v7m5-7v7M6 12h2m3 0h2m3 0h2M7 14v5m5-5v5m5-5v5',
+ rhythm:'M3 10a9 3 0 0 1 18 0 9 3 0 0 1-18 0v7a9 3 0 0 0 18 0v-7M6 13v5m12-5v5M4 3l8 6m8-6-6 5',
+ sound:'M3 10v4m4-8v12m5-15v18m5-14v10m4-7v4',
+ visual:'M12 3l8 5v8l-8 5-8-5V8zM4 8l8 5 8-5m-8 5v8'
+};
+const sliders='M5 4v16m7-16v16m7-16v16M3 9h4m3 6h4m3-8h4';
 const toolPaths:Partial<Record<StudioTool,string>>={
+ sound:sliders,
  harp:'M5 19c5-3 9-9 11-15l3 4-3 10c-1 2-3 3-6 3H5zm4-3 6-9m-3 11 4-8m-1 9 2-6',
  synth:'M3 12h3l2-7 4 14 4-14 2 7h3',
  ball:'M5 18l4-4 5 3 5-9M17 5a3 3 0 1 0 6 0 3 3 0 0 0-6 0M3 21h17',
@@ -9,6 +17,81 @@ const toolPaths:Partial<Record<StudioTool,string>>={
  library:'M3 5v14h18V8h-9L9 5zM10 13h5m-2-2v5',
 };
 const icon=(path:string)=>'<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+path+'"/></svg>';
+// Original, non-interactive ornament. Kept out of the canvases and recording.
+// Curves are generated just once: no animation loop or second renderer.
+function lightField(){
+ const ribbons=Array.from({length:23},(_,i)=>{
+  const t=i-11;
+  return `<path d="M-10 ${295+t*4} C165 ${157-t*4},232 ${424+t*9},460 ${318+t*2} S693 ${236+t*10},828 ${295-t*4} S945 ${260+t*6},1010 ${200+t*7}"/>`;
+ }).join('');
+ const sparks=Array.from({length:108},(_,i)=>{
+  const x=i*283%1031,y=63+i*37%337,r=i%9===0?2:.9;
+  return `<circle cx="${x}" cy="${y}" r="${r}"/>`;
+ }).join('');
+ const rays=['#2873ff','#198bff','#00eaff','#7ee8ff','#c397ff','#e074ff','#fa70ff','#8638ff'].map((color,i)=>{
+  const x=62+i*125,top=500+(x-500)*.55,end=364+78*(x/1000)*(1-x/1000),y=[258,180,243,309,317,170,225,150][i];
+  return `<g transform="matrix(1 0 ${(x-top)/end} 1 ${top} 0)" fill="${color}">
+    <path d="M0 0V${end}" stroke="${color}" stroke-width="2"/>
+    <path d="M0 0V${end}" stroke="${color}" stroke-width="13" opacity=".12"/>
+    <circle cy="${y}" r="15" opacity=".22"/><circle cy="${y}" r="7" stroke="white" stroke-width="2"/>
+    <ellipse cy="${end}" rx="7" ry="3" fill="white"/>
+   </g>`;
+ }).join('');
+ return `<svg class="studio-overture" aria-hidden="true" focusable="false" viewBox="0 0 1000 480" preserveAspectRatio="none">
+  <defs>
+   <linearGradient id="airharp-ribbon"><stop stop-color="#355fff"/><stop offset=".31" stop-color="#20efff"/><stop offset=".53" stop-color="#487aff"/><stop offset=".76" stop-color="#db61ff"/><stop offset="1" stop-color="#7154ff"/></linearGradient>
+   <linearGradient id="airharp-fade" x1="0" y1="0" x2="0" y2="1"><stop stop-color="black"/><stop offset=".35" stop-color="white"/></linearGradient>
+   <mask id="airharp-light"><rect width="1000" height="480" fill="url(#airharp-fade)"/></mask>
+  </defs>
+  <g stroke="url(#airharp-ribbon)" fill="none">
+   <g opacity=".33">${ribbons}</g>
+   <path d="M0 269 C210 114,218 435,460 318 S684 181,828 288 S927 251,1000 223" stroke-width="3"/>
+   <path d="M0 364 Q500 403 1000 364" stroke-width="2"/>
+  </g>
+  <g mask="url(#airharp-light)">${rays}</g>
+  <g fill="#d9eaff" opacity=".8">${sparks}</g>
+ </svg>`;
+}
+
+// A small illustrated instrument on the desktop rail, never an input or a
+// meter. Changing workspace swaps the sculpture through CSS, not the audio.
+function railArt(){
+ const keys=Array.from({length:19},(_,i)=>`<path d="M${24+i*4} 99v7" stroke="#3c4c8f"/>`).join('');
+ return `<svg class="studio-rail-art" viewBox="0 0 180 184" aria-hidden="true" focusable="false">
+  <defs>
+   <linearGradient id="airharp-ivory" x1="0" y1="0" x2=".9" y2="1"><stop stop-color="#e7ffff"/><stop offset=".45" stop-color="#74acff"/><stop offset="1" stop-color="#7850fe"/></linearGradient>
+   <linearGradient id="airharp-ebony" x1=".9" y1="0" x2=".1" y2="1"><stop stop-color="#080d2a"/><stop offset=".32" stop-color="#392f8e"/><stop offset=".8" stop-color="#040921"/><stop offset="1" stop-color="#132d82"/></linearGradient>
+   <radialGradient id="airharp-floor"><stop stop-color="#17cfff" stop-opacity=".8"/><stop offset="1" stop-color="#3b24db" stop-opacity="0"/></radialGradient>
+  </defs>
+  <ellipse cx="90" cy="150" rx="88" ry="19" fill="url(#airharp-floor)"/>
+  <g fill="url(#airharp-ebony)" stroke="url(#airharp-ivory)" stroke-linejoin="round">
+   <g class="studio-grand">
+    <path d="M26 105h8l-2 45h-4ZM95 108h9l-2 43h-5ZM145 88h7l-3 47h-3Z"/>
+    <path d="M30 79 125 20Q137 16 144 22L92 78Z" />
+    <path d="M106 76 124 46" stroke-width="2"/>
+    <path d="M22 100 31 77L114 74Q166 62 157 93L102 113H22Z"/>
+    <path d="M22 99H102V106H22Z" fill="#c2e9ff"/>${keys}
+    <path d="M22 108H102L156 92M31 95H101L145 74" fill="none"/>
+    <path d="M61 114h6v18l7 3H55l6-3Z"/>
+   </g>
+   <g class="studio-drums">
+    <path d="M29 65v72l-14 13m14-13 14 13m106-85v72l-14 13m14-13 14 13" fill="none" />
+    <ellipse cx="31" cy="64" rx="28" ry="6" transform="rotate(19 31 64)"/>
+    <ellipse cx="148" cy="64" rx="28" ry="6" transform="rotate(-19 148 64)"/>
+    <path d="M46 73h38v26H46ZM92 73h38v26H92ZM26 101h33v22H26ZM118 101h33v22H118Z"/>
+    <circle cx="88" cy="122" r="32" stroke-width="3"/><circle cx="88" cy="122" r="26"/>
+   </g>
+   <g class="studio-cans">
+    <path d="M28 111Q13 26 90 26T151 111H143Q149 41 90 41T37 111Z"/>
+    <rect x="21" y="88" width="44" height="65" rx="19" transform="rotate(-15 44 122)"/>
+    <rect x="114" y="88" width="44" height="65" rx="19" transform="rotate(15 136 122)"/>
+    <ellipse cx="38" cy="121" rx="11" ry="24" transform="rotate(-15 38 121)"/>
+    <ellipse cx="141" cy="121" rx="11" ry="24" transform="rotate(15 141 121)"/>
+   </g>
+  </g>
+ </svg>`;
+}
+
 export class StudioWorkbench{
  private tool:StudioTool|null=null;
  private pushing=true;
@@ -38,9 +121,18 @@ export class StudioWorkbench{
   shell.classList.add('studio-workbench');
   this.layout=shell.querySelector('.layout')!;
   this.nav.className='studio-nav';this.nav.setAttribute('aria-label','五大音乐工作室');this.nav.innerHTML=studioIds.map(id=>'<a data-studio="'+id+'" href="'+studioHref(new URL(location.href),studios[id].tools[0])+'">'+icon(svgPaths[id])+'<span>'+studios[id].name+'</span></a>').join('');
+  this.nav.insertAdjacentHTML('beforeend',railArt());
   this.layout.prepend(this.nav);
+  const label=shell.querySelector('.brand .eyebrow')!;
+  label.textContent=label.textContent?.replace('ALAN SOUND LAB /','ALAN AIRHARP')??'ALAN AIRHARP';
+  shell.querySelector('#help-button')!.insertAdjacentHTML('afterbegin',icon('M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0M9 9a3 3 0 1 1 4.5 2.6Q12 12 12 14m0 3v.1'));
+  const starter=shell.querySelector('.studio-empty-starter');
+  starter?.insertAdjacentHTML('afterbegin',icon('M4 9v6m4-10v14m4-16v18m4-15v12m4-9v6'));
+  const guidance=starter?.querySelector('small');
+  if(guidance)guidance.textContent='点此载入 · 划过光弦发声';
+  shell.querySelector('#stage-wrap .stage-heading')!.insertAdjacentHTML('beforebegin',lightField());
   this.context.className='studio-context';
-  this.context.innerHTML='<div><b class="studio-kicker"></b><h2></h2><p></p></div><div class="studio-actions"><button type="button" class="studio-inspector-toggle" aria-controls="control-body" aria-expanded="false">'+icon(svgPaths.sound)+'<span>属性与设置</span></button></div>';
+  this.context.innerHTML='<div><b class="studio-kicker"></b><h2></h2><p></p></div><div class="studio-actions"><button type="button" class="studio-inspector-toggle" aria-controls="control-body" aria-expanded="false">'+icon(sliders)+'<span>属性与设置</span></button></div>';
   this.toolbox.before(this.context);
   this.toolbox.classList.add('studio-modes');this.toolbox.setAttribute('aria-label','当前工作室工具');
   this.visualTools=( [['时间轴','#vj-timeline'],['电影渲染','#vj-film'],['物理场景','#vj-physics']] as const).map(([label,selector])=>{
@@ -63,7 +155,15 @@ export class StudioWorkbench{
   this.context.querySelector('.studio-actions')!.prepend(this.cameraStatus,this.cameraButton);
   this.cameraButton.onclick=()=>document.getElementById('camera-button')!.click();
   const src=document.getElementById('camera-button')!;
-  const camera=()=>{const value=src.textContent??'';this.cameraButton.textContent=value.includes('关闭')?'关闭摄像头':value.includes('取消')?'取消启动':'启用手势摄像头';this.cameraButton.setAttribute('aria-pressed',String(value.includes('关闭')));this.refreshCamera();};
+  const caption=document.createElement('span');
+  this.cameraButton.innerHTML=icon('M3 6h12v12H3zM15 10l6-3v10l-6-3');
+  this.cameraButton.append(caption);
+  const camera=()=>{
+   const value=src.textContent??'';
+   caption.textContent=value.includes('关闭')?'关闭摄像头':value.includes('取消')?'取消启动':'启用手势摄像头';
+   this.cameraButton.setAttribute('aria-pressed',String(value.includes('关闭')));
+   this.refreshCamera();
+  };
   new MutationObserver(camera).observe(src,{childList:true,subtree:true,characterData:true});camera();
   this.focusControls=this.context.querySelector('.studio-inspector-toggle')!;
   const toggle=document.getElementById('collapse-panel')!;
@@ -190,7 +290,8 @@ export class StudioWorkbench{
  refreshCamera(){
   const state=this.shell.dataset.cameraState;
   const text=state==='live'?(this.cameraHands===0?'已开 · 等待手入镜':this.cameraHands+' 只手 · 本机追踪'):state==='starting'?'等待权限或模型':state==='error'?'摄像头未连接 · 可直接演奏':'无需摄像头即可演奏';
-  if(this.cameraStatus.textContent!==text)this.cameraStatus.textContent=text;
+  const hint=this.shell.dataset.cameraHint||text;
+  if(this.cameraStatus.textContent!==hint)this.cameraStatus.textContent=hint;
  }
  select(tool:StudioTool,push=false,refresh=false){
   if(this.tool===tool&&!refresh)return;
@@ -211,7 +312,7 @@ export class StudioWorkbench{
   const rail=this.shell.querySelector('.first-play-rail')!,guide=document.getElementById('first-play')!;
   if(group==='gesture')this.shell.querySelector('.stage-footer')!.after(rail,guide);
   else this.context.closest('.studio-toolbar')!.after(rail,guide);
-  const expanded=this.inspectorOpen.get(tool)??(!matchMedia('(max-width: 1050px)').matches&&!['piano','rhythm','anatomy'].includes(tool));
+  const expanded=this.inspectorOpen.get(tool)??(!matchMedia('(max-width: 1050px)').matches&&group==='gesture');
   const toggle=document.getElementById('collapse-panel')!;
   if(expanded===this.body.classList.contains('collapsed'))toggle.click();
   this.shell.dataset.studio=group;this.shell.dataset.studioTool=tool;

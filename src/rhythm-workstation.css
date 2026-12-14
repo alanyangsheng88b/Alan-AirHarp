@@ -1,0 +1,189 @@
+/* One live project. Only the five-studio shell gets the compact overview;
+   the original performance, clip, automation and mixer panels stay intact. */
+.rw-desk,.rw-note-tools { display:none }
+.studio-workbench .rl-workspace-nav { gap:5px; padding:3px 0 7px; max-width:100%; scrollbar-width:thin }
+.studio-workbench .rl-workspace-nav button,
+.rw-desk :where(button,select,input[type=number]),.rw-note-tools button {
+  display:inline-flex; align-items:center; justify-content:center; gap:5px; min-width:0;
+  border:1px solid #384f7b; border-radius:6px; background:linear-gradient(165deg,#213358,#0e1933);
+  font:600 11px/1.2 system-ui,sans-serif; color:#e2ecff; padding:5px 7px; white-space:nowrap; cursor:pointer;
+}
+.studio-workbench .rl-workspace-nav button { gap:6px; padding:7px 9px; font-size:12px; border-radius:9px }
+.studio-workbench .rl-workspace-nav svg,.rw-desk svg:not(.rw-graph svg),.rw-note-tools svg {
+  width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;flex:none
+}
+.studio-workbench .rl-workspace-nav button[aria-pressed=true],
+.rw-desk button[aria-pressed=true],.rw-desk button[data-rw=tap] {
+  color:#fff; border-color:#a9a3ff;
+  background:linear-gradient(135deg,#077bd9,#4845d6 46%,#8337cf);
+  box-shadow:inset 0 0 11px #c8c8ff50,0 0 9px #552bcb57;
+}
+.studio-workbench .rl-workspace-nav button:is(:hover,:focus-visible),.rw-desk button:hover,.rw-note-tools button:hover {
+  border-color:#86e6ff; filter:brightness(1.18)
+}
+.studio-workbench .stage-wrap.rhythm-mode[data-rhythm-workspace=studio] {
+  height:clamp(570px,calc(100dvh - 230px),920px); min-height:570px; max-height:none; aspect-ratio:auto;
+}
+.studio-workbench .stage-wrap.rhythm-mode .rhythm-lab[data-workspace=studio]:not([hidden]) {
+  --rl-panel:#0c1732; --rl-border:#30466e; --rl-ink:#ebf3ff;
+  grid-template-columns:minmax(142px,17%) 11% minmax(0,1fr) minmax(263px,28%);
+  grid-template-rows:43px minmax(236px,1.18fr) minmax(182px,1fr) auto;
+  grid-template-areas:
+    "toolbar toolbar toolbar inspector"
+    "lanes stage stage inspector"
+    "pads pads piano inspector"
+    "transport transport transport transport";
+  display:grid !important; gap:7px; padding:7px; color:var(--rl-ink); box-sizing:border-box;
+  background:radial-gradient(ellipse at 24% -20%,#192e62 0,transparent 48%),#050b1d;
+}
+.rhythm-lab[data-workspace=studio] .rw-desk { display:contents }
+.rhythm-lab[data-workspace=studio] .rw-note-tools { display:flex; margin-left:auto; gap:4px; flex:none }
+.studio-workbench .rhythm-lab[data-workspace=studio] :is(.rl-track-picker,.rl-inspector,.rl-vj-panel,.rl-mobile-settings,.rl-smart-actions,.rl-arrange-tools,.rl-arrangement,.rl-daw-desk,.rl-drawer-toggle,.rl-immersive-toggle,.rl-piano-panel header>span,.rl-tempo-map) {
+  display:none !important
+}
+.studio-workbench .rhythm-lab[data-workspace=studio] .rl-stage-canvas {
+  position:relative!important; inset:auto!important; height:100%!important; width:100%!important;
+  min-height:0!important; min-width:0; border-radius:8px; outline:1px solid var(--rl-border); cursor:crosshair;
+}
+.studio-workbench .rhythm-lab[data-workspace=studio] .rl-piano-panel { min-height:0!important; margin:0 }
+.studio-workbench .rhythm-lab[data-workspace=studio] .rl-piano-panel header {
+  flex-wrap:nowrap; align-items:center; min-height:36px; padding:5px 8px; background:linear-gradient(105deg,#282253,#0c1933)
+}
+.studio-workbench .rhythm-lab[data-workspace=studio] .rl-piano-panel header b {
+  display:block; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis
+}
+.studio-workbench .rhythm-lab[data-workspace=studio] .rl-piano-canvas {
+  flex:1 1 0!important; min-height:0!important; height:0!important; max-height:none
+}
+.rw-desk :is(div,aside,section,header,button,label,input,select) { box-sizing:border-box; min-width:0; min-height:0 }
+.rw-desk .rw-surface {
+  border:1px solid var(--rl-border); background:linear-gradient(140deg,#132446,#08122a 70%); border-radius:10px;
+  overflow:hidden; padding:8px; font-size:12px; color:#e3eeff;
+}
+.rw-desk :is(header,header b,strong),.rw-pages { display:flex; align-items:center; gap:7px }
+.rw-desk header,.rw-pages { justify-content:space-between }
+.rw-desk header { padding:0 0 6px; min-height:30px }
+.rw-desk header b { white-space:nowrap; font-size:12px; font-weight:650 }
+.rw-desk :is(header b,strong) svg { color:#67ebff }
+.rw-desk .rw-project { display:flex; align-items:center; gap:6px; grid-area:toolbar; padding:5px 7px }
+.rw-project strong { white-space:nowrap; font-size:14px; margin-right:3px }
+.rw-project [data-rw=summary] { flex:1; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; color:#b7c7ed; font-size:11px }
+.rw-project button { min-height:29px }
+.rw-project button[data-rw=demo] { background:linear-gradient(120deg,#30275d,#18397c); color:#e1dfff; border-color:#776ddf }
+.rw-desk .rw-lanes {
+  grid-area:lanes; display:grid; padding:0; grid-template-rows:32px repeat(6,minmax(0,1fr))
+}
+.rw-pages { padding:0 5px }
+.rw-pages output { color:#9addff; font:600 11px ui-monospace,monospace; white-space:nowrap }
+.rw-pages button { font-size:10px; padding:4px 6px }
+.rw-lane { display:flex; align-items:center; gap:3px; padding:2px 4px; border-top:1px solid #273962 }
+.rw-lane[data-selected=true],.rw-strip[data-selected=true] {
+  background:linear-gradient(125deg,color-mix(in srgb,var(--tone) 22%,#08142a),#172852)
+}
+.rw-lane .rw-part,.rw-strip>button:first-child {
+  background:none!important; box-shadow:none!important; border:0; flex:1; justify-content:flex-start;
+  font-size:12px; padding:3px 1px; min-width:0; overflow:hidden; color:#eef5ff
+}
+.rw-lane .rw-part { height:100% }
+.rw-lane .rw-part small { color:#b5b9dc; min-width:11px; font-size:10px }
+.rw-lane .rw-part span,.rw-strip button span { overflow:hidden; text-overflow:ellipsis; min-width:0; max-width:100% }
+.rw-lane svg,.rw-strip svg { color:var(--tone); filter:drop-shadow(0 0 5px var(--tone)) }
+.rw-desk :is([data-rw-mute],[data-rw-solo]) { font:600 11px system-ui; width:23px; height:24px; padding:0; flex:none }
+.rw-desk [data-rw-mute][aria-pressed=true] { background:#d64476; border-color:#ff91b6 }
+.rw-desk .rw-pads { grid-area:pads; display:grid; grid-template-rows:auto minmax(0,1fr) }
+.rw-pad-grid { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); grid-template-rows:repeat(2,minmax(0,1fr)); gap:7px }
+.rw-desk [data-rw-pad] {
+  display:flex; flex-direction:column; gap:7px; color:var(--tone); padding:5px; border-color:color-mix(in srgb,var(--tone) 80%,#0f1730);
+  box-shadow:inset 0 0 14px color-mix(in srgb,var(--tone) 21%,transparent),0 0 10px #090b20;
+  background:radial-gradient(ellipse at 50% 0%,color-mix(in srgb,var(--tone) 36%,#0c1640),#0f1730);
+  touch-action:none; user-select:none; -webkit-user-select:none;
+}
+.rw-desk [data-rw-pad] svg:not(.rw-graph svg) { width:26px; height:26px; filter:drop-shadow(0 0 6px currentColor) }
+.rw-desk [data-rw-pad] span { color:#f5f6ff; font-size:12px }
+.rw-desk [data-rw-pad]:active { transform:translateY(1px); background:var(--tone); color:#142344; box-shadow:0 0 14px var(--tone) }
+.rw-side { grid-area:inspector; display:grid; gap:7px; grid-template-rows:auto minmax(162px,1.3fr) minmax(130px,1fr) }
+.rw-settings { display:grid; gap:7px; grid-template-columns:1.1fr .92fr 1.1fr }
+.rw-settings label { display:grid; gap:4px; color:#bdccee; font-size:11px; line-height:1.3; white-space:nowrap }
+.rw-settings label:last-child { display:block }
+.rw-settings input,.rw-settings select { width:100%; margin:0; min-height:28px }
+.rw-settings input[type=range] { display:block; margin-top:4px; height:28px; accent-color:#a179ff; cursor:pointer }
+.rw-desk .rw-settings input[type=number] { font-size:15px; font-variant-numeric:tabular-nums; padding:4px 6px }
+.rw-desk select { font-size:12px; color-scheme:dark }
+.rw-desk option { color:#e3eeff; background:#132446 }
+.rw-desk [data-rw=tap] { width:100%; margin-top:7px }
+.rw-mini-mix,.rw-envelope { display:grid; grid-template-rows:auto minmax(0,1fr) }
+.rw-strips { display:grid; gap:2px; grid-template-columns:repeat(6,minmax(0,1fr)) }
+.rw-strip {
+  display:grid; grid-template-rows:auto minmax(0,1fr) auto auto; justify-items:center; gap:4px; padding:4px 0;
+  border:1px solid #263760; background:#08132d; border-radius:6px; overflow:hidden;
+}
+.rw-strip>button:first-child { flex-direction:column; font-size:10px; gap:3px; width:100%; padding:0 }
+.rw-strip input[type=range] { writing-mode:vertical-lr; direction:rtl; height:100%; width:21px; margin:0; accent-color:var(--tone); cursor:ns-resize }
+.rw-strip input[type=range] {
+  appearance:none; background:linear-gradient(to top,var(--tone),#88baff var(--gain),#283455 var(--gain)) center/5px 100% no-repeat;
+}
+.rw-strip input[type=range]::-webkit-slider-thumb {
+  appearance:none; background:linear-gradient(#fff,#b6ceff 42%,#2a4c89 50%,#bdceff 58%,#fff);
+  width:16px; height:13px; border:1px solid #d5e7ff; border-radius:3px; box-shadow:0 0 7px color-mix(in srgb,var(--tone) 65%,transparent);
+}
+.rw-strip input[type=range]::-moz-range-thumb {
+  background:linear-gradient(#fff,#b6ceff 42%,#2a4c89 50%,#bdceff 58%,#fff);
+  width:16px; height:13px; border:1px solid #d5e7ff; border-radius:3px
+}
+.rw-strip output { font:9px/1.2 system-ui,sans-serif; font-variant-numeric:tabular-nums; white-space:nowrap; color:#bed4fb }
+.rw-strip>div { display:flex; justify-content:center; width:100%; gap:1px }
+.rw-strip>div button:is([data-rw-mute],[data-rw-solo]) { width:45%; height:20px; font-size:10px; border-radius:4px }
+.rw-envelope { grid-template-rows:auto minmax(0,1fr) 17px }
+.rw-desk button.rw-graph {
+  width:100%; padding:0; cursor:crosshair; overflow:hidden;
+  background:linear-gradient(90deg,#51679738 1px,transparent 1px) 0 0 / 12.5% 100%,
+             linear-gradient(#51679738 1px,transparent 1px) 0 0 / 100% 25%,#08132c;
+}
+.rw-graph svg { width:100%; height:100%; display:block }
+.rw-envelope output { overflow:hidden; text-overflow:ellipsis; font-size:10px; color:#9cb8df; padding-top:3px; white-space:nowrap }
+.studio-workbench .rhythm-lab[data-workspace=studio] .rl-transport { background:#0c1934; border-radius:11px }
+.studio-workbench .rhythm-lab[data-workspace=studio] #rl-play {
+  background:linear-gradient(125deg,#21eae8,#43c6ff); color:#072642; border-color:#b2ffff; box-shadow:0 0 13px #2295c874;
+}
+@media(min-width:821px) and (min-height:541px) {
+  .studio-workbench .rhythm-lab[data-workspace=studio] .rl-transport :is(label:has(#rl-meter),label:has(#rl-bpm),.rl-stepper) { display:none }
+  .studio-workbench .rhythm-lab[data-workspace=studio] .rl-transport .rl-row { justify-content:center; gap:8px }
+}
+@media(max-width:1100px) {
+  .rw-project strong { font-size:12px }
+  .rw-project [data-rw=export] span { display:none }
+  .rw-desk [data-rw-pad] svg:not(.rw-graph svg) { width:22px; height:22px }
+  .rw-lane .rw-part { gap:3px; font-size:11px }
+  .rw-lane .rw-part small { display:none }
+}
+@media(max-width:820px),(orientation:landscape) and (max-height:540px) {
+  .studio-workbench .stage-wrap.rhythm-mode[data-rhythm-workspace=studio] { height:auto; min-height:0; overflow:visible; margin-bottom:0 }
+  .studio-workbench .stage-wrap.rhythm-mode .rhythm-lab[data-workspace=studio]:not([hidden]) {
+    position:relative; height:auto; grid-template-columns:116px minmax(0,1fr); gap:5px;
+    grid-template-rows:47px 276px 192px 232px auto;
+    grid-template-areas:"toolbar toolbar" "lanes stage" "pads pads" "piano piano" "inspector inspector";
+    padding:4px 4px calc(var(--rl-transport-space,70px) + 8px);
+  }
+  .rw-side { height:540px; grid-template-rows:auto 205px minmax(135px,1fr) }
+  .rw-desk .rw-project { gap:4px; padding:3px 5px }
+  .rw-project button { min-height:36px; min-width:35px }
+  .rw-desk .rw-project strong { display:none }
+  .rw-lane { padding:2px; gap:2px }
+  .rw-desk .rw-lane :is([data-rw-mute],[data-rw-solo]) { width:25px; height:31px }
+  .rw-desk .rw-lane .rw-part { font-size:11px }
+  .rw-pages { gap:2px; padding:0 2px }
+  .rw-pages button { padding:5px 2px }
+  .rw-pages output { font-size:9px }
+  .rw-settings input[type=number],.rw-settings select { font-size:16px!important }
+  .rw-strip>div button:is([data-rw-mute],[data-rw-solo]) { height:28px }
+}
+@media(min-width:650px) and (max-height:540px), (min-width:650px) and (max-width:820px) {
+  .studio-workbench .stage-wrap.rhythm-mode .rhythm-lab[data-workspace=studio]:not([hidden]) {
+    grid-template-columns:138px 13% minmax(0,1fr); grid-template-rows:46px 254px 202px auto;
+    grid-template-areas:"toolbar toolbar toolbar" "lanes stage stage" "pads pads piano" "inspector inspector inspector"
+  }
+  .rw-side { height:216px; grid-template-columns:1fr 1.32fr 1fr; grid-template-rows:minmax(0,1fr) }
+  .rw-settings { grid-template-columns:1fr 1fr }
+  .rw-settings label:last-child { grid-column:1/-1; display:flex; align-items:center; gap:5px }
+  .rw-settings label:last-child input { flex:1 }
+}

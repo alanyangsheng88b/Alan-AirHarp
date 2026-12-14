@@ -2,12 +2,12 @@
    classic layout, no remounts, no changes to canvas pointer coordinates. */
 .shell.studio-workbench {
   --rail: clamp(146px,11.5vw,188px);
-  --edge: clamp(12px,1.45vw,24px);
-  --accent: #8bdcff;
-  --chroma: #bcadff;
-  --surface: linear-gradient(135deg,#142950 0%,#101c3b 72%);
-  --primary: linear-gradient(110deg,#1e5bc8 0%,#5e43cd 50%,#8a28c8 100%);
-  --glow: inset 0 0 0 1px #b8dcff44,inset 0 1px 12px #bab1ff3d,0 3px 16px #382bd348;
+  --edge: clamp(10px,.95vw,20px);
+  --accent: #81e8ff;
+  --chroma: #c6adff;
+  --surface: linear-gradient(155deg,#18294f 0%,#0e1835 72%);
+  --primary: linear-gradient(116deg,#155dc5 1%,#4b3ae2 51%,#8924cf 100%);
+  --glow: inset 0 0 0 1px #c9c0ff42,inset 0 1px 12px #aaadff94,0 0 13px #4844fa68;
   --wave: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 660 88' preserveAspectRatio='none'%3E%3Cdefs%3E%3ClinearGradient id='w'%3E%3Cstop stop-color='%237e4fff' stop-opacity='0'/%3E%3Cstop offset='.27' stop-color='%237b46ff'/%3E%3Cstop offset='.52' stop-color='%2300b7ff'/%3E%3Cstop offset='.76' stop-color='%235755f7'/%3E%3Cstop offset='1' stop-color='%237e4fff' stop-opacity='0'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath fill='url(%23w)' opacity='.24' d='M0 15Q160 -32 237 25T415 40T660 30Q500 120 403 55T212 47T0 15Z'/%3E%3Cg stroke='url(%23w)' fill='none'%3E%3Cpath d='M0 4C170 -21 178 101 320 52S488 6 660 79'/%3E%3Cpath opacity='.5' d='M0 44C161 -25 191 110 322 47S493 17 660 69'/%3E%3Cpath opacity='.35' d='M0 23C161 1 191 82 322 49S492 -14 660 52'/%3E%3C/g%3E%3C/svg%3E");
   max-width: 1960px;
   min-height: 100dvh;
@@ -15,14 +15,14 @@
   font-family: Inter,-apple-system,BlinkMacSystemFont,"PingFang SC","Noto Sans SC",sans-serif;
 }
 html[data-alan-theme=dark] .studio-workbench {
-  --alan-bg: #070c1d;
-  --alan-surface: #0d1730;
-  --alan-raised: #152547;
+  --alan-bg: #02081b;
+  --alan-surface: #0a142e;
+  --alan-raised: #132443;
   --alan-text: #eff4ff;
   --alan-muted: #b1c3e2;
-  --alan-line: #2b416c;
+  --alan-line: #304772;
   --alan-accent: #9acbff;
-  background: radial-gradient(ellipse at 26% 0%,#26378036,transparent 52%),var(--alan-bg);
+  background: radial-gradient(ellipse 80% 580px at 50% 0%,#182c694d,transparent),var(--alan-bg);
 }
 html[data-alan-theme=light] .studio-workbench {
   --accent: #1557a5;
@@ -43,7 +43,7 @@ html[data-alan-theme=light] .studio-workbench {
   min-height: 72px;
   padding-block: 10px;
   gap: 12px;
-  background: var(--wave) no-repeat 41% 50% / 42% 100%;
+  background: var(--wave) no-repeat 38% 50% / 38% 106%;
 }
 .studio-workbench .brand { gap: 11px }
 .studio-workbench .brand .mark {
@@ -51,17 +51,17 @@ html[data-alan-theme=light] .studio-workbench {
   height: 43px;
   width: 43px;
   font: 800 27px/1 system-ui,sans-serif;
-  letter-spacing: -1px;
+  letter-spacing: -.03em;
   border-radius: 12px;
-  border-color: #8b9dff;
+  border-color: #c492ff;
   color: #fafaff;
-  background: linear-gradient(142deg,#7751ea,#0b1332 62%);
-  box-shadow: inset 0 0 7px #a1b9ff80,0 0 15px #6239e64a;
+  background: linear-gradient(141deg,#a369fc 1%,#182351 51%,#050e29 70%,#3a33a1);
+  box-shadow: inset 0 0 5px #9cb9ffb0,0 0 15px #5c41d85c;
 }
-.studio-workbench .brand .mark span { position:absolute; top:5px; right:5px; font-size:9px }
+.studio-workbench .brand .mark span { display: none }
 .studio-workbench .brand h1 { color: var(--alan-text); margin: 4px 0 0; font-size: 21px; letter-spacing: .8px }
 .studio-workbench .brand h1 span { color: inherit }
-.studio-workbench .brand .eyebrow { letter-spacing: 1.2px }
+.studio-workbench .brand .eyebrow { letter-spacing: 1.2px; font-size: 10px; font-weight: 600 }
 .studio-workbench .top-actions { gap: 8px }
 .studio-workbench .top-actions button { min-height: 38px; padding: 8px 13px; border-radius: 9px }
 .studio-workbench .top-actions button.primary {
@@ -117,12 +117,15 @@ html[data-alan-theme=light] .studio-workbench {
 .studio-workbench .studio-sound-host .sd-presets svg { color: var(--accent) }
 
 @media (min-width:1051px) {
-  body:not(.airharp-immersive):not(.airharp-record) .studio-workbench .layout.sd-layout {
+  /* Navigation owns the workbench grid, not a nested instrument's
+     legacy :has(.piano-active) rule while the shared canvas changes hosts. */
+  body:not(.airharp-immersive):not(.airharp-record) .shell.studio-workbench[data-studio] .layout.sd-layout {
     --stage: clamp(410px,calc(var(--sd-split) - var(--rail) - 15px),calc(100% - var(--rail) - 335px));
     grid-template-columns: var(--rail) minmax(0,var(--stage)) 10px minmax(0,1fr);
     column-gap: 5px;
   }
-  .studio-workbench .layout > .sd-splitter {
+  .shell.studio-workbench[data-studio=gesture] .layout > .sd-splitter {
+    display: block;
     height: min(77dvh,850px);
     background: linear-gradient(var(--chroma),var(--chroma)) center / 3px 38px no-repeat,
                 linear-gradient(var(--alan-line),var(--alan-line)) center / 1px 100% no-repeat;
@@ -133,17 +136,17 @@ html[data-alan-theme=light] .studio-workbench {
     top: 10px;
     max-height: calc(100dvh - 96px);
   }
-  /* Piano and DAW have their own instrument strips and inspector. */
-  body:not(.airharp-immersive):not(.airharp-record) .studio-workbench:is([data-studio-tool=piano],[data-studio-tool=rhythm],[data-studio-tool=anatomy]) .layout.sd-layout,
+  /* Only the gesture workspace needs the shared inspector to its right. */
+  body:not(.airharp-immersive):not(.airharp-record) .shell.studio-workbench:not([data-studio=gesture]) .layout.sd-layout,
   body:not(.airharp-immersive):not(.airharp-record) .studio-workbench .layout.sd-layout:has(#control-body.collapsed) {
     grid-template-columns: var(--rail) minmax(0,1fr);
   }
-  .studio-workbench:is([data-studio-tool=piano],[data-studio-tool=rhythm],[data-studio-tool=anatomy]) .layout > .control-panel {
+  .studio-workbench:not([data-studio=gesture]) .layout > .control-panel {
     position: static;
     grid-column: 2;
     max-height: none;
   }
-  .studio-workbench:is([data-studio-tool=piano],[data-studio-tool=rhythm],[data-studio-tool=anatomy]) .sd-splitter,
+  .studio-workbench:not([data-studio=gesture]) .sd-splitter,
   .studio-workbench .layout:has(#control-body.collapsed) .sd-splitter { display: none }
 }
 
@@ -179,8 +182,8 @@ html[data-alan-theme=light] .studio-workbench {
 }
 .studio-workbench .studio-nav a {
   justify-content: flex-start;
-  min-height: 51px;
-  padding-inline: clamp(8px,.82vw,17px);
+  min-height: clamp(50px,6.9dvh,68px);
+  padding-inline: clamp(6px,.68vw,13px);
   background: transparent;
   border-color: transparent;
 }
@@ -209,8 +212,9 @@ html[data-alan-theme=light] .studio-workbench {
     position: sticky;
     top: 10px;
     min-height: min(85dvh,880px);
-    background: var(--wave) center 86% / 165% 106px no-repeat,
-                radial-gradient(ellipse at 26% 95%,#4947ec4a,transparent 46%),var(--alan-surface);
+    background: var(--wave) center 76% / 200% 117px no-repeat,
+                radial-gradient(ellipse 125% 28% at 16% 81%,#325bef66,transparent),
+                linear-gradient(175deg,var(--alan-surface) 47%,var(--alan-raised));
   }
 }
 .studio-workbench .studio-context {
@@ -338,7 +342,6 @@ body:is(.airharp-immersive,.airharp-record) .studio-workbench :is(.studio-nav,.s
   .studio-workbench .topbar { background: none; padding-block: 7px; gap: 6px }
   .studio-workbench .brand { gap: 7px }
   .studio-workbench .brand .mark { height: 34px; width: 34px; border-radius: 9px; font-size: 21px }
-  .studio-workbench .brand .mark span { right: 4px; top: 4px; font-size: 7px }
   .studio-workbench .brand h1 { font-size: 17px }
   .studio-workbench .brand .eyebrow { font-size: 8px; letter-spacing: .5px }
   .studio-workbench .top-actions { gap: 5px }
@@ -532,7 +535,7 @@ body:is(.airharp-immersive,.airharp-record) .studio-workbench :is(.studio-nav,.s
 @media (min-width:1051px) {
   .studio-workbench .layout > .control-panel { max-height: calc(100dvh - 80px) }
   .studio-workbench .layout > .sd-splitter { height: min(82dvh,900px) }
-  .studio-workbench .studio-nav { min-height: min(88dvh,900px) }
+  .studio-workbench .studio-nav { min-height: min(900px,calc(100dvh - 80px)) }
 }
 @media (max-width:700px) {
   .studio-workbench .topbar { padding-block: 4px; min-height: 52px }
@@ -625,4 +628,169 @@ body:is(.airharp-immersive,.airharp-record) .studio-workbench :is(.studio-nav,.s
     min-height: 34px;
   }
   .studio-workbench[data-studio=gesture] #stage-wrap[data-empty-strings=false] #stage-theme-caption { display: none }
+}
+
+/* The shared chrome stays independent of the linked instruments' own
+   work surfaces. Theme tokens also apply when the user chooses light. */
+.studio-workbench .studio-rail-art, .studio-workbench .studio-overture { display: none; pointer-events: none }
+.studio-workbench .brand, .studio-workbench .top-actions { white-space: nowrap }
+.studio-workbench .top-actions #help-button svg {
+  width: 16px;
+  height: 16px;
+  margin-right: 6px;
+  vertical-align: -.25em;
+}
+.studio-workbench .top-actions #start-button { font-weight: 650 }
+.studio-workbench .top-actions:has(#live-dot.ok) #start-button {
+  background: linear-gradient(114deg,#14589e,#323bac 60%,#7929aa);
+  border-color: #74befe;
+}
+.studio-workbench .studio-nav a { position: relative }
+.studio-workbench .studio-nav a:not([aria-current]):not(:last-of-type)::after {
+  content: "";
+  position: absolute;
+  bottom: -4px;
+  left: 5%;
+  right: 5%;
+  height: 1px;
+  background: linear-gradient(90deg,transparent,var(--alan-line),transparent);
+}
+.studio-workbench .studio-nav a[aria-current] {
+  border-color: #d1afff;
+  background: linear-gradient(112deg,#7840de,#4425bc 62%,#2554b8);
+  box-shadow: var(--glow),inset 5px 0 18px #fca1ff62;
+}
+.studio-workbench .studio-context h2 {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-weight: 650;
+}
+.studio-workbench .studio-context h2::before {
+  content: "";
+  width: 3px;
+  height: 20px;
+  margin-inline: 8px;
+  background: var(--accent);
+  border-radius: 5px;
+  box-shadow: -5px 0 0 -.6px var(--accent),5px 0 0 -.6px var(--accent);
+}
+.studio-workbench .studio-actions .studio-camera svg { width: 17px }
+.studio-workbench .studio-actions button[aria-expanded=true] { background: var(--alan-raised) }
+.studio-workbench .stage-wrap:not(.paper-stage) .metrics b { color: #b9f6ff; font-variant-numeric: tabular-nums }
+.studio-workbench .stage-panel > .stage-footer .stage-utils button {
+  background: var(--alan-surface);
+  color: var(--alan-muted);
+}
+.studio-workbench .first-play small { color: var(--accent) }
+.studio-workbench .first-play #first-play-next { background: var(--primary); color: white; border-color: #9b92ff }
+.studio-workbench .first-play h3 { font-weight: 650; margin: 3px 0 }
+.studio-workbench .first-play .first-play-actions button { font-weight: 600 }
+.studio-workbench .control-panel .panel-heading { padding-block: 8px }
+.studio-workbench .control-panel .panel-heading h2 { margin: 2px 0 0; font-weight: 650 }
+.studio-workbench .control-panel .panel-heading .eyebrow { color: var(--accent) }
+.studio-workbench .control-panel .alan-legacy-group:not([open]) > summary { color: var(--alan-text) }
+.studio-workbench .control-panel .alan-legacy-group[open] > summary { color: var(--accent) }
+
+/* Hide the welcome art the instant a tool, the camera, a background or a
+   live string owns the canvas. Nothing is added to the score or the export. */
+body:not(.airharp-record):not(.airharp-immersive)
+  .studio-workbench[data-studio-tool=harp]:not([data-camera-state=live],[data-camera-state=starting])
+  #stage-wrap[data-tool=play][data-empty-strings=true]:not(.paper-stage,[data-background-source=vj],[data-background-source=camera])
+  .studio-overture {
+  display: block;
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  background:
+    radial-gradient(ellipse 42% 63% at 17% 61%,#0056e471,transparent),
+    radial-gradient(ellipse 51% 58% at 84% 55%,#642acf7a,transparent),
+    radial-gradient(ellipse 57% 20% at 50% 79%,#3437ed66,transparent);
+}
+.studio-workbench .studio-overture g[mask] { filter: drop-shadow(0 0 5px #738cff) }
+.studio-workbench[data-studio-tool=harp] #stage-wrap[data-empty-strings=true] .studio-empty-starter {
+  grid-template-columns: auto 1fr;
+  gap: 3px 12px;
+  text-align: left;
+  align-items: center;
+  border-color: #d3bcff;
+  border-radius: 14px;
+  padding: 13px 20px;
+  background: linear-gradient(117deg,#114cbd,#452cbd 57%,#8822cb);
+  box-shadow: var(--glow),0 6px 25px #050622bf;
+}
+.studio-workbench .studio-empty-starter svg {
+  grid-row: 1 / 3;
+  width: 29px;
+  height: 29px;
+  color: #c2f7ff;
+}
+.studio-workbench .studio-empty-starter b { font-size: 17px; letter-spacing: .05em }
+.studio-workbench .studio-empty-starter small { font-size: 12px }
+@media (hover:hover) {
+  .studio-workbench .studio-empty-starter:hover { filter: brightness(1.15) }
+  .studio-workbench .stage-footer button:hover { border-color: var(--accent) }
+}
+@media (min-width:1051px) {
+  .studio-workbench .studio-nav { gap: 8px; padding: 7px 5px; overflow: hidden }
+  .studio-workbench .studio-nav a { font-size: clamp(14px,1.08vw,17px); gap: clamp(9px,.91vw,16px); font-weight: 650 }
+  .studio-workbench .studio-nav a svg { width: clamp(23px,1.8vw,28px); height: auto; stroke-width: 1.45 }
+  .studio-workbench .studio-rail-art {
+    display: block;
+    margin-top: auto;
+    width: 100%;
+    max-height: min(25dvh,200px);
+    filter: drop-shadow(0 0 8px #4358ffc9);
+  }
+  .studio-workbench .studio-rail-art :is(.studio-drums,.studio-cans),
+  .studio-workbench:is([data-studio=rhythm],[data-studio=sound]) .studio-rail-art .studio-grand { display: none }
+  .studio-workbench[data-studio=rhythm] .studio-rail-art .studio-drums,
+  .studio-workbench[data-studio=sound] .studio-rail-art .studio-cans { display: inline }
+  .studio-workbench .studio-context { flex-wrap: nowrap; gap: 6px }
+  .studio-workbench .studio-context > div:first-child { min-width: 0; grid-template-columns: max-content minmax(0,1fr) }
+  .studio-workbench .studio-context p, .studio-workbench .studio-kicker { white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+  .studio-workbench .studio-actions { flex-shrink: 0 }
+  .studio-workbench .stage-panel .mode-tabs.studio-modes button {
+    min-height: clamp(48px,5.75dvh,57px);
+    font-size: clamp(13px,1.07vw,17px);
+    border-radius: 10px;
+    font-weight: 650;
+  }
+  .studio-workbench .stage-panel .mode-tabs.studio-modes button svg { width: clamp(22px,1.78vw,28px); height: auto }
+  .studio-workbench .studio-modes button[data-studio-active=true] svg { filter: drop-shadow(0 0 5px #9dcfff) }
+  .studio-workbench .studio-context p { margin-left: 28px }
+}
+@media (min-width:1220px) {
+  .studio-workbench .brand::after {
+    content: "AI 智能音乐工作室";
+    margin-left: 8px;
+    padding-left: 16px;
+    border-left: 1px solid var(--alan-line);
+    color: var(--alan-muted);
+    font-size: 13px;
+    letter-spacing: .045em;
+  }
+}
+@media (max-width:700px) {
+  .studio-workbench .studio-nav a::after { display: none }
+  .studio-workbench .studio-context h2::before { display: none }
+  .studio-workbench .studio-actions .studio-camera svg { display: none }
+  .studio-workbench .top-actions .status-pill { display: none }
+  .studio-workbench .top-actions button.alan-theme { width: 42px; padding-inline: 0 }
+}
+@media (max-width:370px) {
+  .studio-workbench .brand .mark { display: none }
+  .studio-workbench .top-actions { gap: 3px }
+  .studio-workbench .top-actions button { padding-inline: 5px }
+  .studio-workbench .studio-context h2 { font-size: 14px }
+}
+@media (max-height:540px) and (orientation:landscape) {
+  .studio-workbench[data-studio-tool=harp] #stage-wrap[data-empty-strings=true] .studio-empty-starter {
+    padding: 8px 13px;
+    gap: 2px 8px;
+  }
+  .studio-workbench .studio-empty-starter b { font-size: 14px }
+  .studio-workbench .studio-empty-starter small { font-size: 10px }
+  .studio-workbench .studio-rail-art { display: none }
 }

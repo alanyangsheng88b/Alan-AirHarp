@@ -1,10 +1,20 @@
 import { chromium } from 'playwright';
 import { mkdir, writeFile } from 'node:fs/promises';
 import assert from 'node:assert/strict';
-const browser=await chromium.launch({headless:true,args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--autoplay-policy=no-user-gesture-required','--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream']});
+import {softwareCompositor} from './qa-software-compositor.mjs';
+// Keep the same real WebGL2 scenes/extension assertions. On CPU-only CI,
+// don't run unrelated raster/UI compositing on the same emulated GPU.
+const options=softwareCompositor();
+const browser=await chromium.launch({...options,args:[...options.args,'--autoplay-policy=no-user-gesture-required','--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream']});
 const report={scenes:[],errors:[]};
 try{
  const page=await browser.newPage({viewport:{width:1280,height:900},permissions:['camera']});
+ // This suite verifies renderer continuity and the chosen visual source.
+ // Keep the fake browser camera, but make the external model failure
+ // deterministic. Camera permissions, live signals, and stale streams
+ // are exercised separately; a CDN download must not block visual QA.
+ await page.route('https://cdn.jsdelivr.net/npm/@mediapipe/**',route=>route.abort());
+ await page.route('https://storage.googleapis.com/mediapipe-models/**',route=>route.abort());
  page.on('pageerror',e=>report.errors.push(e.message));page.on('console',m=>{if(m.type()==='error'&&/Shader Error|VALIDATE_STATUS|GL_INVALID|shader compilation/i.test(m.text()))report.errors.push(m.text());});
  await page.goto('http://127.0.0.1:4173/?smoke',{waitUntil:'domcontentloaded'});
  await page.locator('#mode-vj').click({timeout:30000});

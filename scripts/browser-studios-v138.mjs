@@ -87,6 +87,25 @@ const checks = async (browser, name, phone) => {
     assert.deepEqual(result.media,[],'Unexpected media request after '+tool);
     assert.deepEqual(result.errors,[],'Script error after '+tool);
   }
+  // A hidden canvas still has a bounding box in some transitions. The
+  // desktop and landscape phone entries must both restore a *side* rail,
+  // not a giant full-width header above an unreachable gesture stage.
+  const assertGestureReturn = async () => {
+    const frame=await page.evaluate(()=>{
+      const rect=s=>document.querySelector(s).getBoundingClientRect();
+      const rail=rect('.studio-nav'), stage=rect('#stage-wrap');
+      return {
+        hiddenPianoActive:!!document.querySelector('.vj-studio.piano-active'),
+        railWidth:rail.width, width:innerWidth, side:rail.right<=stage.left+1,
+        stageWidth:stage.width, stageHeight:stage.height
+      };
+    });
+    assert.equal(frame.hiddenPianoActive,false,'Leaving the piano must release its active state');
+    assert.ok(frame.side && frame.railWidth>0 && frame.railWidth<frame.width*.25 &&
+      frame.stageWidth>frame.width*.38 && frame.stageHeight>=190,
+      'Gesture workspace did not recover its usable stage: '+JSON.stringify(frame));
+    result.gestureReturn=frame;
+  };
   const open = async tool => {
     const group=groupFor(tool);
     await act(groups[group][0]===tool ? link(group) : '#mode-'+tool);
@@ -143,6 +162,11 @@ const checks = async (browser, name, phone) => {
       await act('#vj-close');
       await current('harp');
       mark('Visual and piano workspaces close to their origin; keyboard down/up without camera');
+      // The close button and top-level navigation use different event paths.
+      await open('piano');
+      await open('harp');
+      await assertGestureReturn();
+      mark('Direct piano-to-gesture transition restores side rail and stage');
       result.synchronousDispatchMs=await page.evaluate(()=>window.studioDispatch);
       await goto('?mode=ball');
       await current('ball',false);
@@ -170,6 +194,7 @@ const checks = async (browser, name, phone) => {
       await shot('landscape');
       await page.goBack();
       await current('harp');
+      await assertGestureReturn();
       result.synchronousDispatchMs=await page.evaluate(()=>window.studioDispatch);
       mark('Portrait taps through four studios, landscape piano, touch selection and back');
     }
