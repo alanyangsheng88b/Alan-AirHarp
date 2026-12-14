@@ -27,6 +27,50 @@ export class HandTracker {
   private landmarker: HandLandmarker | null = null;
   private initPromise: Promise<void> | null = null;
 
+  private cursor: {
+    video: HTMLVideoElement;
+    stream: HTMLVideoElement['srcObject'];
+    native: boolean;
+    pending: number | null;
+    previousTime: number;
+  } | null = null;
+
+  // Called only after the caller's visibility, readyState and CPU-budget checks.
+  // One pending callback is enough: when rendering falls behind, the next poll
+  // takes the latest decoded image, never a queued backlog of old images.
+  takeFrame(video: HTMLVideoElement): boolean {
+    if (!this.cursor || this.cursor.video !== video || this.cursor.stream !== video.srcObject) {
+      this.resetFrames();
+      this.cursor = {video, stream: video.srcObject, native: typeof video.requestVideoFrameCallback === 'function',
+        pending: null, previousTime: -1};
+    }
+    const cursor = this.cursor;
+    if (cursor.pending !== null) return false;
+    if (cursor.native) {
+      try {
+        cursor.pending = video.requestVideoFrameCallback(() => {
+          if (cursor === this.cursor) cursor.pending = null;
+        });
+        return true;
+      } catch {
+        // Some embedded WebViews expose an unimplemented callback API.
+        cursor.native = false;
+      }
+    }
+    const time = video.currentTime;
+    if (!Number.isFinite(time) || time === cursor.previousTime) return false;
+    cursor.previousTime = time;
+    return true;
+  }
+
+  resetFrames(): void {
+    const cursor = this.cursor;
+    this.cursor = null;
+    if (cursor && cursor.pending !== null) {
+      cursor.video.cancelVideoFrameCallback?.(cursor.pending);
+    }
+  }
+
   async init(): Promise<void> {
     if (this.initPromise) return this.initPromise;
     this.initPromise = (async () => {
@@ -64,6 +108,7 @@ export class HandTracker {
   }
 
   dispose(): void {
+    this.resetFrames();
     this.landmarker?.close();
     this.landmarker = null;
     this.initPromise = null;

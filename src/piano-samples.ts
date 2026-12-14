@@ -26,8 +26,65 @@ export class PianoSampleBank {
  }
 }
 export const pianoSamples=new PianoSampleBank();
-/** Original procedural fallback, reused by live and offline contexts. */
-export function fillPianoFallback(data:Float32Array,rate:number,midi:number){
- const frequency=440*2**((midi-69)/12),duration=data.length/rate,partials=Array.from({length:8},(_,i)=>({hz:frequency*(i+1)*Math.sqrt(1+.00015*(i+1)**2),amp:Math.pow(i+1,-1.45),decay:.65+i*.55+(midi-21)*.012})).filter(p=>p.hz<rate*.47);
- for(let i=0;i<data.length;i++){const t=i/rate;let v=0;for(const p of partials)v+=p.amp*Math.sin(2*Math.PI*p.hz*t)*Math.exp(-p.decay*t);data[i]=v*.42*Math.min(1,t/.006)*Math.min(1,(duration-t)/.12);}
+/** Same damped partials as the analytic voice, using a two-pole recurrence.
+ * Only the initial conditions require trig and exp, not every audio sample. */
+export function fillPianoFallback(data:Float32Array, rate:number, midi:number) {
+ const frequency=440*2**((midi-69)/12);
+ data.fill(0);
+ for(let h=1;h<=8;h++) {
+  const hz=frequency*h*Math.sqrt(1+.00015*h*h);
+  if(hz>=rate*.47)break;
+  const omega=2*Math.PI*hz/rate;
+  const r=Math.exp(-(.65+(h-1)*.55+(midi-21)*.012)/rate);
+  const a=2*r*Math.cos(omega),b=r*r;
+  let previous=0,current=Math.pow(h,-1.45)*r*Math.sin(omega);
+  for(let i=1;i<data.length;i++){
+   data[i]+=current;
+   const next=a*current-b*previous;
+   previous=current;current=next;
+  }
+ }
+ const attack=rate*.006,release=rate*.12;
+ for(let i=0;i<data.length;i++)data[i]*=.42*Math.min(1,i/attack)*Math.min(1,(data.length-i)/release);
+}
+
+type PianoContext=Pick<BaseAudioContext,'createBuffer'|'sampleRate'>;
+const pianoCache=new WeakMap<PianoContext,Map<number,AudioBuffer>>();
+
+/** Live and offline use the same velocity mapping and sample policy.
+ * A separate source is still created for every independent key attack. */
+export function pianoSource(context:PianoContext,midi:number,velocity:number,offline=false) {
+ const sample=pianoSamples.enabled?pianoSamples.lookup(midi,velocity):null;
+ let buffer=sample?.buffer;
+ if(!buffer){
+  let bank=pianoCache.get(context);
+  if(!bank){bank=new Map();pianoCache.set(context,bank);}
+  buffer=bank.get(midi);
+  if(buffer)bank.delete(midi); // refresh LRU position
+  else {
+   const rate=context.sampleRate;
+   buffer=context.createBuffer(1,Math.ceil(rate*3.2),rate);
+   fillPianoFallback(buffer.getChannelData(0),rate,midi);
+   // Offline sources retain their buffers until the render ends anyway.
+   // Reuse each pitch rather than allocating again for every repeated note.
+   if(bank.size>=(offline?88:32))bank.delete(bank.keys().next().value!);
+  }
+  bank.set(midi,buffer);
+ }
+ const gain=Math.max(.02,Math.min(1,velocity))*(buffer.numberOfChannels===2?.32:.23);
+ return {buffer,gain,rate:sample?.rate??1,sampled:!!sample};
+}
+
+export type PianoVoice={start:number;releaseAt:number;retire:()=>void};
+/** First take a release tail, then the shortest remaining scheduled note.
+ * Retain pending attacks and held notes where another choice is available. */
+export function voiceToRetire<T extends Pick<PianoVoice,'start'|'releaseAt'>>(voices:Iterable<T>,now:number) {
+ let best:T|undefined;
+ for(const voice of voices){
+  if(!best){best=voice;continue;}
+  if((voice.start<=now)!==(best.start<=now)){
+   if(voice.start<=now)best=voice;
+  }else if(voice.releaseAt<best.releaseAt||(voice.releaseAt===best.releaseAt&&voice.start<best.start))best=voice;
+ }
+ return best;
 }

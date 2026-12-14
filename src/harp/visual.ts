@@ -81,7 +81,7 @@ type Strand={revision:number;geometry:THREE.BufferGeometry;data:Float32Array;mes
 type Ripple={mesh:THREE.Mesh;material:THREE.ShaderMaterial;started:number;duration:number};
 
 export class LightStage {
- readonly renderer:THREE.WebGLRenderer;readonly canvas:HTMLCanvasElement;
+ readonly renderer:THREE.WebGLRenderer|null;readonly canvas:HTMLCanvasElement;
  private scene=new THREE.Scene();
  private camera=new THREE.OrthographicCamera(0,1,0,1,-10,10);
  private composer:EffectComposer|null=null;private bloomPass:UnrealBloomPass|null=null;private themePass:ShaderPass|null=null;
@@ -115,9 +115,12 @@ export class LightStage {
   this.fallback.className='stage-fallback';
   this.fallback.style.cssText='position:absolute;inset:0;width:100%;height:100%;pointer-events:none';
   this.fallback.hidden=true;canvas.after(this.fallback);this.fallbackCtx=this.fallback.getContext('2d');
-  this.renderer=new THREE.WebGLRenderer({canvas,alpha:true,antialias:false,preserveDrawingBuffer:true,powerPreference:'high-performance'});
-  this.renderer.setClearColor(0x030512,0);this.renderer.outputColorSpace=THREE.SRGBColorSpace;
-  this.renderer.info.autoReset=false;
+  try{this.renderer=new THREE.WebGLRenderer({canvas,alpha:true,antialias:false,preserveDrawingBuffer:true,powerPreference:'high-performance'});}
+  catch{this.renderer=null;this.contextLost=true;this.fallback.hidden=false;}
+  if(this.renderer){
+   this.renderer.setClearColor(0x030512,0);this.renderer.outputColorSpace=THREE.SRGBColorSpace;
+   this.renderer.info.autoReset=false;
+  }
   this.camera.position.set(0,0,5);this.camera.lookAt(0,0,0);this.camera.updateMatrixWorld(true);
   const backMaterial=new THREE.ShaderMaterial({vertexShader:planeVert,fragmentShader:backFrag,transparent:true,depthWrite:false,
    uniforms:{uTheme:{value:0},uTime:{value:0},uBass:{value:0},uMid:{value:0},uExposure:{value:1}}});
@@ -147,6 +150,7 @@ export class LightStage {
   window.addEventListener('resize',this.onResize);this.observer=new ResizeObserver(this.onResize);this.observer.observe(canvas);this.resize();
  }
  private createComposer():void{
+  if(!this.renderer)return;
   try{
    this.composer?.dispose();this.composer=new EffectComposer(this.renderer);
    this.composer.addPass(new RenderPass(this.scene,this.camera));
@@ -166,7 +170,7 @@ export class LightStage {
   this.quality=q;
   const dpr=new URLSearchParams(location.search).has('smoke')?1:
    Math.min(window.devicePixelRatio,this.mobile?1.15:2,q==='high'?2:q==='balanced'?1.2:1);
-  this.renderer.setPixelRatio(dpr);this.composer?.setPixelRatio(Math.max(.55,dpr*(q==='high'?1:this.mobile?.6:.8)));this.resize();
+  this.renderer?.setPixelRatio(dpr);this.composer?.setPixelRatio(Math.max(.55,dpr*(q==='high'?1:this.mobile?.6:.8)));this.resize();
  }
  setConfig(patch:Partial<StageConfig>):void{
   this.config={...this.config,...patch};
@@ -181,7 +185,7 @@ export class LightStage {
  setSelected(id:number|null):void{this.selectedId=id;}
  resize():void{
   const r=this.canvas.getBoundingClientRect(),w=Math.max(1,Math.round(r.width)),h=Math.max(1,Math.round(r.height));
-  this.renderer.setSize(w,h,false);this.composer?.setSize(w,h);
+  this.renderer?.setSize(w,h,false);this.composer?.setSize(w,h);
   if(this.fallback.width!==w)this.fallback.width=w;if(this.fallback.height!==h)this.fallback.height=h;
  }
  private createVisual(s:LightString):Strand{
@@ -250,7 +254,7 @@ export class LightStage {
     }
    }
   }
-  if(this.contextLost){this.drawFallback();return;}
+  if(this.contextLost||!this.renderer){this.drawFallback();return;}
   const smooth=1-Math.exp(-dt*8);
   for(const key of ['rms','peak','low','mid','high'] as const){
    const target=this.config.musicReactive?this.targetAudio[key]:0;
@@ -318,9 +322,10 @@ export class LightStage {
    else this.renderer.render(this.scene,this.camera);
   }catch(error){this.composerFailed=true;console.warn('Bloom failed; direct-render fallback',error);this.renderer.render(this.scene,this.camera);}
  }
+ get drawingCanvas(){return this.contextLost||!this.renderer?this.fallback:this.canvas;}
  projectPoint(p:Vec2):Vec2{const q=new THREE.Vector3(p.x,p.y,0).project(this.camera);return {x:(q.x+1)/2,y:(1-q.y)/2};}
  getStats():{drawCalls:number;triangles:number;particles:number;fps:number;quality:string;bloomActive:boolean;fallback:boolean}{
-  return {drawCalls:this.renderer.info.render.calls,triangles:this.renderer.info.render.triangles,
+  return {drawCalls:this.renderer?.info.render.calls??0,triangles:this.renderer?.info.render.triangles??0,
    particles:this.alive,fps:this.averageFps,quality:this.quality,
    bloomActive:this.config.bloom&&!this.composerFailed&&this.quality!=='power'&&!this.contextLost,
    fallback:this.composerFailed||this.contextLost};
@@ -333,6 +338,6 @@ export class LightStage {
   this.particleGeometry.dispose();(this.sparks.material as THREE.Material).dispose();
   this.backdrop.geometry.dispose();(this.backdrop.material as THREE.Material).dispose();
   for(const r of this.ripples)r.material.dispose();
-  this.ripples[0]?.mesh.geometry.dispose();this.composer?.dispose();this.renderer.dispose();this.fallback.remove();
+  this.ripples[0]?.mesh.geometry.dispose();this.composer?.dispose();this.renderer?.dispose();this.fallback.remove();
  }
 }

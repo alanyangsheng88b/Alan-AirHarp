@@ -79,3 +79,7 @@ The existing Cloudflare Pages production route must stay pinned to the V1.0 prod
 
 ## V1.36 · 专业音乐工作室
 从 V1.35 的完整功能继续开发。使用 `/?studio=piano` 直接进入钢琴，原站点首页继续打开光弦。详见[版本说明与验收边界](docs/v1.36-music-workstation.md)。
+
+## V1.37 · AI 智能音乐工作室
+
+在同一个钢琴工作台选择手势、电脑键盘或触屏。打开手势后可在画面中对齐琴键，再采集稳定的静止姿势。摄像头关闭不影响键盘和触屏。乐谱工具支持分手、分段移调和节奏对齐，可撤销，不覆盖原文件和录音。参阅 [V1.37 更新及实测报告](docs/v1.37-ai-music-studio.md)。

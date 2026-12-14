@@ -236,3 +236,117 @@ body:has(.vj-studio.piano-focus) { overflow:hidden }
     top:calc(max(8px,env(safe-area-inset-top)) + 96px); bottom:auto; max-height:40dvh; overflow:auto;
   }
 }
+
+/* V1.37 • choose an input on the instrument itself. Keep the three playing
+   paths available during a permission prompt, calibration and playback. */
+.vj-studio.piano-active:not(.piano-focus) { position:relative }
+.piano-active .piano-deck { gap:5px }
+.piano-active .piano-deck>.piano-inputs,
+.vj-studio.piano-active.piano-focus .piano-deck>.piano-inputs {
+  order:-1; grid-template-columns:repeat(3,minmax(0,1fr)); gap:5px;
+}
+.piano-active .piano-deck>.piano-tools.piano-inputs button {
+  flex-direction:row; min-height:42px; font-size:13px; font-weight:600;
+}
+.piano-active .piano-deck>.piano-inputs [data-p=camera-quick] {
+  background:#143442; color:#9dfbe1; border-color:#457f83;
+}
+.piano-active .piano-deck>.piano-inputs [data-p=camera-quick][aria-pressed=true] {
+  background:#95f2d8; color:#082d30; border-color:#c1ffed;
+}
+.piano-active .piano-deck [data-p=input-status] {
+  order:-1; padding:2px 4px; min-height:20px; font-size:12px; color:#adc7dc;
+  line-height:1.35; overflow-wrap:anywhere;
+}
+.piano-active .piano-studio[data-input-mode=camera] [data-p=input-status] { color:#90ecdb }
+.piano-active .piano-studio[data-camera-state=error] [data-p=input-status] { color:#fbd19b }
+.piano-active .piano-studio[data-gesture-calibration=align] [data-p=guide] {
+  background:#246355; color:white; border-color:#70e6c6;
+}
+.piano-active .piano-deck>.piano-tools.piano-mobile-bar button {
+  white-space:normal; overflow-wrap:anywhere; min-width:0;
+}
+.piano-active .piano-deck .piano-quick { grid-template-columns:repeat(4,minmax(0,1fr)) }
+.piano-active .piano-quick label { min-width:0 }
+.piano-active .piano-quick label:has([data-p=loop]) { grid-column:1; grid-row:3 }
+.piano-active .piano-quick label:has([data-p=gesture]),
+.piano-active .piano-quick label:has([data-p=wait-note]) { grid-column:2/-1 }
+.piano-active .piano-quick select { padding:4px 1px; font-size:12px }
+.piano-active .piano-score-edit { border-top:1px solid #33495c; padding-top:6px; margin-top:10px }
+.piano-active .piano-score-edit [type=number] { width:70px; padding:5px 2px; display:block }
+.piano-active .piano-score-edit label { display:grid; gap:4px }
+.piano-active .piano-score-edit select { min-height:32px }
+.piano-active .piano-score-edit p { display:block; line-height:1.6 }
+
+/* Key legends are preferences: neither a physical key nor a pointer is locked out. */
+.piano-studio:not([data-input-mode=keyboard]) .piano-keys [data-key-hint]::after { content:none }
+.piano-studio[data-input-mode=touch] .piano-keys:not(:has(:nth-child(49))) button.white:empty::before {
+  content:attr(aria-label); color:#435569;
+}
+@media(max-width:879px),(pointer:coarse) {
+  .piano-studio[data-input-mode=keyboard] .piano-keys:not(:has(:nth-child(49))) [data-key-hint]::after {
+    content:attr(data-key-hint); position:absolute; bottom:24px; font:600 10px/1.5 ui-monospace,monospace;
+  }
+  .piano-studio[data-input-mode=keyboard] .piano-keys:not(:has(:nth-child(49))) .black[data-key-hint]::after { bottom:9px }
+}
+@media(max-width:819px) {
+  .piano-active:not(.piano-focus)>.vj-screen { height:clamp(110px,26dvh,330px) }
+  .piano-active .piano-deck>.piano-tools.piano-inputs button { font-size:12px; min-height:40px }
+  .piano-active .piano-deck [data-p=input-status] { font-size:11px }
+  .piano-active .piano-quick select { font-size:11px }
+}
+@media(max-width:640px) and (max-height:670px) and (orientation:portrait) {
+  .piano-active:not(.piano-focus)>.vj-screen { height:20dvh }
+  .piano-active:not(.piano-focus) .piano-deck { gap:4px }
+  .piano-active:not(.piano-focus) .piano-body { padding-top:4px; gap:4px }
+  .piano-active:not(.piano-focus) .piano-keys { height:17dvh }
+}
+@media(orientation:landscape) and (max-height:550px) {
+  .vj-studio.piano-active.piano-focus>.vj-top { justify-content:flex-end }
+  .vj-studio.piano-active.piano-focus .piano-brand,
+  .vj-studio.piano-active.piano-focus #vj-fps { display:none }
+  .vj-studio.piano-active.piano-focus .piano-deck>.piano-inputs { grid-area:2/2 }
+  .vj-studio.piano-active.piano-focus .piano-deck>.piano-inputs button { min-height:0; font-size:12px; flex-direction:row }
+  .vj-studio.piano-active.piano-focus .piano-deck [data-p=input-status] {
+    grid-area:1/2; margin-right:82px; font-size:11px; align-self:center;
+    min-height:0; max-height:100%; overflow:auto;
+  }
+  .vj-studio.piano-active.piano-focus .piano-deck>.piano-mode { grid-area:1/1 }
+  .vj-studio.piano-active.piano-focus>.vj-screen { grid-row-start:2 }
+  .vj-studio.piano-active.piano-focus .piano-deck>.piano-mobile-bar { grid-template-columns:1.25fr .8fr 1fr .8fr 1fr }
+  .vj-studio.piano-active.piano-focus .piano-deck>.piano-mobile-bar button { font-size:10px }
+}
+@media(orientation:landscape) and (max-width:630px) {
+  .vj-studio.piano-active.piano-focus .piano-deck>.piano-mode button::before { display:none }
+  .vj-studio.piano-active.piano-focus .piano-deck>.piano-inputs button { font-size:11px }
+}
+
+/* The current canvas remains the drag target. Keep its CSS box and the
+   displayed video coincident so corner hit testing cannot include letterboxing. */
+.vj-studio.piano-active:not(.piano-focus) .piano-studio[data-camera-state=live]:not(.calibration-open) [data-p=gesture-view] {
+  position:absolute; z-index:3; margin:0; left:calc(var(--p-screen-x) + 8px); top:calc(var(--p-screen-y) + 8px);
+  width:min(215px,calc(var(--p-screen-w) * .38),calc((var(--p-screen-h) - 18px) * var(--p-feed-aspect)));
+  height:auto; max-height:none;
+  border:1px solid #578b8d; box-shadow:0 3px 14px #03101d80;
+}
+.vj-studio.piano-active .piano-studio.calibration-open .piano-gesture:not([hidden]) {
+  position:absolute; inset:var(--p-screen-y) auto auto var(--p-screen-x); z-index:15;
+  display:flex; flex-direction:column; width:var(--p-screen-w); height:var(--p-screen-h);
+  overflow:auto; overscroll-behavior:contain; background:#06131f; padding:0;
+}
+.vj-studio.piano-active .calibration-open .piano-gesture .piano-pip-head { display:none }
+.vj-studio.piano-active .calibration-open .piano-gesture [data-p=gesture-view] {
+  order:-1; flex:none; align-self:center; height:auto;
+  width:min(100%,calc((var(--p-screen-h) - 2px) * var(--p-feed-aspect)));
+  max-width:none; max-height:none; margin:0;
+}
+.vj-studio.piano-active .calibration-open .piano-gesture [data-p=gesture-status] { order:0; padding:5px }
+.vj-studio.piano-active .calibration-open .piano-gesture .piano-tools { order:1; padding:6px; flex:none }
+.vj-studio.piano-active .calibration-open .piano-gesture small { order:2; padding:6px }
+@media(max-width:640px) {
+  .vj-studio.piano-active:not(.piano-focus)>.vj-top { display:flex; gap:7px }
+  .vj-studio.piano-active:not(.piano-focus) #vj-close { padding:4px 9px }
+}
+.vj-studio.piano-active .piano-deck>.piano-inputs [data-p=camera-quick][aria-pressed=false] {
+  border-color:#4a9b96; color:#a2fbe7;
+}

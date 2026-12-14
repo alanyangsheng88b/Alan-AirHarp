@@ -61,7 +61,7 @@ export function cameraPianoKey(x:number,y:number,s:GestureSettings):number|null 
 }
 
 type Finger={
- base:number; filtered:number; midi:number|null; armed:boolean;
+ base:number; filtered:number; raw:number; softOnset:number; midi:number|null; armed:boolean;
  contact:CalibrationPoint|null; outsideSince:number|null;
 };
 type Track={at:number;palm:CalibrationPoint;fingers:Finger[]};
@@ -79,11 +79,38 @@ function stablePoint(p:CalibrationPoint,prev:CalibrationPoint|null,width:number,
  };
 }
 
+function palmSize(h:GestureHand){
+ const palm=h.landmarks[9],wrist=h.landmarks[0];
+ return Math.hypot(palm.x-wrist.x,palm.y-wrist.y);
+}
+function usable(h:GestureHand) {
+ return h.landmarks.length===21 && Number.isFinite(h.score) && h.score>=.5 &&
+  h.landmarks.every(p=>Number.isFinite(p.x)&&Number.isFinite(p.y)&&Number.isFinite(p.z)) &&
+  palmSize(h)>=.04;
+}
+function distance(a:CalibrationPoint,b:CalibrationPoint){
+ return Math.hypot(a.x-b.x,a.y-b.y);
+}
+
 function selectHands(hands:readonly GestureHand[],tracks:Map<string,Track>,now:number) {
  const selected=new Map<string,GestureHand>();
- for(const h of hands){
-  if(h.landmarks.length!==21 || !Number.isFinite(h.score) || h.score<.5 ||
-     !h.landmarks.every(p=>Number.isFinite(p.x)&&Number.isFinite(p.y)&&Number.isFinite(p.z))) continue;
+ const candidates=hands.filter(usable);
+ const l=tracks.get('left'), r=tracks.get('right');
+ // If the classifier flips or duplicates labels but both previous palm
+ // positions still have a unique nearby match, do not swap five note owners.
+ // Near a crossing, position alone is ambiguous: trust the classifier instead.
+ if(candidates.length===2 && l && r && now-Math.min(l.at,r.at)<=observationGapMs &&
+    candidates.every(h=>h.id==='left'||h.id==='right')){
+  const limit=Math.min(.14,distance(l.palm,r.palm)*.4);
+  const left=candidates.find(h=>distance(h.landmarks[9],l.palm)<limit);
+  const right=candidates.find(h=>distance(h.landmarks[9],r.palm)<limit);
+  if(left && right){
+   selected.set('left',left.id==='left'?left:{...left,id:'left'});
+   selected.set('right',right.id==='right'?right:{...right,id:'right'});
+   return selected;
+  }
+ }
+ for(const h of candidates){
   const other=selected.get(h.id);
   // Handedness is not a unique tracking ID. During a label collision prefer
   // the continuing palm and let the absent hand use its normal dropout grace.
@@ -102,6 +129,36 @@ function selectHands(hands:readonly GestureHand[],tracks:Map<string,Track>,now:n
 export class GesturePiano {
  private tracks=new Map<string,Track>();
  private lastFrame=-Infinity;
+ private visible:GestureHand[]=[];
+ // Calibration keeps only normalized offsets, not images or frames.
+ private neutral=new Map<string,{desk:number;air:number}>();
+
+ get currentHands():readonly GestureHand[]{return this.visible;}
+ get status(){
+  let held=0;
+  for(const track of this.tracks.values()) for(const f of track.fingers) if(f.midi!==null) held++;
+  return {hands:this.visible.length,held,occluded:this.tracks.size-this.visible.length};
+ }
+
+ canCalibrate(hands:readonly GestureHand[]){
+  return hands.length>=1 && hands.length<=2 && hands.every(usable) &&
+   new Set(hands.map(h=>h.id)).size===hands.length;
+ }
+
+ // The panel supplies one stabilized reference pose. Never overwrite a live
+ // note without giving the caller a chance to release it via reset().
+ calibrate(hands:readonly GestureHand[]){
+  if(this.status.held || !this.canCalibrate(hands)) return false;
+  this.reset();
+  for(const h of hands){
+   const size=palmSize(h),palm=h.landmarks[9];
+   for(const [i,tip] of fingerTips.entries()){
+    const p=h.landmarks[tip];
+    this.neutral.set(fingerId(h.id,i),{desk:(p.z-palm.z)/size,air:(p.y-palm.y)/size});
+   }
+  }
+  return true;
+ }
 
  private release(id:string,track:Track,out:GestureEvent[]) {
   track.fingers.forEach((f,i)=>{
@@ -110,25 +167,28 @@ export class GesturePiano {
   this.tracks.delete(id);
  }
 
- reset():GestureEvent[]{
+ reset(keepNeutral=false):GestureEvent[]{
   const out:GestureEvent[]=[];
   for(const [id,track] of this.tracks) this.release(id,track,out);
   this.lastFrame=-Infinity;
+  this.visible=[];
+  if(!keepNeutral) this.neutral.clear();
   return out;
  }
 
  update(hands:readonly GestureHand[],now:number,s:GestureSettings):GestureEvent[] {
   if(!Number.isFinite(now) || now<=this.lastFrame) return [];
+  const previousFrame=this.lastFrame;
   this.lastFrame=now;
   const out:GestureEvent[]=[],selected=selectHands(hands,this.tracks,now);
   for(const [id,track] of this.tracks){
    if(now-track.at>(selected.has(id)?observationGapMs:lostHandMs)) this.release(id,track,out);
   }
+  this.visible=Array.from(selected.values());
   if(!selected.size) return out;
   const white=whiteNotes(s);
   for(const [label,h] of selected){
-   const palm=h.landmarks[9],wrist=h.landmarks[0];
-   const size=Math.max(.04,Math.hypot(palm.x-wrist.x,palm.y-wrist.y));
+   const palm=h.landmarks[9],size=palmSize(h);
    const track:Track=this.tracks.get(label)??{at:now,palm,fingers:[]};
    const dt=Math.max(.008,(now-track.at)/1000);
    for(const [i,tip] of fingerTips.entries()){
@@ -137,13 +197,29 @@ export class GesturePiano {
     const raw=cameraToPiano(p.x,p.y,s);
     const f=track.fingers[i];
     if(!f){
-     track.fingers[i]={base:relative,filtered:relative,midi:null,armed:true,
+     const base=this.neutral.get(id)?.[s.mode]??relative;
+     track.fingers[i]={base,filtered:relative,raw:relative,softOnset:0,midi:null,armed:relative-base<s.threshold*.45,
       contact:inside(raw)?raw:null,outsideSince:null};
      continue;
     }
-    const last=f.filtered;
+    const last=f.filtered,previous=f.raw;
+    f.raw=relative;
+    // Follow slow rest-angle drift only in the neutral zone. An attack or
+    // sustain must not move its own release target as time passes.
+    if(f.midi===null && f.armed && Math.abs(relative-f.base)<s.threshold*.65 &&
+       Math.abs(relative-previous)<dt*.45){
+     f.base+=(relative-f.base)*(1-Math.exp(-dt/.19));
+    }
     f.filtered+=(relative-last)*(1-Math.exp(-dt/.035));
-    const depth=f.filtered-f.base, speed=(f.filtered-last)/dt, lifted=depth<s.threshold*.45;
+    const depth=f.filtered-f.base, speed=(f.filtered-last)/dt;
+    const rawDepth=relative-f.base, previousDepth=previous-f.base, lifted=depth<s.threshold*.45;
+    const continuous=track.at===previousFrame;
+    const decisive=rawDepth>=s.threshold*1.7;
+    // A quick tap may only show one rest frame before the next attack.
+    // Match the real rest/restrike pair without dropping a note on one noisy
+    // frame, and never infer a repeat through a tracking gap.
+    const restrike=f.midi!==null && inside(raw) && continuous && previousDepth<=s.threshold*.2 && decisive && speed>.15;
+
     f.contact=inside(raw)?stablePoint(raw,f.contact,white.length,dt,s.mode):null;
     // Brief edge jitter can sustain an existing contact, never start a new
     // one. Lifting or moving clearly outside still releases immediately.
@@ -152,18 +228,26 @@ export class GesturePiano {
     const near=raw && raw.x*white.length>=-.14 && (raw.x-1)*white.length<=.14 &&
      raw.y>=-.04 && raw.y<=1.04;
     const left=f.outsideSince!==null && (!near || now-f.outsideSince>=edgeGraceMs);
-    if(f.midi!==null && (lifted || left)){
+    if(f.midi!==null && (lifted || left || restrike)){
      out.push({id,midi:f.midi,velocity:0,down:false});
      f.midi=null;
     }
-    if(lifted) f.armed=true;
+    if(lifted || restrike) f.armed=true;
     else if(!f.contact && depth>=s.threshold) f.armed=false; // entering while depressed isn't an attack
-    if(f.midi===null && f.armed && f.contact && depth>=s.threshold && speed>.15){
+    // Soft strikes need corroboration. Decisive ones still sound on the
+    // first threshold crossing, even at mobile camera cadence.
+    const confirmed=decisive || (continuous && previousDepth>=s.threshold*.65);
+    // At low camera rates the onset may already be over on the sample that
+    // confirms a soft strike. Carry only one frame, never across an occlusion.
+    const attackSpeed=continuous?Math.max(speed,f.softOnset):speed;
+    f.softOnset=!confirmed && f.contact && f.armed && rawDepth>=s.threshold ? speed : 0;
+    if(f.midi===null && f.armed && f.contact && depth>=s.threshold &&
+       rawDepth>=s.threshold && confirmed && attackSpeed>.15){
      const key=noteAt(f.contact,white);
      if(key===null) continue;
      const bend=clamp(Math.abs(p.z-h.landmarks[tip-1].z)/size,0,1);
      f.midi=key; f.armed=false;
-     out.push({id,midi:key,velocity:clamp(.20+speed*.065+depth*.18+bend*.12,.12,1),down:true});
+     out.push({id,midi:key,velocity:clamp(.20+attackSpeed*.065+depth*.18+bend*.12,.12,1),down:true});
     }
    }
    track.palm={x:palm.x,y:palm.y};

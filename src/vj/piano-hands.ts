@@ -2,12 +2,33 @@ import * as T from 'three';
 import type {PianoFrame} from '../piano-model.ts';
 import {keySurface,type RenderKey} from './piano-keybed.ts';
 
+// Fuller knuckles, a tapered wrist and a thumb mound. Keep the gradient on
+// the palm itself instead of adding wrist meshes or shadow passes.
+function palmShape(side:'left'|'right'){
+  const geo=new T.SphereGeometry(1,24,14);
+  const points=geo.getAttribute('position');
+  const color=new T.BufferAttribute(new Float32Array(points.count*3),3);
+  const sign=side==='right'?-1:1;
+  for(let i=0;i<points.count;i++){
+    const x=points.getX(i),y=points.getY(i),z=points.getZ(i);
+    const thumb=Math.max(0,x*sign)*Math.max(0,1-Math.abs(z+.12)*1.8);
+    points.setXYZ(i,x*(1-z*.22)+sign*.12*thumb,y*(1+thumb*.14),Math.sign(z)*Math.abs(z)**.74);
+    const shade=.88+.08*y-.13*z;
+    color.setXYZ(i,shade,shade*(.94-.09*thumb),shade*(.9-.12*thumb));
+  }
+  geo.setAttribute('color',color);
+  geo.computeVertexNormals();
+  return geo;
+}
+
 // An illustrative hand, not a motion capture or a prediction of real fingering.
 // Keep each finger connected to the palm, even during a note/range change.
 export function createPlayingHand(side:'left'|'right'){
   const group=new T.Group();
   const skin=new T.MeshStandardMaterial({color:0xdab095,roughness:.63});
-  const palm=new T.Mesh(new T.SphereGeometry(1,18,12),skin);
+  const palmSkin=skin.clone();
+  palmSkin.vertexColors=true;
+  const palm=new T.Mesh(palmShape(side),palmSkin);
   const fingers=new T.InstancedMesh(new T.CapsuleGeometry(1,4,3,9),skin,15);
   fingers.name='piano-fingers-'+side;
   fingers.instanceMatrix.setUsage(T.DynamicDrawUsage);
@@ -19,7 +40,9 @@ export function createPlayingHand(side:'left'|'right'){
   const tips=Array.from({length:5},()=>new T.Vector3());
   const base=new T.Vector3(),knuckle=new T.Vector3(),joint=new T.Vector3(),target=new T.Vector3();
   const axis=new T.Vector3(0,1,0),dir=new T.Vector3(),transform=new T.Object3D();
-  let rest=0,center=0,span=0,previousWidth=0;
+  let rest=0,center=0,span=0,previousWidth=0,previousTime=0;
+  const notes:RenderKey[]=[];
+  const lengths=[.25,.48,.53,.46,.33];
   function segment(i:number,a:T.Vector3,b:T.Vector3,r:number){
     dir.subVectors(b,a);
     const length=Math.max(.001,dir.length());
@@ -34,7 +57,10 @@ export function createPlayingHand(side:'left'|'right'){
       group.visible=false;
       return;
     }
-    const notes:RenderKey[]=[];
+    const advancing=p.position>previousTime&&p.position-previousTime<.25;
+    previousTime=p.position;
+    let ready:RenderKey|undefined;
+    notes.length=0;
     for(const midi of held){
       if(p.activeHands?!p.activeHands.some(n=>n.hand===side&&n.midi===midi):(midi<60)!==(side==='left'))continue;
       const key=keys.get(midi);
@@ -53,34 +79,42 @@ export function createPlayingHand(side:'left'|'right'){
       }
     }else{
       rest+=dt;
-      if(!group.visible||rest>.16||width!==previousWidth){
+      // Move an already active hand towards an imminent note during a short
+      // scored rest. Never press a key early or invent an idle camera hand.
+      if(advancing&&rest<=.32&&group.visible){
+        const next=p.notes.find(n=>n.hand===side&&n.at>p.position&&n.at-p.position<=.22&&keys.has(n.midi));
+        if(next)ready=keys.get(next.midi);
+      }
+      if(!group.visible||(rest>.16&&!ready)||width!==previousWidth){
         group.visible=false;
         return;
       }
     }
 
-    const desired=notes.length?(notes[0].x+notes[notes.length-1].x)*.5:center;
+    const desired=notes.length?(notes[0].x+notes[notes.length-1].x)*.5:(ready?.x??center);
     const spread=notes.length>1?notes[notes.length-1].x-notes[0].x:0;
     const radius=Math.min(.51,Math.max(.29,width*1.1)+spread*.055);
-    const reset=!group.visible||previousWidth!==width||Math.abs(desired-center)>1.35;
+    const reset=!group.visible||previousWidth!==width||(!ready&&Math.abs(desired-center)>1.35);
     const ease=reset?1:1-Math.exp(-dt*25);
     center+=(desired-center)*ease;
     span+=(radius-span)*ease;
     previousWidth=width;
     group.visible=true;
-    palm.position.set(center,.55+rest*.4,3.08);
+    const lift=ready?.065*Math.sin(Math.min(rest/.32,1)*Math.PI):rest*.4;
+    palm.position.set(center,.55+lift,3.08);
+    palm.rotation.z=T.MathUtils.clamp((center-desired)*.12,-.1,.1);
     palm.scale.set(span,.125,.27);
     const r=Math.min(.072,span*.175);
     for(let i=0;i<5;i++){
       const finger=side==='right'?i:4-i, key=targets[i];
-      const thumb=finger===0, extension=[.25,.48,.53,.46,.33][finger];
+      const thumb=finger===0, extension=lengths[finger];
       const offset=(i-2)*span*.38;
       base.set(center+offset,palm.position.y-(thumb?.055:0),3.02-Math.sqrt(1-(offset/span)**2)*.13);
       if(key){
         const z=key.black?2.08:2.56;
         target.set(key.x,keySurface(key,z)+r*.72,z);
       }else{
-        target.set(center+offset*1.32,.37+rest*.5,3.02-extension);
+        target.set(center+offset*1.32,.37+lift*1.2,3.02-extension);
       }
       const tip=tips[i];
       tip.lerp(target,reset?1:1-Math.exp(-dt*(key?95:24)));

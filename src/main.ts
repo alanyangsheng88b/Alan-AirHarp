@@ -1,3 +1,5 @@
+import {version as studioVersion} from '../package.json';
+import {CameraSession,type CameraState} from './camera-session';
 import {sanitize,type Patch} from './sound-design-model';
 import {validateStrings} from './project-timeline';
 import './style.css';
@@ -66,7 +68,6 @@ class AirHarpApp {
   private cameraPermission = '未请求';
   private inferenceMs = 0;
   private creationPhase = 'IDLE';
-  private lastVideoTime = -1;
   private continuousCreate = false;
   private pinchDown = new Map<string, boolean>();
   private lastDiagnosticsAt = 0;private perfMonitor=new FrameMonitor();private lastPerfAt=0;
@@ -88,6 +89,9 @@ class AirHarpApp {
   private pointerDraft: {a:Vec2;b:Vec2;target:number|null;last:Vec2;endpoint?: Endpoint; pointerId: number} | null = null;
   private stream: MediaStream | null = null;
   private cameraEnabled = false;
+  private cameraState:CameraState='off';
+  private cameraSession=new CameraSession();
+  private pianoOwnedCamera=false;
   private audioReady = false;
   private busy = false;
   private scale: ScaleName = 'minorPentatonic';
@@ -128,7 +132,7 @@ class AirHarpApp {
     this.rhythm=new RhythmLab($('stage-wrap'),this.audio,async()=>{if(!this.audioReady)await this.activate(false);else if(this.audio.audioState!=='running')await this.resumeAudio();},()=>this.soundDesign.getProject(),data=>this.soundDesign.loadProject(data),()=>this.soundDesign.exportStudio());
     this.drawMusic=new DrawMusic($('stage-wrap'),this.audio,async()=>{if(!this.audioReady)await this.activate(false);else if(this.audio.audioState!=='running')await this.resumeAudio();},()=>this.soundDesign.getProject().patch);
     const vjContainer=document.createElement('div');$('stage-wrap').before(vjContainer);
-    const vj=this.vj=new VJStudio(vjContainer,{pianoAnalyze:(samples,scratch)=>this.audio.readAnalysis('track9post','track9post',samples,scratch,'mono','mono','piano-anatomy'),pianoPrepare:(notes,progress)=>this.audio.preparePianoSamples(notes,progress),pianoAttack:(m,v,at)=>this.audio.pianoAttack(m,v,at),pianoSend:notes=>this.rhythm.importPianoNotes(notes),anatomy:()=>this.rhythm.anatomyVisualState,selectAnatomy:track=>this.rhythm.selectAnatomyTrack(track),anatomyWave:(track,out)=>{const scratch=new Float32Array(out.length);this.audio.readAnalysis('track'+track+'post','track'+track+'post',out,scratch,'mono','mono','vj-anatomy');},levels:()=>this.audio.getVisualLevels(),clock:()=>this.audio.modulationClock,events:this.audio.visualEvents,backing:()=>this.audio.backingBeatMap,timeline:()=>this.audio.backingTimeline,seekBacking:seconds=>this.audio.seekBackingTrack(seconds),toggleBacking:()=>this.audio.toggleBackingTrackPlayback(),bpm:()=>this.rhythm.bpm,beatsPerBar:()=>this.rhythm.beatsPerBar,testHit:(kind,velocity,at,midi)=>this.audio.rhythmHit(kind==='melody'?'pluck':kind,velocity,at,undefined,midi,kind==='bass'?.13:.10),playing:()=>this.mode==='rhythm'&&this.rhythm.isPlaying,phase:()=>this.rhythm.playbackPosition,arrangementCue:()=>this.mode==='rhythm'&&this.rhythm.isPlaying?this.rhythm.arrangementCue:null,automation:()=>this.mode==='rhythm'&&this.rhythm.isPlaying?this.rhythm.vjAutomation:null,unlock:async()=>{if(!this.audioReady)await this.activate(false);else if(this.audio.audioState!=='running')await this.resumeAudio();},recordAudio:()=>this.audio.getRecordingDestinationStream(),tracks:()=>this.audio.getTrackSamples(),waveforms:()=>{const result:Float32Array[]=[];const scratch=new Float32Array(1024);for(const key of ['postlimit',...Array.from({length:10},(_,i)=>'track'+i+'post')]){const x=new Float32Array(1024);this.audio.readAnalysis(key,key,x,scratch,'mono','mono','vj-education');result.push(x);}return result;}});
+    const vj=this.vj=new VJStudio(vjContainer,{pianoAnalyze:(samples,scratch)=>this.audio.readAnalysis('track9post','track9post',samples,scratch,'mono','mono','piano-anatomy'),pianoPrepare:(notes,progress)=>this.audio.preparePianoSamples(notes,progress),pianoAttack:(m,v,at)=>this.audio.pianoAttack(m,v,at),pianoSend:notes=>this.rhythm.importPianoNotes(notes),pianoCamera:on=>{if(on==='leave'){if(this.pianoOwnedCamera)this.stopCamera();return;}if(on){if(!this.cameraEnabled&&this.cameraState!=='starting')void this.startCamera(true);else this.vj?.pianoCameraState(this.cameraState);}else if(this.cameraEnabled||this.cameraState==='starting')this.stopCamera();},anatomy:()=>this.rhythm.anatomyVisualState,selectAnatomy:track=>this.rhythm.selectAnatomyTrack(track),anatomyWave:(track,out)=>{const scratch=new Float32Array(out.length);this.audio.readAnalysis('track'+track+'post','track'+track+'post',out,scratch,'mono','mono','vj-anatomy');},levels:()=>this.audio.getVisualLevels(),clock:()=>this.audio.modulationClock,events:this.audio.visualEvents,backing:()=>this.audio.backingBeatMap,timeline:()=>this.audio.backingTimeline,seekBacking:seconds=>this.audio.seekBackingTrack(seconds),toggleBacking:()=>this.audio.toggleBackingTrackPlayback(),bpm:()=>this.rhythm.bpm,beatsPerBar:()=>this.rhythm.beatsPerBar,testHit:(kind,velocity,at,midi)=>this.audio.rhythmHit(kind==='melody'?'pluck':kind,velocity,at,undefined,midi,kind==='bass'?.13:.10),playing:()=>this.mode==='rhythm'&&this.rhythm.isPlaying,phase:()=>this.rhythm.playbackPosition,arrangementCue:()=>this.mode==='rhythm'&&this.rhythm.isPlaying?this.rhythm.arrangementCue:null,automation:()=>this.mode==='rhythm'&&this.rhythm.isPlaying?this.rhythm.vjAutomation:null,unlock:async()=>{if(!this.audioReady)await this.activate(false);else if(this.audio.audioState!=='running')await this.resumeAudio();},recordAudio:()=>this.audio.getRecordingDestinationStream(),tracks:()=>this.audio.getTrackSamples(),waveforms:()=>{const result:Float32Array[]=[];const scratch=new Float32Array(1024);for(const key of ['postlimit',...Array.from({length:10},(_,i)=>'track'+i+'post')]){const x=new Float32Array(1024);this.audio.readAnalysis(key,key,x,scratch,'mono','mono','vj-education');result.push(x);}return result;}});
     vj.mountBackground($('stage-wrap'));$('stage-wrap').addEventListener('anatomy-visual',()=>vj.openAnatomy());
     this.rhythm.attachBackgroundControls(document.querySelector<HTMLElement>('.global-vj-controls')!);
     $('mode-vj').addEventListener('click',()=>vj.open());$('mode-piano').addEventListener('click',()=>vj.openPiano());
@@ -301,7 +305,7 @@ class AirHarpApp {
     const scaleOpts=Object.entries(SCALES).map(([k,v])=>option(k,v.label,k==='minorPentatonic')).join('');
     const engineOpts=(Object.entries(ENGINES) as [EngineType,string][]).map(([k,v])=>option(k,v,k==='physical')).join('');
     $('app').innerHTML=
-      '<div class="shell"><header class="topbar"><div class="brand"><div class="mark">A<span>✦</span></div><div><div class="eyebrow">ALAN SOUND LAB / V1.28</div><h1>大A<span>声音实验室</span></h1></div></div>'+
+      '<div class="shell"><header class="topbar"><div class="brand"><div class="mark">A<span>✦</span></div><div><div class="eyebrow">ALAN SOUND LAB / V'+studioVersion.replace(/\.0$/,'')+'</div><h1>大A<span>声音实验室</span></h1></div></div>'+
       '<div class="top-actions"><div class="status-pill"><i id="live-dot"></i><span id="status-short">等待启动</span></div><button class="button ghost" id="help-button">使用帮助</button><button class="button primary" id="start-button">▶ 开始演奏</button></div></header>'+
       '<main class="layout"><section class="stage-panel"><nav class="mode-tabs" aria-label="演奏模式"><button id="mode-harp" class="active" title="划过琴弦发声">◈ 空中光弦</button><button id="mode-synth" title="双手塑造连续声音">〰 手势合成</button><button id="mode-ball" title="弹球撞弦演奏">● 弹球音乐</button><button id="mode-rhythm" title="拖动节拍与音符">♫ 节拍音乐</button><button id="mode-anatomy" type="button" title="声音解剖工作台">声音解剖</button><button id="mode-draw" title="画线即演奏">✎ 音乐绘画</button><button id="mode-piano" title="钢琴演奏与乐谱">♬ 钢琴工作台</button><button id="mode-vj" title="音乐驱动的三维舞台">✦ 音乐视觉</button><button id="mode-sound" title="调整声音">◎ 声音实验室</button><button id="mode-library" title="保存和调用音色">▤ 我的音色库</button></nav><div class="first-play-rail"><span id="mode-tip" aria-live="polite">划过琴弦即可演奏</span><button id="quick-play" type="button">♪ 快速体验</button><button id="first-play-open" type="button">新手引导</button></div><section id="first-play" class="first-play" aria-label="首次演奏引导" hidden><div><small id="first-play-progress"></small><h3 id="first-play-title"></h3><p id="first-play-description"></p></div><div class="first-play-actions"><button id="first-play-next" class="button primary" type="button"></button><button id="first-play-camera" class="button" type="button" hidden>启用手势</button><button id="first-play-skip" class="button ghost" type="button">跳过</button></div></section>'+
       '<div class="stage-wrap" id="stage-wrap"><video id="camera" muted autoplay playsinline></video><canvas id="light-canvas"></canvas><canvas id="ball-canvas"></canvas><canvas id="hands-canvas"></canvas>'+
@@ -365,8 +369,8 @@ class AirHarpApp {
   }
   private bindUI():void {
     $('start-button').addEventListener('click',()=>void this.activate(!this.ballMode));
-    $('camera-button').addEventListener('click',()=>void (this.cameraEnabled?this.stopCamera():this.audioReady?this.startCamera():this.activate(true)));
-    $('flip-camera').addEventListener('click',()=>{this.frontCamera=!this.frontCamera;void this.startCamera();});
+    $('camera-button').addEventListener('click',()=>void (this.cameraEnabled||this.cameraState==='starting'?this.stopCamera():this.audioReady?this.startCamera():this.activate(true)));
+    $('flip-camera').addEventListener('click',()=>{this.frontCamera=!this.frontCamera;void this.startCamera(this.pianoOwnedCamera);});
     $('mirror-toggle').addEventListener('click',()=>{this.setTool('play');this.smoothing.reset();this.mirror=!this.mirror;this.video.classList.toggle('mirrored',this.mirror);$('mirror-toggle').textContent='镜像：'+(this.mirror?'开':'关');});
     this.video.classList.toggle('mirrored',this.mirror);
     $('camera-toggle').addEventListener('click',()=>{const source=selected('global-vj-background');if(source.value==='vj'){source.value='camera';source.dispatchEvent(new Event('change',{bubbles:true}));return;}this.setCameraBackground(!this.cameraVisible);if(this.cameraVisible&&!this.cameraEnabled)void this.startCamera();});
@@ -444,14 +448,14 @@ class AirHarpApp {
     for(const key of ['close-help','help-ok'])$(key).addEventListener('click',()=>$('help-modal').hidden=true);
     this.bindStringEditor();
     document.addEventListener('visibilitychange',()=>{
-      if(document.hidden){this.rhythm.pause();this.setTool('play');this.smoothing.reset();this.audio.noteOff();this.lastVideoTime=-1;}
+      if(document.hidden){this.vj?.silencePianoGesture();this.rhythm.pause();this.setTool('play');this.smoothing.reset();this.audio.noteOff();this.tracker.resetFrames();}
       if(!document.hidden && this.audioReady && this.audio.audioState!=='running'){
         $('resume-audio').hidden=false;
         this.status('声音已暂停，请点击「恢复声音」');
       }
     });
     $('resume-audio').addEventListener('click',()=>void this.resumeAudio());
-    window.addEventListener('pagehide',()=>{this.arp.stop();this.rhythm.stop();this.vj?.shutdown();});
+    window.addEventListener('pagehide',()=>{this.stopCamera(false);this.arp.stop();this.rhythm.stop();this.vj?.shutdown();});
     document.addEventListener('keydown',(e)=>{
       if(e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return;
       if((e.ctrlKey || e.metaKey) && e.key.toLowerCase()==='z'){
@@ -611,29 +615,49 @@ class AirHarpApp {
     const first=this.model.strings[0];if(first){const at=performance.now();this.model.strike(first.id,at,.9,.5);this.stage.emitPluck(first,{x:(first.a.x+first.b.x)/2,y:(first.a.y+first.b.y)/2},.9,.5,at);}
   }
   private setCameraBackground(show:boolean){this.cameraVisible=show;this.video.classList.toggle('show',show);$('camera-toggle').textContent='摄像头画面：'+(show?'显示':'隐藏');$('stage-wrap').dispatchEvent(new Event('stage-camera-visibility'));}
-  private async startCamera():Promise<void> {
-    if(!navigator.mediaDevices?.getUserMedia){this.status('当前环境没有摄像头 API，可用鼠标／触屏演奏。',true);return;}
+  private publishCamera(state:CameraState,message?:string){
+    this.cameraState=state;
+    $('camera-button').textContent=state==='starting'?'取消启动摄像头':state==='live'?'■ 关闭摄像头':'◉ 开启摄像头';
+    this.vj?.pianoCameraState(state,message);
+  }
+  private async startCamera(forPiano=false):Promise<void> {
+    if(!navigator.mediaDevices?.getUserMedia){this.publishCamera('error','此浏览器无法使用摄像头。仍可用键盘或触屏。');this.status('当前环境没有摄像头 API，可用鼠标／触屏演奏。',true);return;}
     const sourceAtStart=$('stage-wrap').dataset.backgroundSource;
     this.stopCamera(false,true);
+    this.pianoOwnedCamera=forPiano;
+    const revision=this.cameraSession.invalidate();
+    this.cameraPermission='请求中';
+    this.publishCamera('starting');
     try{
-      this.cameraPermission='请求中';
-      const mobile=matchMedia('(max-width: 820px)').matches;
-      const stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:this.frontCamera?'user':'environment',width:{ideal:mobile?640:1280},height:{ideal:mobile?480:720}}});
+      const mobile=matchMedia('(max-width: 960px), (pointer: coarse)').matches;
+      const stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:this.frontCamera?'user':'environment',width:{ideal:mobile?640:960},height:{ideal:mobile?480:540},frameRate:{ideal:30}}});
+      if(!this.cameraSession.accept(revision,stream))return;
       this.cameraPermission='已授权';
       this.stream=stream;this.video.srcObject=stream;
+      for(const track of stream.getVideoTracks())track.addEventListener('ended',()=>{if(this.cameraSession.current(revision)){this.stopCamera(false);this.publishCamera('error','摄像头已断开。可重试或继续用键盘、触屏。');}},{once:true});
       await this.video.play();
+      if(!this.cameraSession.current(revision))return;
       await this.tracker.init();
+      if(!this.cameraSession.current(revision))return;
       this.cameraEnabled=true;const currentSource=$('stage-wrap').dataset.backgroundSource;this.setCameraBackground(currentSource==='camera'||(currentSource===sourceAtStart&&currentSource!=='vj'&&!this.smokeMode));
-      $('camera-button').textContent='■ 关闭摄像头';
+      this.publishCamera('live');
       this.status('摄像头已连接，手势识别在浏览器本地运行。');
-    }catch(err){this.stopCamera(false);this.cameraPermission=err instanceof DOMException&&err.name==='NotAllowedError'?'已拒绝':'启动失败';this.status('摄像头未能启动（'+String(err)+'），可以继续使用鼠标／触屏演奏。',true);}
+    }catch(err){
+      if(!this.cameraSession.current(revision))return;
+      this.stopCamera(false);
+      const denied=err instanceof DOMException&&err.name==='NotAllowedError';
+      this.cameraPermission=denied?'已拒绝':'启动失败';
+      this.publishCamera('error',denied?'未获得摄像头权限。可在浏览器设置中允许后重试，或直接弹琴。':'未能启动摄像头或手势模型。可重试，或直接弹琴。');
+      this.status('摄像头未能启动（'+String(err)+'），可以继续使用鼠标／触屏演奏。',true);
+    }
   }
   private stopCamera(notify=true,preserveBackground=false):void{
-    this.rhythm.hands([],performance.now());this.drawMusic?.hands([],performance.now());this.vj?.handleHands([],performance.now());
+    this.cameraSession.invalidate();this.pianoOwnedCamera=false;
+    this.rhythm.hands([],performance.now());this.drawMusic?.hands([],performance.now());this.vj?.silencePianoGesture();this.vj?.handleHands([],performance.now());
     this.stream?.getTracks().forEach(t=>t.stop());this.stream=null;this.video.srcObject=null;
-    this.setTool('play');this.lastVideoTime=-1;this.cameraEnabled=false;this.hands=[];this.pinches.clear();this.creator.reset();this.cameraEditor.reset();this.anchors=[];this.editHighlights=[];this.collider.reset();this.smoothing.reset();this.pinchDown.clear();
+    this.setTool('play');this.tracker.resetFrames();this.cameraEnabled=false;this.hands=[];this.pinches.clear();this.creator.reset();this.cameraEditor.reset();this.anchors=[];this.editHighlights=[];this.collider.reset();this.smoothing.reset();this.pinchDown.clear();
     this.video.classList.remove('show');this.cameraVisible=false;if(!preserveBackground)$('stage-wrap').dispatchEvent(new Event('stage-camera-visibility'));
-    $('camera-button').textContent='◉ 开启摄像头';
+    if(!preserveBackground)this.publishCamera('off');
     $('camera-toggle').textContent='摄像头画面：隐藏';
     if(notify)this.status('摄像头已关闭，鼠标／触屏演奏仍可使用。');
   }
@@ -808,14 +832,13 @@ class AirHarpApp {
   private processHands(now:number):void{
     const targetInterval = this.mobile ? Math.max(38,Math.min(85,this.inferenceMs*1.7)) : Math.max(28,this.inferenceMs*1.35);
     if(document.hidden||this.smokeMode||!this.cameraEnabled||this.video.readyState<2||now-this.lastDetect<targetInterval)return;
-    if(this.video.currentTime===this.lastVideoTime)return;
-    this.lastVideoTime=this.video.currentTime;
+    if(!this.tracker.takeFrame(this.video))return;
     this.lastDetect=now;
     const start=performance.now();
     try{
       this.hands=this.tracker.detect(this.video,now).hands;
       this.inferenceMs=performance.now()-start;
-    }catch(err){this.vj?.handleHands([],now);this.drawMusic.hands([],now);this.soundDesign.lost();this.setTool('play');this.smoothing.reset();this.status('手部跟踪暂时不可用：'+String(err),true);return;}
+    }catch(err){this.vj?.silencePianoGesture();this.vj?.handleHands([],now);this.drawMusic.hands([],now);this.soundDesign.lost();this.setTool('play');this.smoothing.reset();this.status('手部跟踪暂时不可用：'+String(err),true);return;}
     if(this.vj&&(this.vj.gestureEnabled||this.vj.pianoGestureEnabled)){
       const points=this.hands.filter(h=>h.landmarks.length>=21).map(h=>{const lm=h.landmarks,point=(i:number)=>({x:this.mirror?1-lm[i].x:lm[i].x,y:lm[i].y});return{id:h.hand,index:point(8),thumb:point(4),middle:point(12),palm:point(9),pinch:pinchRatio(lm,this.video.videoWidth||1,this.video.videoHeight||1),menuRatio:toneGestureRatio(lm,this.video.videoWidth||1,this.video.videoHeight||1),landmarks:lm.map(p=>({x:this.mirror?1-p.x:p.x,y:p.y,z:p.z})),score:h.score};});
       this.vj.handleHands(points,now,this.video,this.mirror);this.soundDesign.lost();this.audio.noteOff();this.drawMusic.hands([],now);this.rhythm.hands([],now);this.creator.reset();this.cameraEditor.reset();this.handCollider.reset();return;
@@ -942,7 +965,7 @@ class AirHarpApp {
       else if(this.cameraVisible&&host.dataset.backgroundSource==='camera')layer(this.video,this.mirror);
       if(this.mode==='rhythm'){layer(host.querySelector<HTMLCanvasElement>('.rl-stage-canvas'));layer(host.querySelector<HTMLCanvasElement>('.rl-piano-canvas'));}
       else if(this.mode==='draw'){layer(host.querySelector<HTMLCanvasElement>('.dm-three'));layer(host.querySelector<HTMLCanvasElement>('.dm-canvas'));}
-      else{layer(this.canvas);layer(this.overlayCanvas);if($<HTMLInputElement>('record-hands').checked)layer(this.handsCanvas);}
+      else{layer(this.stage.drawingCanvas);layer(this.overlayCanvas);if($<HTMLInputElement>('record-hands').checked)layer(this.handsCanvas);}
     }finally{ctx.restore();}
   }
   private readonly loop = (now:number):void=>{

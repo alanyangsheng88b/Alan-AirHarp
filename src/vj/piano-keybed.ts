@@ -25,6 +25,31 @@ function instances(name:string,geometry:T.BufferGeometry,material:T.Material,cou
   return batch;
 }
 
+// A beveled ribbon with a bright leading edge. The gradient is geometry-local
+// so hand color and velocity remain independent instance attributes.
+function noteRibbon(){
+  const geo=new T.PlaneGeometry(1,1,3,3).rotateX(-Math.PI/2);
+  const position=geo.getAttribute('position');
+  const colors=new T.BufferAttribute(new Float32Array(position.count*3),3);
+  const outline=[-.4,-.30,.30,.4],length=[-.5,-.4,.43,.5];
+  for(let i=0;i<position.count;i++){
+    const row=i>>2,column=i%4,edge=column===0||column===3;
+    const corner=edge&&(row===0||row===3);
+    position.setXYZ(i,outline[column]*(corner?.78:1),edge?.017:.03,length[row]);
+    const light=[.34,.7,1.23,1.52][row]*(edge?.62:1);
+    colors.setXYZ(i,light,light,light);
+  }
+  geo.setAttribute('color',colors);
+  return geo;
+}
+
+// Three otherwise uploads the full 192-slot allocation on every frame.
+function uploadVisible(attribute:T.InstancedBufferAttribute,count:number){
+  attribute.clearUpdateRanges();
+  attribute.addUpdateRange(0,count*attribute.itemSize);
+  attribute.needsUpdate=true;
+}
+
 export function createKeybed(){
   const keyboard=new T.Group(), keys=new Map<number,RenderKey>();
   const ivory=new T.MeshStandardMaterial({color:0xe6eff0,roughness:.29});
@@ -38,7 +63,7 @@ export function createKeybed(){
 
   const left=new T.Color(0x67f0db),right=new T.Color(0xffd196);
   const color=new T.Color(), transform=new T.Object3D();
-  const roll=instances('piano-roll',new T.BoxGeometry(.8,.06,1),new T.MeshBasicMaterial(),192);
+  const roll=instances('piano-roll',noteRibbon(),new T.MeshBasicMaterial({vertexColors:true,toneMapped:false}),192);
   roll.setColorAt(0,left);
   roll.instanceColor!.setUsage(T.DynamicDrawUsage);
 
@@ -80,6 +105,8 @@ export function createKeybed(){
     }
 
     transform.rotation.x=0;
+    const previousCount=roll.count;
+    let moved=false,recolored=false;
     roll.count=0;
     if(!p)return;
     for(const n of p.notes){
@@ -88,16 +115,27 @@ export function createKeybed(){
       if(!key)continue;
       const start=Math.max(0,n.at-p.position),end=Math.min(4,n.at+n.duration-p.position);
       if(end<=0||start>3.8)continue;
-      transform.scale.set(width*(key.black?.65:.92),1,Math.max(.05,(end-start)*1.6));
-      transform.position.set(key.x,.24,1.37-(start+end)*.8);
-      transform.updateMatrix();
-      roll.setMatrixAt(roll.count,transform.matrix);
-      roll.setColorAt(roll.count++,color.copy(n.hand==='left'?left:right).multiplyScalar(.55+.6*n.velocity));
+      const i=roll.count++,offset=i*16,c=i*3;
+      const sx=Math.fround(width*(key.black?.65:.92)),sz=Math.fround(Math.max(.05,(end-start)*1.6));
+      const x=Math.fround(key.x),z=Math.fround(1.37-(start+end)*.8);
+      const m=roll.instanceMatrix.array,ink=roll.instanceColor!.array;
+      // Compare effective float32 values, not array identity: the panel can
+      // rebuild its visible note list even when transport is paused.
+      if(i>=previousCount||m[offset]!==sx||m[offset+10]!==sz||m[offset+12]!==x||m[offset+14]!==z){
+        transform.scale.set(sx,1,sz);
+        transform.position.set(x,.24,z);
+        transform.updateMatrix();
+        roll.setMatrixAt(i,transform.matrix);
+        moved=true;
+      }
+      color.copy(n.hand==='left'?left:right).multiplyScalar(.55+.6*n.velocity);
+      if(i>=previousCount||ink[c]!==Math.fround(color.r)||ink[c+1]!==Math.fround(color.g)||ink[c+2]!==Math.fround(color.b)){
+        roll.setColorAt(i,color);
+        recolored=true;
+      }
     }
-    if(roll.count){
-      roll.instanceMatrix.needsUpdate=true;
-      roll.instanceColor!.needsUpdate=true;
-    }
+    if(moved)uploadVisible(roll.instanceMatrix,roll.count);
+    if(recolored)uploadVisible(roll.instanceColor!,roll.count);
   }
   return {keyboard,roll,keys,update,get width(){return width;},dispose(){
     for(const batch of [white,black,pressed,roll])batch.dispose();

@@ -1,4 +1,4 @@
-import {pianoSamples,fillPianoFallback} from './piano-samples';
+import {pianoSamples,pianoSource,voiceToRetire,type PianoVoice} from './piano-samples';
 import {fillAnatomyKick,sanitizeAnatomyKick,type AnatomyKick} from './sound-anatomy-model';
 import {renderModularVoice} from './modular-voice';
 import type {TransportVoiceHandle} from './transport-dispatch.ts';
@@ -340,17 +340,41 @@ export class AudioEngine {
   auditionTrackNote(track:number,midi:number,piano=false){if(!this.started||this.audioState!=='running')return false;const at=Tone.now()+.03;if(piano){const release=this.pianoAttack(midi,.65,at,track);release?.(at+.5);return !!release;}this.pluckAt(midi,.5,260,at,undefined,track);return true;}
   setTrackPan(track:number,pan:number){this.trackRacks[track]?.setPan(Math.max(-1,Math.min(1,pan)));}
   // Procedural piano partials, same Tone clock, track rack, master and recording path.
-  private pianoBuffers=new Map<number,AudioBuffer>();
-  private pianoVoices=new Set<()=>void>();
+  private pianoVoices=new Set<PianoVoice>();
   preparePianoSamples(notes:readonly {midi:number;velocity:number}[],progress:(done:number,total:number)=>void){return pianoSamples.prepare(notes,b=>Tone.getContext().decodeAudioData(b),progress);}
   pianoAttack(midi:number,velocity:number,at:number,track=9,dsp?:NodeDSP):((when:number)=>void)|null{
     if(!this.started||this.audioState!=='running'||!Number.isInteger(midi)||midi<21||midi>108)return null;
-    const ctx=Tone.getContext(),start=Math.max(ctx.immediate()+.003,at),sample=pianoSamples.enabled?pianoSamples.lookup(midi,velocity):null;let buffer=sample?.buffer??this.pianoBuffers.get(midi);
-    if(!sample&&pianoSamples.enabled)void pianoSamples.load(midi,velocity,b=>ctx.decodeAudioData(b)).catch(()=>{});
-    if(!buffer){const rate=ctx.sampleRate;buffer=ctx.createBuffer(1,Math.ceil(rate*3.2),rate);fillPianoFallback(buffer.getChannelData(0),rate,midi);if(this.pianoBuffers.size>=32)this.pianoBuffers.delete(this.pianoBuffers.keys().next().value!);this.pianoBuffers.set(midi,buffer);}
-    if(this.pianoVoices.size>=40){const oldest=this.pianoVoices.values().next().value;if(oldest){this.pianoVoices.delete(oldest);oldest();}}
-    const src=ctx.createBufferSource(),gain=ctx.createGain(),target=this.trackInput(track)??this.voiceBus,graph=createEventDSP(ctx,target,dsp,(out,dest)=>Tone.connect(out,dest));src.buffer=buffer;src.playbackRate.value=sample?.rate??1;gain.gain.value=Math.max(.02,Math.min(1,velocity))*(sample?.buffer?.numberOfChannels===2?.32:.23);src.connect(gain);Tone.connect(gain,graph?.input??target);
-    let end=Infinity;const release=(when:number)=>{const t=Math.max(ctx.immediate(),when);if(t>=end)return;end=t;try{gain.gain.cancelScheduledValues(t);if(t<=start){gain.gain.setValueAtTime(0,start);src.stop(start);}else{gain.gain.setTargetAtTime(0,t,.035);src.stop(t+.18);}}catch{}};const kill=()=>release(ctx.immediate());this.pianoVoices.add(kill);src.onended=()=>{src.disconnect();gain.disconnect();graph?.dispose();this.pianoVoices.delete(kill);};src.start(start);this.visualEvents.emit({kind:'melody',at:start,velocity,midi,track});return release;
+    const ctx=Tone.getContext(),start=Math.max(ctx.immediate()+.003,at),sound=pianoSource(ctx,midi,velocity);
+    if(!sound.sampled&&pianoSamples.enabled)void pianoSamples.load(midi,velocity,b=>ctx.decodeAudioData(b)).catch(()=>{});
+    if(this.pianoVoices.size>=40){
+      const victim=voiceToRetire(this.pianoVoices,ctx.immediate());
+      if(victim){this.pianoVoices.delete(victim);victim.retire();}
+    }
+    const src=ctx.createBufferSource(),gain=ctx.createGain(),target=this.trackInput(track)??this.voiceBus;
+    const graph=createEventDSP(ctx,target,dsp,(out,dest)=>Tone.connect(out,dest));
+    src.buffer=sound.buffer;src.playbackRate.value=sound.rate;gain.gain.value=sound.gain;
+    src.connect(gain);Tone.connect(gain,graph?.input??target);
+    const voice:PianoVoice={start,releaseAt:Infinity,retire:()=>release(ctx.immediate(),true)};
+    const release=(when:number,retiring=false)=>{
+      const t=Math.max(ctx.immediate(),when);
+      if(t>=voice.releaseAt&&!retiring)return;
+      voice.releaseAt=t;
+      try{
+        if(t<=start){
+          gain.gain.cancelScheduledValues(t);gain.gain.setValueAtTime(0,start);src.stop(start);
+        }else if(retiring){
+          // Stop a stolen voice promptly, without an abrupt waveform cut.
+          if(gain.gain.cancelAndHoldAtTime)gain.gain.cancelAndHoldAtTime(t);
+          else gain.gain.cancelScheduledValues(t);
+          gain.gain.setTargetAtTime(0,t,.002);src.stop(t+.012);
+        }else{
+          gain.gain.cancelScheduledValues(t);gain.gain.setTargetAtTime(0,t,.035);src.stop(t+.18);
+        }
+      }catch{}
+    };
+    this.pianoVoices.add(voice);
+    src.onended=()=>{src.disconnect();gain.disconnect();graph?.dispose();this.pianoVoices.delete(voice);};
+    src.start(start);this.visualEvents.emit({kind:'melody',at:start,velocity,midi,track});return release;
   }
   private anatomyBuffers=new Map<string,AudioBuffer>();
   private playAnatomyKick(raw:AnatomyKick,velocity:number,at:number,track?:number,input?:GainNode){
