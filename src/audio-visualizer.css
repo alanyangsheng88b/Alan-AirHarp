@@ -4,3 +4,9 @@
 /* Stable live meter footprint, with access to all data by scrolling. */
 .av-panel output[data-av-meter]{box-sizing:border-box;height:calc(4.5em + 8px);min-height:calc(4.5em + 8px);max-height:calc(4.5em + 8px);overflow:auto;scrollbar-gutter:stable;line-height:1.5;font-variant-numeric:tabular-nums;overflow-anchor:none;padding:4px 7px;background:var(--alan-raised);border-radius:6px}
 @media(max-width:540px){.av-panel output[data-av-meter]{height:calc(6em + 8px);min-height:calc(6em + 8px);max-height:calc(6em + 8px)}}
+
+.av-charts [data-chart=fft] header{display:flex;align-items:center;justify-content:space-between;gap:6px;min-height:32px;opacity:1;font-variant-numeric:tabular-nums}
+.av-panel .av-locate-peak{font:inherit;font-size:11px;min-height:30px;min-width:0;padding:3px 8px;border:1px solid #36c5ad66;border-radius:7px;background:#36c5ad12;color:var(--alan-accent,#65e6ce);cursor:pointer}
+.av-panel .av-locate-peak:disabled{opacity:.5;cursor:default}
+.av-panel .av-locate-peak[hidden]{display:none}
+@media(pointer:coarse){.av-panel .av-locate-peak{min-height:40px}}

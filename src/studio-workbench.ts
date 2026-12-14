@@ -27,6 +27,9 @@ export class StudioWorkbench{
  private focusControls:HTMLButtonElement;
  private lastNonStage:StudioTool='harp';
  private inspectorOpen=new Map<StudioTool,boolean>();
+ private expandedTools=new Map<StudioTool,boolean>();
+ private settings:{id:string;group:HTMLDetailsElement;frequent:readonly StudioTool[]}[]=[];
+ private more=document.createElement('button');
  private shell:HTMLElement;
  private leaveStage:()=>void;
  private enter:(next:StudioTool,previous:StudioTool|null)=>void;
@@ -42,16 +45,21 @@ export class StudioWorkbench{
   this.toolbox.classList.add('studio-modes');this.toolbox.setAttribute('aria-label','当前工作室工具');
   this.visualTools=( [['时间轴','#vj-timeline'],['电影渲染','#vj-film'],['物理场景','#vj-physics']] as const).map(([label,selector])=>{
    const button=document.createElement('button');button.type='button';button.className='studio-visual-shortcut';button.hidden=true;
-   button.textContent=label;button.setAttribute('aria-controls',selector.slice(1));
+   const path=selector==='#vj-timeline'?'M3 6h18M3 12h10m-8 6h14M9 3v18':selector==='#vj-film'?'M3 4h18v16H3zM7 4v16M17 4v16M3 9h4m10 6h4':svgPaths.visual;
+   button.innerHTML=icon(path)+'<span>'+label+'</span>';button.setAttribute('aria-controls',selector.slice(1));
    button.onclick=()=>{const detail=this.shell.querySelector<HTMLDetailsElement>(selector);if(!detail?.getClientRects().length)return;detail.open=true;detail.querySelector('summary')?.focus({preventScroll:true});detail.scrollIntoView({block:'start',behavior:'instant'});};
    this.toolbox.append(button);return button;
   });
   this.sounds.className='studio-sound-host';this.sounds.hidden=true;
   shell.querySelector('#stage-wrap')!.before(this.sounds);
   this.soundLab.before(this.soundAnchor);if(this.soundLab instanceof HTMLDetailsElement)this.soundLab.open=false;
+  this.prepareInspector();
+  this.organizeStage();
   this.cameraButton.type='button';this.cameraButton.className='studio-camera';
   this.cameraStatus.className='studio-camera-status';
+  this.cameraStatus.id='studio-camera-state';
   this.cameraStatus.setAttribute('aria-label','手势摄像头状态');
+  this.cameraButton.setAttribute('aria-describedby',this.cameraStatus.id);
   this.context.querySelector('.studio-actions')!.prepend(this.cameraStatus,this.cameraButton);
   this.cameraButton.onclick=()=>document.getElementById('camera-button')!.click();
   const src=document.getElementById('camera-button')!;
@@ -61,11 +69,23 @@ export class StudioWorkbench{
   const toggle=document.getElementById('collapse-panel')!;
   const syncInspector=()=>{this.focusControls.setAttribute('aria-expanded',String(!this.body.classList.contains('collapsed')));};
   new MutationObserver(syncInspector).observe(this.body,{attributes:true,attributeFilter:['class']});syncInspector();
+  toggle.setAttribute('aria-label','收起属性面板');
+  toggle.setAttribute('aria-controls','control-body');
+  toggle.addEventListener('click',event=>{
+   if(event.isTrusted&&this.body.classList.contains('collapsed'))this.focusControls.focus();
+  });
+  this.body.addEventListener('keydown',event=>{
+   if(event.key!=='Escape'||event.defaultPrevented||this.body.querySelector('.sd-desk-open'))return;
+   event.preventDefault();this.focusControls.click();this.focusControls.focus();
+  });
   this.focusControls.onclick=()=>{
    toggle.click();
    if(!this.body.classList.contains('collapsed')){
     const panel=this.body.closest('.control-panel');
-    if(panel&&panel.getBoundingClientRect().top>innerHeight-120)panel.scrollIntoView({block:'start',behavior:'instant'});
+    if(panel&&panel.getBoundingClientRect().top>innerHeight-120){
+     panel.scrollIntoView({block:'start',behavior:'instant'});
+     toggle.focus({preventScroll:true});
+    }
    }
   };
   this.nav.addEventListener('click',event=>{
@@ -83,6 +103,88 @@ export class StudioWorkbench{
   shell.querySelector('#vj-close')?.addEventListener('click',()=>this.select(this.lastNonStage,true));
   window.addEventListener('popstate',()=>this.select(readStudio(new URL(location.href)),false));
   window.addEventListener('hashchange',()=>this.select(readStudio(new URL(location.href)),false));
+ }
+ // Keep the actual instrument controls and listeners. The advanced switch
+ // only changes visibility; reopening an instrument restores its values.
+ private prepareInspector(){
+  const sections:[string,string,string,readonly StudioTool[]][]=[
+   ['camera-button','摄像头与录制','M3 6h12v12H3zM15 10l6-3v10l-6-3',[]],
+   ['pinch-sensitivity','双手识别与校准',svgPaths.gesture,['harp','synth','ball','draw']],
+   ['engine','音色与试听',svgPaths.sound,['harp','synth','ball','draw','sound','library']],
+   ['scale','音阶与音域',svgPaths.piano,['harp','synth','ball']],
+   ['string-physics','音色、琴弦与混音',toolPaths.harp!,['harp','synth','ball','sound']],
+   ['arp-toggle','和弦与琶音',svgPaths.rhythm,[]],
+   ['visual-theme','舞台与画质',svgPaths.visual,['vj','draw']],
+   ['camera-fx','镜头滤镜','M4 7h16M4 17h16M7 4v6M16 14v6',['vj']],
+   ['string-fx','光弦效果','M12 3l2 7 7 2-7 2-2 7-2-7-7-2 7-2Z',[]]
+  ];
+  const button=this.more;
+  button.type='button';
+  button.className='studio-more';
+  button.onclick=()=>{
+   if(!this.tool)return;
+   this.expandedTools.set(this.tool,!this.expandedTools.get(this.tool));
+   this.organizeInspector(this.tool);
+  };
+  const anchor=document.createComment('instrument settings');
+  this.body.prepend(anchor);
+  for(const [id,title,path,frequent] of sections){
+   const group=this.body.querySelector<HTMLElement>(`#${id}`)?.closest<HTMLDetailsElement>('.alan-legacy-group');
+   const summary=group?.querySelector('summary');
+   if(!group||!summary)continue;
+   group.id ||= 'settings-'+id;
+   summary.innerHTML=icon(path)+'<span>'+title+'</span>';
+   this.settings.push({id,group,frequent});
+   anchor.before(group);
+  }
+  // The per-string inspector appears when a string is selected.
+  const stringEditor=this.body.querySelector('#string-editor');
+  if(stringEditor)this.body.prepend(stringEditor);
+  anchor.before(button);
+ }
+ private organizeInspector(tool:StudioTool){
+  const expanded=this.expandedTools.get(tool)??false;
+  const lessUsed:string[]=[];
+  const secondary=document.createDocumentFragment();
+  for(const {id,group,frequent} of this.settings){
+   const common=id==='camera-button'||frequent.includes(tool);
+   group.hidden=!common&&!expanded;
+   if(!common){lessUsed.push(group.id);secondary.append(group);}
+   else if(id!=='camera-button')this.more.before(group);
+  }
+  this.more.after(secondary);
+  this.more.hidden=!lessUsed.length;
+  this.more.setAttribute('aria-controls',lessUsed.join(' '));
+  this.more.setAttribute('aria-expanded',String(expanded));
+  this.more.innerHTML=icon(expanded?'M6 15l6-6 6 6':'M6 9l6 6 6-6')+
+   '<span>'+(expanded?'收起更多设置':'更多设置 · '+lessUsed.length)+'</span>';
+ }
+ private organizeStage(){
+  const bar=document.createElement('div');
+  bar.className='studio-toolbar';
+  this.context.before(bar);
+  bar.append(this.toolbox,this.context);
+  const launcher=document.getElementById('ball-tools')!;
+  const options=document.createElement('details');
+  options.className='studio-ball-options';
+  options.innerHTML='<summary>发球点与物理参数</summary>';
+  const body=document.createElement('div');
+  for(const child of Array.from(launcher.children)){
+   if(!['ball-launch','ball-auto','ball-pause','ball-clear'].includes(child.id))body.append(child);
+  }
+  options.append(body);
+  launcher.append(options);
+  const commands=[
+   ['tool-play','拨弦','M6 4v16l13-8Z'],['tool-create','手动拉弦',toolPaths.harp!],
+   ['tool-move','移动','M12 3v18M3 12h18M9 6l3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3'],
+   ['tool-erase','删除','M4 6h16M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7'],
+   ['undo-strings','撤销','M4 12l5-5m-5 5 5 5M5 12h10a5 5 0 0 1 5 5'],
+   ['redo-strings','重做','M20 12l-5-5m5 5-5 5M19 12H9a5 5 0 0 0-5 5']
+  ];
+  for(const [id,label,path] of commands){
+   const button=document.getElementById(id);
+   if(button)button.innerHTML=icon(path)+'<span>'+label+'</span>';
+  }
  }
  setTrackedHands(n:number){if(n!==this.cameraHands){this.cameraHands=n;this.refreshCamera();}}
  refreshCamera(){
@@ -103,6 +205,12 @@ export class StudioWorkbench{
   if((previous==='piano'||previous==='vj')&&previous!==tool)this.leaveStage();
   if(tool!=='piano'&&tool!=='vj')this.lastNonStage=tool;
   this.tool=tool;
+  this.organizeInspector(tool);
+  // Give the actual live strings, ball launch and drawing surface first
+  // position. The DAW keeps its transport above the long arrangement.
+  const rail=this.shell.querySelector('.first-play-rail')!,guide=document.getElementById('first-play')!;
+  if(group==='gesture')this.shell.querySelector('.stage-footer')!.after(rail,guide);
+  else this.context.closest('.studio-toolbar')!.after(rail,guide);
   const expanded=this.inspectorOpen.get(tool)??(!matchMedia('(max-width: 1050px)').matches&&!['piano','rhythm','anatomy'].includes(tool));
   const toggle=document.getElementById('collapse-panel')!;
   if(expanded===this.body.classList.contains('collapsed'))toggle.click();

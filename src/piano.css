@@ -350,3 +350,49 @@ body:has(.vj-studio.piano-focus) { overflow:hidden }
 .vj-studio.piano-active .piano-deck>.piano-inputs [data-p=camera-quick][aria-pressed=false] {
   border-color:#4a9b96; color:#a2fbe7;
 }
+
+/* V1.39 · Portrait piano. Keep the actual keys beside their visual stage,
+   ahead of secondary editors; do not resize the touch surface with transforms.
+   The five-studio shell already has a Piano link. The classic layout and
+   immersive mode keep their existing geometry and drawer positioning. */
+@media (orientation:portrait) and (max-width:819px) {
+  .studio-workbench[data-studio-tool=piano] .stage-panel .studio-modes:has(#mode-piano:not([hidden])) {
+    display:none;
+  }
+  .studio-workbench[data-studio-tool=piano] .vj-studio.piano-active:not(.piano-focus) {
+    margin-top:0;
+  }
+  .studio-workbench[data-studio-tool=piano] .piano-active:not(.piano-focus) > .vj-screen {
+    height:clamp(72px, calc(63dvh - 290px), 25dvh);
+  }
+  .studio-workbench[data-studio-tool=piano] .piano-active:not(.piano-focus) .piano-studio[data-piano-mode=performance] {
+    display:grid;
+    grid-template-columns:minmax(0,1fr);
+  }
+  .studio-workbench[data-studio-tool=piano] .piano-active:not(.piano-focus) [data-piano-mode=performance] .piano-body {
+    display:contents;
+  }
+  .studio-workbench[data-studio-tool=piano] .piano-active:not(.piano-focus) [data-piano-mode=performance] .piano-keys {
+    order:-1;
+    margin-top:8px;
+    height:clamp(78px,17dvh,190px);
+  }
+  .studio-workbench[data-studio-tool=piano] .piano-active:not(.piano-focus) .piano-deck > .piano-mode {
+    order:1;
+  }
+  .studio-workbench[data-studio-tool=piano] .piano-active:not(.piano-focus) .piano-deck > .piano-drawer {
+    order:2;
+  }
+}
+@media (orientation:portrait) and (max-width:640px) and (max-height:620px) {
+  .studio-workbench[data-studio-tool=piano] .piano-active:not(.piano-focus) [data-piano-mode=performance] .piano-keys {
+    height:clamp(76px,14dvh,92px);
+  }
+}
+@media (orientation:portrait) and (max-width:640px) and (max-height:700px) {
+  .shell.studio-workbench[data-studio-tool=piano] .layout.sd-layout { row-gap:4px; padding-top:5px }
+  .studio-workbench[data-studio-tool=piano] .vj-studio.piano-active:not(.piano-focus) > .vj-top {
+    padding-bottom:4px;
+    min-height:36px;
+  }
+}

@@ -31,19 +31,26 @@ try {
       return r.width>0 && r.height>0 && r.left>=0 && r.right<=innerWidth+1 &&
         r.top>=-1 && r.bottom<=innerHeight+1 && el(selector).contains(document.elementFromPoint(x,y));
     };
+    const keys=b('.piano-keys');
+    const playable=keys.top>=-1 && keys.left>=-1 && keys.right<=innerWidth+1 &&
+      [.08,.5,.92].every(x=>Boolean(document.elementFromPoint(keys.left+keys.width*x,keys.top+keys.height*.8)
+        ?.closest('.piano-keys button[data-midi]')));
     return {
+      playable,
+      top:Math.round(keys.top),bottom:Math.round(keys.bottom),
       all:['camera-quick','input-keyboard','input-touch','play','record','drawer','focus'].every(name=>visible('[data-p="'+name+'"]')),
       keys:Math.round(b('.piano-keys').height), stage:Math.round(b('#vj-canvas').height),
       clipped:b('.piano-keys').bottom>innerHeight+1,
       overflow:el('.vj-studio').scrollWidth>el('.vj-studio').clientWidth+1
     };
   });
-  for(const [width,height] of [[390,844],[844,390],[568,320]]){
+  for(const [width,height] of [[390,844],[375,667],[320,568],[844,390],[568,320]]){
     await page.setViewportSize({width,height});
     if(width>height) await page.locator('.vj-studio.piano-focus').waitFor({state:'visible'});
     await page.waitForFunction(()=>document.querySelector('.piano-keys').getBoundingClientRect().bottom<=innerHeight+1);
     const pass=await bounds();
     assert.ok(pass.all && pass.keys>55 && pass.stage>30 && !pass.clipped && !pass.overflow,JSON.stringify(pass));
+    assert.ok(pass.playable,'Left, middle and right keys must be reachable: '+JSON.stringify(pass));
     console.log(width,height,pass);
   }
   await pick('drawer').click();

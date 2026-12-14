@@ -1,7 +1,7 @@
-name: Verify ALAN Sound Lab V1.38
+name: Verify ALAN Sound Lab V1.39 Pro
 on:
   push:
-    branches: [feature/airharp-v1, feature/airharp-v1.2, feature/airharp-v1.3-cinematic-stage, feature/airharp-v1.11-realistic-string-dynamics, feature/airharp-v1.12-acoustic-realism, feature/airharp-v1.13-ball-physics-themes, feature/airharp-v1.14-rhythm-melody-lab, feature/airharp-v1.15-interactive-sound-design, feature/airharp-v1.16-visual-sound-studio, feature/airharp-v1.17-alan-sound-lab, feature/airharp-v1.18-rhythm-gesture-studio, feature/airharp-v1.19-unified-audio-visualizer, feature/airharp-v1.20-unified-music-studio, feature/airharp-v1.21-physical-hybrid-studio, feature/airharp-v1.22-interactive-visual-studio, feature/airharp-v1.23-draw-music, feature/airharp-v1.24-3d-vj-studio, feature/airharp-v1.25-rhythm-locked-vj, feature/airharp-v1.26-gpu-physical-music, feature/airharp-v1.27-unified-audiovisual-studio, feature/airharp-v1.28-professional-visual-studio, feature/airharp-v1.29-sound-anatomy, feature/airharp-v1.30-music-anatomy, feature/airharp-v1.31-piano-studio, feature/airharp-v1.32-piano-performance, feature/airharp-v1.33-gesture-piano, feature/airharp-v1.34-gesture-piano-pro, feature/airharp-v1.35-mobile-piano-studio, feature/airharp-v1.36-music-workstation, feature/airharp-v1.37-ai-music-studio, feature/airharp-v1.38-five-studios]
+    branches: [feature/airharp-v1, feature/airharp-v1.2, feature/airharp-v1.3-cinematic-stage, feature/airharp-v1.11-realistic-string-dynamics, feature/airharp-v1.12-acoustic-realism, feature/airharp-v1.13-ball-physics-themes, feature/airharp-v1.14-rhythm-melody-lab, feature/airharp-v1.15-interactive-sound-design, feature/airharp-v1.16-visual-sound-studio, feature/airharp-v1.17-alan-sound-lab, feature/airharp-v1.18-rhythm-gesture-studio, feature/airharp-v1.19-unified-audio-visualizer, feature/airharp-v1.20-unified-music-studio, feature/airharp-v1.21-physical-hybrid-studio, feature/airharp-v1.22-interactive-visual-studio, feature/airharp-v1.23-draw-music, feature/airharp-v1.24-3d-vj-studio, feature/airharp-v1.25-rhythm-locked-vj, feature/airharp-v1.26-gpu-physical-music, feature/airharp-v1.27-unified-audiovisual-studio, feature/airharp-v1.28-professional-visual-studio, feature/airharp-v1.29-sound-anatomy, feature/airharp-v1.30-music-anatomy, feature/airharp-v1.31-piano-studio, feature/airharp-v1.32-piano-performance, feature/airharp-v1.33-gesture-piano, feature/airharp-v1.34-gesture-piano-pro, feature/airharp-v1.35-mobile-piano-studio, feature/airharp-v1.36-music-workstation, feature/airharp-v1.37-ai-music-studio, feature/airharp-v1.38-five-studios, feature/airharp-v1.39-pro]
   workflow_dispatch:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
@@ -116,6 +116,7 @@ jobs:
           if [ "${{ matrix.suite }}" = 'mobile-studio' ]; then
             if timeout 240s node --experimental-strip-types scripts/browser-workstation-v136.mjs; then echo 'PASS scripts/browser-workstation-v136.mjs'; else echo 'FAIL scripts/browser-workstation-v136.mjs'; failed=1; fi
             if timeout 100s node scripts/browser-piano-multitouch.mjs; then echo 'PASS scripts/browser-piano-multitouch.mjs'; else echo 'FAIL scripts/browser-piano-multitouch.mjs'; failed=1; fi
+            if timeout 60s node scripts/browser-piano-cold-v139.mjs; then echo 'PASS scripts/browser-piano-cold-v139.mjs'; else echo 'FAIL scripts/browser-piano-cold-v139.mjs'; failed=1; fi
             if timeout 120s node scripts/browser-mobile-piano-v135.mjs; then echo 'PASS scripts/browser-mobile-piano-v135.mjs'; else echo 'FAIL scripts/browser-mobile-piano-v135.mjs'; failed=1; fi
             if timeout 90s node scripts/browser-gesture-piano.mjs; then echo 'PASS scripts/browser-gesture-piano.mjs'; else echo 'FAIL scripts/browser-gesture-piano.mjs'; failed=1; fi
             if timeout 150s node scripts/browser-music-anatomy.mjs; then echo 'PASS scripts/browser-music-anatomy.mjs'; else echo 'FAIL scripts/browser-music-anatomy.mjs'; failed=1; fi
@@ -131,6 +132,8 @@ jobs:
             if timeout 60s node scripts/browser-gesture-frames.mjs; then echo 'PASS scripts/browser-gesture-frames.mjs'; else echo 'FAIL scripts/browser-gesture-frames.mjs'; failed=1; fi
             if timeout 240s node --experimental-strip-types scripts/browser-gesture-v137.mjs; then echo 'PASS scripts/browser-gesture-v137.mjs'; else echo 'FAIL scripts/browser-gesture-v137.mjs'; failed=1; fi
             if timeout 180s node scripts/browser-input-strip-v137.mjs; then echo 'PASS scripts/browser-input-strip-v137.mjs'; else echo 'FAIL scripts/browser-input-strip-v137.mjs'; failed=1; fi
+            if timeout 120s node scripts/browser-safe-project-v139.mjs; then echo 'PASS scripts/browser-safe-project-v139.mjs'; else echo 'FAIL scripts/browser-safe-project-v139.mjs'; failed=1; fi
+            if timeout 140s node scripts/browser-analysis-v139.mjs; then echo 'PASS scripts/browser-analysis-v139.mjs'; else echo 'FAIL scripts/browser-analysis-v139.mjs'; failed=1; fi
           fi
           if [ "${{ matrix.suite }}" = 'visuals' ]; then
             if timeout 125s node scripts/browser-cinematic.mjs; then echo 'PASS scripts/browser-cinematic.mjs'; else echo 'FAIL scripts/browser-cinematic.mjs'; failed=1; fi
@@ -154,6 +157,7 @@ jobs:
             screenshots/workstation-v136.json
             screenshots/gesture-v137.json
             screenshots/studios-v138.json
+            screenshots/evidence-v139.json
             screenshots/rhythm-v18-timing.json
             screenshots/browser-report.json
             screenshots/v24-vj-report.json

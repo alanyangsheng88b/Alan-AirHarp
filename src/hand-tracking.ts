@@ -1,4 +1,4 @@
-import {selectHands, usableObservation, type PalmTrack} from './hand-identity.ts';
+import {rememberPalm, selectHands, usableObservation, type PalmTrack} from './hand-identity.ts';
 import { FilesetResolver, HandLandmarker, type NormalizedLandmark } from '@mediapipe/tasks-vision';
 
 const WASM_BASE = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.0.1/wasm';
@@ -111,8 +111,9 @@ export class HandTracker {
     // synth, rhythm, piano and VJ. Keep the detector's score unchanged.
     const hands: TrackedHand[] = [];
     for (const {id:hand, landmarks, score} of selectHands(candidates, this.palms, timestampMs).values()) {
-      const {x,y} = landmarks[9];
-      this.palms.set(hand, {at:timestampMs, palm:{x,y}});
+      const track = this.palms.get(hand) ?? {at:timestampMs, palm:landmarks[9]};
+      rememberPalm(track, landmarks[9], timestampMs);
+      this.palms.set(hand, track);
       hands.push({hand, landmarks, score});
     }
     return { hands, timestampMs };

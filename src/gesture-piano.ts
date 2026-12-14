@@ -1,4 +1,4 @@
-import {observationGapMs, selectHands, usableObservation} from './hand-identity.ts';
+import {observationGapMs, rememberPalm, selectHands, usableObservation, type PalmTrack} from './hand-identity.ts';
 import {pianoBlack} from './piano-model.ts';
 
 // Camera-relative input only: normalized image coordinates, not metric depth.
@@ -70,15 +70,15 @@ type Finger={
  base:number; filtered:number; raw:number; softOnset:number; midi:number|null; armed:boolean;
  contact:CalibrationPoint|null; outsideSince:number|null;
 };
-type Track={at:number;palm:CalibrationPoint;fingers:Finger[]};
+type Track=PalmTrack & {fingers:Finger[]};
 const lostHandMs=140, edgeGraceMs=65;
 const fingerId=(hand:string,i:number)=>'hand'+hand+':'+i;
 
 // Small deviations are smoothed in *white key widths*, not screen pixels. A leap
 // bypasses smoothing on that axis. Air mode needs raw y for vertical strikes.
-function stablePoint(p:CalibrationPoint,prev:CalibrationPoint|null,width:number,dt:number,mode:GestureMode) {
+function stablePoint(p:CalibrationPoint,prev:CalibrationPoint|null,width:number,keep:number,mode:GestureMode) {
  if(!prev) return p;
- const keep=Math.exp(-dt/.04), dx=prev.x-p.x, dy=prev.y-p.y;
+ const dx=prev.x-p.x, dy=prev.y-p.y;
  return {
   x:Math.abs(dx)*width<.22?p.x+keep*dx:p.x,
   y:mode==='desk' && Math.abs(dy)<.06?p.y+keep*dy:p.y,
@@ -158,13 +158,16 @@ export class GesturePiano {
    const palm=h.landmarks[9],size=palmSize(h);
    const track:Track=this.tracks.get(label)??{at:now,palm,fingers:[]};
    const dt=Math.max(.008,(now-track.at)/1000);
-   for(const [i,tip] of fingerTips.entries()){
-    const id=fingerId(label,i), p=h.landmarks[tip];
+   // Every finger uses the same hand sample interval, including after a skip.
+   const restGain=1-Math.exp(-dt/.19), depthGain=1-Math.exp(-dt/.035), keep=Math.exp(-dt/.04);
+   const continuous=track.at===previousFrame;
+   for(let i=0;i<fingerTips.length;i++){
+    const tip=fingerTips[i], p=h.landmarks[tip];
     const relative=s.mode==='desk'?(p.z-palm.z)/size:(p.y-palm.y)/size;
     const raw=cameraToPiano(p.x,p.y,s);
     const f=track.fingers[i];
     if(!f){
-     const base=this.neutral.get(id)?.[s.mode]??relative;
+     const base=this.neutral.get(fingerId(label,i))?.[s.mode]??relative;
      track.fingers[i]={base,filtered:relative,raw:relative,softOnset:0,midi:null,armed:relative-base<s.threshold*.45,
       contact:inside(raw)?raw:null,outsideSince:null};
      continue;
@@ -175,19 +178,22 @@ export class GesturePiano {
     // sustain must not move its own release target as time passes.
     if(f.midi===null && f.armed && Math.abs(relative-f.base)<s.threshold*.65 &&
        Math.abs(relative-previous)<dt*.45){
-     f.base+=(relative-f.base)*(1-Math.exp(-dt/.19));
+     f.base+=(relative-f.base)*restGain;
     }
-    f.filtered+=(relative-last)*(1-Math.exp(-dt/.035));
+    f.filtered+=(relative-last)*depthGain;
     const depth=f.filtered-f.base, speed=(f.filtered-last)/dt;
     const rawDepth=relative-f.base, previousDepth=previous-f.base, lifted=depth<s.threshold*.45;
-    const continuous=track.at===previousFrame;
     const decisive=rawDepth>=s.threshold*1.7;
+    // A brief but decisive downstroke may be over before the low-pass depth
+    // reaches threshold. Require a measured rest-to-attack pair on the keys;
+    // do not shortcut confirmation after loss or for weak/noisy samples.
+    const fastAttack=continuous && f.contact!==null && previousDepth<=s.threshold*.2 && decisive && speed>.15;
     // A quick tap may only show one rest frame before the next attack.
     // Match the real rest/restrike pair without dropping a note on one noisy
     // frame, and never infer a repeat through a tracking gap.
-    const restrike=f.midi!==null && inside(raw) && continuous && previousDepth<=s.threshold*.2 && decisive && speed>.15;
+    const restrike=f.midi!==null && inside(raw) && fastAttack;
 
-    f.contact=inside(raw)?stablePoint(raw,f.contact,white.length,dt,s.mode):null;
+    f.contact=inside(raw)?stablePoint(raw,f.contact,white.length,keep,s.mode):null;
     // Brief edge jitter can sustain an existing contact, never start a new
     // one. Lifting or moving clearly outside still releases immediately.
     if(f.contact) f.outsideSince=null;
@@ -196,11 +202,13 @@ export class GesturePiano {
      raw.y>=-.04 && raw.y<=1.04;
     const left=f.outsideSince!==null && (!near || now-f.outsideSince>=edgeGraceMs);
     if(f.midi!==null && (lifted || left || restrike)){
-     out.push({id,midi:f.midi,velocity:0,down:false});
+     out.push({id:fingerId(label,i),midi:f.midi,velocity:0,down:false});
      f.midi=null;
     }
-    if(lifted || restrike) f.armed=true;
-    else if(!f.contact && depth>=s.threshold) f.armed=false; // entering while depressed isn't an attack
+    // Disarm on the raw outside attack too: the filtered depth can otherwise
+    // cross threshold only after the already-depressed finger enters the keys.
+    if(!f.contact && (rawDepth>=s.threshold || depth>=s.threshold)) f.armed=false;
+    else if((lifted && rawDepth<s.threshold*.45) || restrike) f.armed=true;
     // Soft strikes need corroboration. Decisive ones still sound on the
     // first threshold crossing, even at mobile camera cadence.
     const confirmed=decisive || (continuous && previousDepth>=s.threshold*.65);
@@ -208,17 +216,16 @@ export class GesturePiano {
     // confirms a soft strike. Carry only one frame, never across an occlusion.
     const attackSpeed=continuous?Math.max(speed,f.softOnset):speed;
     f.softOnset=!confirmed && f.contact && f.armed && rawDepth>=s.threshold ? speed : 0;
-    if(f.midi===null && f.armed && f.contact && depth>=s.threshold &&
+    if(f.midi===null && f.armed && f.contact && (depth>=s.threshold || fastAttack) &&
        rawDepth>=s.threshold && confirmed && attackSpeed>.15){
      const key=noteAt(f.contact,white);
      if(key===null) continue;
      const bend=clamp(Math.abs(p.z-h.landmarks[tip-1].z)/size,0,1);
      f.midi=key; f.armed=false;
-     out.push({id,midi:key,velocity:clamp(.20+attackSpeed*.065+depth*.18+bend*.12,.12,1),down:true});
+     out.push({id:fingerId(label,i),midi:key,velocity:clamp(.20+attackSpeed*.065+depth*.18+bend*.12,.12,1),down:true});
     }
    }
-   track.palm={x:palm.x,y:palm.y};
-   track.at=now;
+   rememberPalm(track,palm,now);
    this.tracks.set(label,track);
   }
   return out;

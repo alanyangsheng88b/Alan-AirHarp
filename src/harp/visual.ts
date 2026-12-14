@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import {HarpSparks} from './spark-pool.ts';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
@@ -14,27 +15,28 @@ export type AudioVisual={rms:number;peak:number;low:number;mid:number;high:numbe
 export const DEFAULT_STAGE:StageConfig={theme:'neon',quality:'auto',bloom:true,intensity:.78,radius:.48,threshold:.2,exposure:1,particles:.75,brightness:.85,vibration:.85,ripple:true,musicReactive:true};
 const clamp=(n:number,a:number,b:number)=>Math.max(a,Math.min(b,n));
 const themeId:Record<StageTheme,number>={neon:0,cyber:1,cosmic:2,minimal:3,paper:3};
-const COUNT=80,PARTICLES=512;
+const COUNT=80;
+const effects:StringFX[]=['classic','electric','plasma','stardust','liquid','minimal'];
 const lineVertex=[
-'attribute float aT;attribute float aSide;attribute vec2 aNormal;uniform float uWidth;',
-'varying float vT;varying float vSide;',
-'void main(){vT=aT;vSide=aSide;vec3 p=position+vec3(aNormal*aSide*uWidth,0.);gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);}'
+'attribute float aT;attribute float aSide;attribute vec2 aNormal;attribute vec2 aLayer;',
+'varying float vT;varying float vSide;varying float vLayer;',
+'void main(){vT=aT;vSide=aSide;vLayer=aLayer.x;vec3 p=position+vec3(aNormal*aSide*aLayer.y,0.);gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);}'
 ].join('\n');
 const lineFrag=[
-'uniform vec3 uColor;uniform float uEnergy;uniform float uSound;uniform float uExposure;uniform float uLayer;uniform float uPulse;uniform float uPluck;uniform float uTime;uniform float uFX;',
-'varying float vT;varying float vSide;',
-'void main(){float edge=pow(max(0.,1.-abs(vSide)),uLayer<.5?2.5:1.5);',
+'uniform vec3 uColor;uniform float uEnergy;uniform float uSound;uniform float uExposure;uniform float uPulse;uniform float uPluck;uniform float uTime;uniform float uFX;',
+'varying float vT;varying float vSide;varying float vLayer;',
+'void main(){float edge=pow(max(0.,1.-abs(vSide)),vLayer<.5?2.5:1.5);',
 'float ends=smoothstep(0.,.025,vT)*(1.-smoothstep(.975,1.,vT));',
 'float travel=abs(vT-uPluck);float bounce=min(vT+uPluck,2.-vT-uPluck);',
 'float pulse=exp(-pow((travel-uPulse)*32.,2.))+.4*exp(-pow((bounce-uPulse)*32.,2.));',
-'float a=edge*ends*(uLayer<.5?.99:(uLayer<1.5?.28:.065));',
+'float a=edge*ends*(vLayer<.5?.99:(vLayer<1.5?.28:.065));',
 'vec3 col=uColor*(.55+uEnergy*.9+uSound*.7+pulse*.65)*uExposure;',
 'float pluckActivity=clamp(uEnergy,0.,1.)*step(0.,uPulse);',
 'if(uFX>.5&&uFX<1.5){float bolt=pow(abs(sin(vT*137.+sin(vT*46.-uTime*35.)*4.)),12.);col+=uColor*bolt*pluckActivity*2.5*exp(-travel*3.);}',
 'else if(uFX>1.5&&uFX<2.5){float cloud=sin(vT*35.-uTime*10.)*.5+.5;col+=mix(uColor,vec3(.85,.3,1.),cloud)*pluckActivity*pulse*2.;}',
 'else if(uFX>2.5&&uFX<3.5){float star=pow(abs(sin(vT*251.+uTime*3.)),28.);col+=vec3(.9,.95,1.)*star*pluckActivity;}',
 'else if(uFX>3.5&&uFX<4.5){float wave=sin(vT*34.-uTime*9.)*.5+.5;col*=1.+wave*pluckActivity*.8; a*=.75+wave*.25;}',
-'else if(uFX>4.5){a*=uLayer<.5?1.:.08;col*=.8;}',
+'else if(uFX>4.5){a*=vLayer<.5?1.:.08;col*=.8;}',
 'gl_FragColor=vec4(col*(1.+pulse*.5),a);}'
 ].join('\n');
 const planeVert='varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}';
@@ -77,7 +79,7 @@ const particleVert=[
 ].join('\n');
 const particleFrag='varying float vAlpha;varying vec3 vColor;void main(){float r=length(gl_PointCoord-.5);gl_FragColor=vec4(vColor*1.55,exp(-r*r*19.)*vAlpha);}';
 const rippleFrag='uniform vec3 uColor;uniform float uAge;varying vec2 vUv;void main(){float d=length((vUv-.5)*2.);float ring=exp(-pow((d-uAge*.95)*21.,2.));gl_FragColor=vec4(uColor,ring*(1.-uAge)*.35);}';
-type Strand={revision:number;geometry:THREE.BufferGeometry;data:Float32Array;meshes:THREE.Mesh[];materials:THREE.ShaderMaterial[]};
+type Strand={revision:number;geometry:THREE.InstancedBufferGeometry;data:Float32Array;mesh:THREE.Mesh;material:THREE.ShaderMaterial};
 type Ripple={mesh:THREE.Mesh;material:THREE.ShaderMaterial;started:number;duration:number};
 
 export class LightStage {
@@ -90,11 +92,7 @@ export class LightStage {
  private stage=new Map<number,Strand>();
  private backdrop:THREE.Mesh;
  private model:HarpModel;
- private particleGeometry=new THREE.BufferGeometry();
- private position=new Float32Array(PARTICLES*3);private velocity=new Float32Array(PARTICLES*2);
- private life=new Float32Array(PARTICLES);private age=new Float32Array(PARTICLES);
- private alpha=new Float32Array(PARTICLES);private size=new Float32Array(PARTICLES);
- private color=new Float32Array(PARTICLES*3);private cursor=0;private alive=0;
+ private sparkPool=new HarpSparks();
  private sparks:THREE.Points;private ripples:Ripple[]=[];private rippleCursor=0;
  private stringFX:StringFX='classic';private harpVisible=true;
  private selectedId:number|null=null;private config:StageConfig={...DEFAULT_STAGE};
@@ -126,12 +124,7 @@ export class LightStage {
    uniforms:{uTheme:{value:0},uTime:{value:0},uBass:{value:0},uMid:{value:0},uExposure:{value:1}}});
   this.backdrop=new THREE.Mesh(new THREE.PlaneGeometry(1,1),backMaterial);
   this.backdrop.position.set(.5,.5,-2);this.scene.add(this.backdrop);
-  this.particleGeometry.setAttribute('position',new THREE.BufferAttribute(this.position,3).setUsage(THREE.DynamicDrawUsage));
-  this.particleGeometry.setAttribute('aAlpha',new THREE.BufferAttribute(this.alpha,1).setUsage(THREE.DynamicDrawUsage));
-  this.particleGeometry.setAttribute('aSize',new THREE.BufferAttribute(this.size,1).setUsage(THREE.DynamicDrawUsage));
-  this.particleGeometry.setAttribute('aColor',new THREE.BufferAttribute(this.color,3).setUsage(THREE.DynamicDrawUsage));
-  for(let i=0;i<PARTICLES;i++){this.position[i*3]=100;this.position[i*3+1]=100;}
-  this.sparks=new THREE.Points(this.particleGeometry,new THREE.ShaderMaterial({
+  this.sparks=new THREE.Points(this.sparkPool.geometry,new THREE.ShaderMaterial({
    vertexShader:particleVert,fragmentShader:particleFrag,transparent:true,
    depthWrite:false,blending:THREE.AdditiveBlending}));
   this.sparks.frustumCulled=false;this.scene.add(this.sparks);
@@ -167,7 +160,7 @@ export class LightStage {
  private applyQuality(force=false):void{
   const q=this.config.quality==='auto'?(force?this.quality:(this.mobile?'balanced':'high')):this.config.quality;
   if(!force&&q===this.quality)return;
-  this.quality=q;
+  this.quality=q;this.sparkPool.setQuality(q);
   const dpr=new URLSearchParams(location.search).has('smoke')?1:
    Math.min(window.devicePixelRatio,this.mobile?1.15:2,q==='high'?2:q==='balanced'?1.2:1);
   this.renderer?.setPixelRatio(dpr);this.composer?.setPixelRatio(Math.max(.55,dpr*(q==='high'?1:this.mobile?.6:.8)));this.resize();
@@ -180,7 +173,7 @@ export class LightStage {
  }
  getConfig():StageConfig{return {...this.config};}
  setStringFX(value:StringFX):void{this.stringFX=value;}
- setHarpVisible(value:boolean):void{this.harpVisible=value;for(const r of this.stage.values())for(const m of r.meshes)m.visible=value;this.sparks.visible=value;for(const r of this.ripples)r.mesh.visible=false;}
+ setHarpVisible(value:boolean):void{this.harpVisible=value;for(const r of this.stage.values())r.mesh.visible=value;this.sparks.visible=value&&this.sparkPool.alive>0;for(const r of this.ripples)r.mesh.visible=false;}
  setAudio(value:AudioVisual):void{this.targetAudio=value;}
  setSelected(id:number|null):void{this.selectedId=id;}
  resize():void{
@@ -195,21 +188,21 @@ export class LightStage {
    along[i*2]=along[i*2+1]=i/(COUNT-1);side[i*2]=-1;side[i*2+1]=1;
    if(i<COUNT-1){const j=i*2;triangles.push(j,j+1,j+2,j+1,j+3,j+2);}
   }
-  const geometry=new THREE.BufferGeometry();geometry.setIndex(triangles);
+  // One draw per string. Its three additive passes share all 80 deformed
+  // samples, normals and uniforms. Only the original layer ID and width vary.
+  const geometry=new THREE.InstancedBufferGeometry();geometry.setIndex(triangles);
+  geometry.setAttribute('aLayer',new THREE.InstancedBufferAttribute(new Float32Array([0,.0013,1,.006,2,.021]),2));
+  geometry.instanceCount=this.quality==='power'?2:3;
   geometry.setAttribute('position',new THREE.BufferAttribute(data,3).setUsage(THREE.DynamicDrawUsage));
   geometry.setAttribute('aNormal',new THREE.BufferAttribute(new Float32Array(COUNT*4),2).setUsage(THREE.DynamicDrawUsage));
   geometry.setAttribute('aT',new THREE.BufferAttribute(along,1));geometry.setAttribute('aSide',new THREE.BufferAttribute(side,1));
-  const meshes:THREE.Mesh[]=[],materials:THREE.ShaderMaterial[]=[];
-  for(const [index,width] of [.0013,.006,.021].entries()){
-   const material=new THREE.ShaderMaterial({vertexShader:lineVertex,fragmentShader:lineFrag,
-    transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,side:THREE.DoubleSide,
-    uniforms:{uNormal:{value:new THREE.Vector2(0,1)},uWidth:{value:width},uLayer:{value:index},uPluck:{value:.5},
-     uColor:{value:new THREE.Color().setHSL(s.color,.95,.65)},uEnergy:{value:0},
-     uSound:{value:0},uExposure:{value:1},uPulse:{value:-2},uTime:{value:0},uFX:{value:0}}});
-   const mesh=new THREE.Mesh(geometry,material);mesh.frustumCulled=false;this.scene.add(mesh);
-   meshes.push(mesh);materials.push(material);
-  }
-  return {revision:-1,geometry,data,meshes,materials};
+  const material=new THREE.ShaderMaterial({vertexShader:lineVertex,fragmentShader:lineFrag,
+   transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,side:THREE.DoubleSide,
+   uniforms:{uPluck:{value:.5},
+    uColor:{value:new THREE.Color().setHSL(s.color,.95,.65)},uEnergy:{value:0},
+    uSound:{value:0},uExposure:{value:1},uPulse:{value:-2},uTime:{value:0},uFX:{value:0}}});
+  const mesh=new THREE.Mesh(geometry,material);mesh.frustumCulled=false;this.scene.add(mesh);
+  return {revision:-1,geometry,data,mesh,material};
  }
  emitPluck(s:LightString,p:Vec2,velocity:number,_position:number,now=performance.now()):void{
   if(this.stringFX!=='minimal')this.emitSparks(p,velocity,s.color);
@@ -221,15 +214,7 @@ export class LightStage {
  }
  emitSparks(p:Vec2,velocity:number,hue=.53):void{
   const count=Math.round((this.mobile?10:23)*this.config.particles*clamp(velocity,.2,1)*(this.stringFX==='stardust'?1.8:this.stringFX==='liquid'?.4:1));
-  const c=new THREE.Color().setHSL(hue,.9,.73);
-  for(let i=0;i<count;i++){
-   const k=this.cursor++%PARTICLES;
-   this.position[k*3]=p.x;this.position[k*3+1]=p.y;this.position[k*3+2]=.20;
-   const direction=Math.random()*Math.PI*2,speed=(.12+Math.random()*.36)*velocity;
-   this.velocity[k*2]=Math.cos(direction)*speed;this.velocity[k*2+1]=Math.sin(direction)*speed;
-   this.life[k]=.3+Math.random()*.48;this.age[k]=0;this.alpha[k]=1;this.size[k]=2+Math.random()*(this.mobile?4:8);
-   this.color[k*3]=c.r;this.color[k*3+1]=c.g;this.color[k*3+2]=c.b;
-  }
+  this.sparkPool.emit(p,velocity,hue,count,this.mobile);
  }
  private drawFallback():void{
   const ctx=this.fallbackCtx;if(!ctx)return;
@@ -271,12 +256,13 @@ export class LightStage {
   }
   const aliveIds=new Set(this.model.strings.map(s=>s.id));
   for(const [id,r] of this.stage)if(!aliveIds.has(id)){
-   for(const mesh of r.meshes)this.scene.remove(mesh);
-   r.geometry.dispose();for(const material of r.materials)material.dispose();this.stage.delete(id);
+   this.scene.remove(r.mesh);
+   r.geometry.dispose();r.material.dispose();this.stage.delete(id);
   }
+  const effect=effects.indexOf(this.stringFX);
   for(const s of this.model.strings){
    let r=this.stage.get(s.id);if(!r){r=this.createVisual(s);this.stage.set(s.id,r);}
-   const dx=s.b.x-s.a.x,dy=s.b.y-s.a.y,len=Math.max(.001,Math.hypot(dx,dy)),nx=-dy/len,ny=dx/len;
+
    const rev=elasticRevision(s);
    if(r.revision!==rev){
     const points=curvePoints(s),n=points.length-1,normal=r.geometry.getAttribute('aNormal') as THREE.BufferAttribute;
@@ -289,28 +275,19 @@ export class LightStage {
     r.geometry.getAttribute('position').needsUpdate=true;r.geometry.getAttribute('aNormal').needsUpdate=true;r.revision=rev;
    }
    const elapsed=now-s.lastPluck,pulse=elapsed>=0&&elapsed<1600?elapsed/1000:-2;
-   for(let k=0;k<r.meshes.length;k++)r.meshes[k].visible=this.harpVisible&&(k!==2||this.quality!=='power');
-   for(const mat of r.materials){
-    mat.uniforms.uFX.value=['classic','electric','plasma','stardust','liquid','minimal'].indexOf(this.stringFX);
-    mat.uniforms.uNormal.value.set(nx,ny);
-    mat.uniforms.uColor.value.setHSL(s.color,s.locked?.50:.96,s.id===this.selectedId?.85:.67);
-    mat.uniforms.uEnergy.value=s.energy+Math.min(1,elasticStretch(s)*2)+(s.id===this.selectedId?.3:0);
-    mat.uniforms.uSound.value=this.audio.rms*2+this.audio.mid*.4;
-    mat.uniforms.uExposure.value=this.config.exposure*this.config.brightness*1.45;
-    mat.uniforms.uPulse.value=pulse;mat.uniforms.uPluck.value=s.lastPosition;
-    mat.uniforms.uTime.value=now/1000;
-   }
+   r.mesh.visible=this.harpVisible;
+   r.geometry.instanceCount=this.quality==='power'?2:3;
+   const u=r.material.uniforms;
+   u.uFX.value=effect;
+   u.uColor.value.setHSL(s.color,s.locked?.50:.96,s.id===this.selectedId?.85:.67);
+   u.uEnergy.value=s.energy+Math.min(1,elasticStretch(s)*2)+(s.id===this.selectedId?.3:0);
+   u.uSound.value=this.audio.rms*2+this.audio.mid*.4;
+   u.uExposure.value=this.config.exposure*this.config.brightness*1.45;
+   u.uPulse.value=pulse;u.uPluck.value=s.lastPosition;
+   u.uTime.value=now/1000;
   }
-  const max=this.quality==='power'?180:this.quality==='balanced'?330:PARTICLES;this.alive=0;
-  for(let i=0;i<PARTICLES;i++){
-   if(this.life[i]<=0)continue;
-   this.age[i]+=dt;const t=this.age[i]/this.life[i];
-   if(t>=1||i>=max){this.life[i]=0;this.position[i*3]=100;this.alpha[i]=0;continue;}
-   this.position[i*3]+=this.velocity[i*2]*dt;
-   this.position[i*3+1]+=this.velocity[i*2+1]*dt;
-   this.alpha[i]=(1-t)*(1-t)*(1+this.audio.high*.3);this.alive++;
-  }
-  for(const attr of ['position','aAlpha','aSize','aColor'])this.particleGeometry.getAttribute(attr).needsUpdate=true;
+  this.sparkPool.update(dt,this.audio.high);
+  this.sparks.visible=this.harpVisible&&this.sparkPool.alive>0;
   for(const r of this.ripples)if(r.mesh.visible){
    const t=(now-r.started)/1000/r.duration;
    if(t>=1||!this.config.ripple)r.mesh.visible=false;
@@ -326,7 +303,7 @@ export class LightStage {
  projectPoint(p:Vec2):Vec2{const q=new THREE.Vector3(p.x,p.y,0).project(this.camera);return {x:(q.x+1)/2,y:(1-q.y)/2};}
  getStats():{drawCalls:number;triangles:number;particles:number;fps:number;quality:string;bloomActive:boolean;fallback:boolean}{
   return {drawCalls:this.renderer?.info.render.calls??0,triangles:this.renderer?.info.render.triangles??0,
-   particles:this.alive,fps:this.averageFps,quality:this.quality,
+   particles:this.sparkPool.alive,fps:this.averageFps,quality:this.quality,
    bloomActive:this.config.bloom&&!this.composerFailed&&this.quality!=='power'&&!this.contextLost,
    fallback:this.composerFailed||this.contextLost};
  }
@@ -334,8 +311,8 @@ export class LightStage {
   window.removeEventListener('resize',this.onResize);this.observer?.disconnect();if(this.resizeFrame)cancelAnimationFrame(this.resizeFrame);
   this.canvas.removeEventListener('webglcontextlost',this.lost);
   this.canvas.removeEventListener('webglcontextrestored',this.restored);
-  for(const r of this.stage.values()){r.geometry.dispose();for(const m of r.materials)m.dispose();}
-  this.particleGeometry.dispose();(this.sparks.material as THREE.Material).dispose();
+  for(const r of this.stage.values()){r.geometry.dispose();r.material.dispose();}
+  this.sparkPool.geometry.dispose();(this.sparks.material as THREE.Material).dispose();
   this.backdrop.geometry.dispose();(this.backdrop.material as THREE.Material).dispose();
   for(const r of this.ripples)r.material.dispose();
   this.ripples[0]?.mesh.geometry.dispose();this.composer?.dispose();this.renderer?.dispose();this.fallback.remove();
