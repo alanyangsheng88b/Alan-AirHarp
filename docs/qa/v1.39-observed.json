@@ -1,0 +1,42 @@
+{
+  "browser": "158.0.8127.0",
+  "viewport": "1440×960",
+  "limits": "Chromium SwiftShader, browser RAF and JS-heap proxies only; not device FPS, GPU memory or speaker/camera latency.",
+  "studios": [
+    {
+      "id": "gesture",
+      "behavior": "真实光弦预设，摄像头关闭",
+      "rafMedianMs": 100,
+      "rafP95Ms": 233.3000000000011,
+      "heapUsedBytes": 13819904
+    },
+    {
+      "id": "piano",
+      "behavior": "内置曲目实际播放，活动琴键",
+      "rafMedianMs": 66.70000000000073,
+      "rafP95Ms": 166.70000000000073,
+      "heapUsedBytes": 14837640
+    },
+    {
+      "id": "rhythm",
+      "behavior": "内置节拍播放",
+      "rafMedianMs": 16.700000000000728,
+      "rafP95Ms": 66.70000000000073,
+      "heapUsedBytes": 16878340
+    },
+    {
+      "id": "sound",
+      "behavior": "可编辑音色与声音实验室",
+      "rafMedianMs": 33.20000000000073,
+      "rafP95Ms": 83.29999999999927,
+      "heapUsedBytes": 16284444
+    },
+    {
+      "id": "visual",
+      "behavior": "真实 WebGL 粒子星系",
+      "rafMedianMs": 83.29999999999563,
+      "rafP95Ms": 116.69999999999709,
+      "heapUsedBytes": 22117512
+    }
+  ]
+}
