@@ -24,6 +24,7 @@ export function createPlayingHand(side:'left'|'right'){
   group.add(palm,fingers);
   group.visible=false;
 
+  const incoming=new T.Vector3(),outgoing=new T.Vector3();
   const anchor=new T.Vector3(),tangent=new T.Vector3(),across=new T.Vector3(),dorsal=new T.Vector3();
   const dir=new T.Vector3(),mid=new T.Vector3(),axis=new T.Vector3();
   const matrix=new T.Matrix4(),up=new T.Vector3(0,1,0);
@@ -48,15 +49,24 @@ export function createPlayingHand(side:'left'|'right'){
     basis.back0.setXYZ(index,back[k].x,back[k].y,back[k].z);
     basis.back1.setXYZ(index,back[k+1].x,back[k+1].y,back[k+1].z);
   }
-  const sizes=[1.15,1,.985,.93,.82];
-  const taper=[.87,.96,.82,.72];
+  const sizes=[1.13,.98,1,.92,.82];
+  const taper=[.79,.985,.82,.72];
   function update(p:PianoFrame|undefined,held:ReadonlySet<number>,keys:ReadonlyMap<number,RenderKey>,width:number,dt:number){
     if(!pose.update(p,held,keys,width,dt)){group.visible=false;return;}
     group.visible=true;
     const {center,span,palmY,centerZ,roll,r,digits}=pose;
     palm.position.set(center,palmY,centerZ);
     palm.rotation.z=roll;
-    palm.scale.set(span,.098+r*.35,1);
+    palm.scale.set(span,.102+r*.42,1);
+    // Follow the thumb in the palm's local coordinates. Fold the web in
+    // when opposing the index finger; never displace the thumb pad itself.
+    const sign=side==='right'?1:-1;
+    const thumb=digits[side==='right'?0:4];
+    const reach=(center-thumb.knuckle.x)*sign/span;
+    skin.uniforms.webOffset.value.set(
+      -sign*T.MathUtils.clamp((reach-1.15)*.32,-.078,.085),
+      T.MathUtils.clamp((thumb.knuckle.z-centerZ+.17)*.35,-.06,.026)
+    );
     for(let i=0;i<5;i++){
       const finger=side==='right'?i:4-i;
       const {base,knuckle,joint,tip,key}=digits[i];
@@ -68,21 +78,28 @@ export function createPlayingHand(side:'left'|'right'){
       // Bury the open end of the proximal strip inside the metacarpal
       // volume, even when an outer finger reaches sideways for a chord.
       anchor.copy(base);
-      anchor.x+=(center-anchor.x)*.21;
-      anchor.y+=(palmY-anchor.y)*.46;
-      anchor.z=centerZ-.018;
+      anchor.x+=(center-anchor.x)*(finger===0?.20:.105);
+      anchor.y+=(palmY-anchor.y)*.53;
+      anchor.z=centerZ+(finger===0?.112:-.044);
       corners[1]=knuckle;corners[2]=joint;corners[3]=tip;
       for(let j=0;j<4;j++){
-        tangent.subVectors(corners[Math.min(3,j+1)],corners[Math.max(0,j-1)]).normalize();
-        // Project the hand's transverse axis onto each joint plane. Keep a
-        // stable fallback for spread chords where a finger points sideways.
-        across.set(1,0,0).addScaledVector(tangent,-tangent.x);
-        if(across.lengthSq()<.02)across.crossVectors(tangent,up);
+        // Bisect the incoming and outgoing directions, independently of
+        // segment length. Transport the transverse frame along the curve;
+        // projecting the X axis afresh at each joint can flip a wide chord.
+        incoming.subVectors(corners[j],corners[Math.max(0,j-1)]).normalize();
+        outgoing.subVectors(corners[Math.min(3,j+1)],corners[j]).normalize();
+        tangent.addVectors(incoming,outgoing);
+        if(tangent.lengthSq()<1e-6)tangent.copy(incoming);
+        tangent.normalize();
+        if(j===0)across.set(1,0,0);
+        across.addScaledVector(tangent,-across.dot(tangent));
+        if(across.lengthSq()<.002)across.crossVectors(tangent,up);
+        if(across.lengthSq()<.002)across.set(1,0,0);
         across.normalize();
-        if(finger===0)across.applyAxisAngle(tangent,side==='right'?.70:-.70);
+        if(j===0&&finger===0)across.applyAxisAngle(tangent,sign*.46);
         const radius=r*taper[j]*(j===3?1:sizes[finger]);
         cross[j].copy(across).multiplyScalar(radius);
-        back[j].crossVectors(across,tangent).multiplyScalar(radius);
+        back[j].crossVectors(across,tangent).multiplyScalar(radius*(j===3?1:j===0?.86:.94));
       }
       for(let k=0;k<3;k++)segment(3*i+k,k);
     }

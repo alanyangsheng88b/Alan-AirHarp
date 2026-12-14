@@ -9,31 +9,46 @@ const signedPow=(v:number,n:number)=>Math.sign(v)*Math.abs(v)**n;
 // The two hands have mirrored thenar pads and diverge towards the forearms.
 export function palmSurface(side:Side){
   const rows=[
-    [-.330,.01,.01,.025],[-.318,.60,.27,.012],[-.284,.797,.55,.014],
-    [-.241,.9,.73,.024],[-.167,.97,.84,.025],[-.106,.99,.9,.018],
-    [-.050,.96,.92,.02],[0,.95,.98,0],[.071,.91,1.02,-.01],
-    [.145,.83,1.05,-.02],[.225,.70,.99,-.02],[.310,.57,.91,-.01],
-    [.390,.51,.86,.016],[.438,.50,.84,.06],[.479,.50,.83,.10],
-    [.535,.52,.83,.17],[.62,.54,.87,.28],[.77,.61,.95,.46],
-    [1.1,.68,1.06,.82],[1.55,.75,1.20,1.32],[1.58,.01,.01,1.34],
+    [-.348,.01,.01,.05],[-.332,.49,.25,.06],[-.302,.70,.52,.073],
+    [-.264,.82,.69,.084],[-.217,.88,.81,.082],[-.17,.90,.87,.075],
+    [-.116,.92,.94,.061],[-.065,.93,1,.044],[-.012,.917,1.01,.03],
+    [.055,.89,1.035,.016],[.115,.836,1.046,.01],[.175,.771,1.026,.014],
+    [.25,.675,.956,.027],[.318,.609,.92,.053],[.376,.566,.88,.086],
+    [.423,.55,.852,.137],[.449,.548,.842,.171],[.475,.541,.839,.21],
+    [.515,.552,.849,.28],[.60,.564,.872,.446],[.74,.59,.925,.714],
+    [.92,.614,.99,1.06],[1.15,.671,1.06,1.46],[1.44,.739,1.18,1.97],
+    [1.82,.818,1.31,2.64],[2.18,.873,1.41,3.24],[2.46,.90,1.5,3.68],
   ];
   const geo=new T.BufferGeometry(),positions:number[]=[],detail:number[]=[],idx:number[]=[];
-  const sign=side==='right'?1:-1,segments=40;
+  const sign=side==='right'?1:-1,segments=44;
   for(let j=0;j<rows.length;j++){
     const [z,w,h,drift]=rows[j];
     for(let i=0;i<segments;i++){
       const a=i/segments*Math.PI*2;
-      const u=signedPow(Math.cos(a),.87),v=signedPow(Math.sin(a),.84);
-      const thumb=Math.max(0,-u*sign)*bell((z+.015)/.15);
-      const thumbPad=thumb*(1-.32*Math.max(0,v));
-      const knuckles=bell((z+.142)/.14);
-      const tendons=(.5+.5*Math.cos(u*16.3+sign*.3))*Math.max(0,v)*bell((z+.032)/.21);
-      const crease=bell((z-.44)/.035);
-      const x=sign*drift+u*w-sign*.075*thumbPad;
-      const y=v*h-.19*thumbPad+.11*tendons-.25*Math.max(0,z-.24)-.04*crease;
-      const depth=z+.058*u*u*knuckles+.035*thumbPad-.045*tendons*knuckles;
+      const u=signedPow(Math.cos(a),.89),v=signedPow(Math.sin(a),.79);
+      const lateral=u*sign,top=Math.max(0,v);
+      const radial=Math.max(0,-lateral);
+      const thumb=radial*radial*bell((z-.049)/.187);
+      const web=radial*radial*bell((z+.044)/.147);
+      const heel=bell((z-.145)/.16)*Math.max(0,-v);
+      const crease=bell((z-.445)/.021);
+      // Four dorsal knuckles form a shallow, staggered arch. Their tendons
+      // converge towards the wrist rather than running as parallel stripes.
+      let knuckle=0,tendons=0;
+      for(let k=0;k<4;k++){
+        const x0=(k-1.5)*.392+.088;
+        const center=x0*(1-.52*T.MathUtils.smoothstep(z,-.24,.36));
+        const zone=bell((lateral-center)/.146);
+        knuckle+=zone*bell((z+.222-.058*Math.abs(x0))/.095);
+        tendons+=bell((lateral-center)/.085)*bell((z+.016)/.212);
+      }
+      const x=sign*drift+u*w-sign*(.025*thumb+.009*web);
+      const y=v*h-.067*thumb+.128*heel+.103*tendons*top+.201*knuckle*top
+        -.027*crease-.12*lateral*bell((z+.04)/.21)-.29*Math.max(0,z-.27);
+      const depth=z+.072*lateral*lateral*bell((z+.208)/.142)
+        +.022*thumb+.047*bell((z+.29)/.16)-.041*knuckle;
       positions.push(x,y,depth);
-      detail.push(T.MathUtils.smoothstep(z,.06,.78),tendons,crease);
+      detail.push(T.MathUtils.smoothstep(z,-.11,.685),(.68*tendons+knuckle)*top,crease,web);
       if(j){
         const l=(j-1)*segments+i,n=(j-1)*segments+(i+1)%segments;
         idx.push(l,n,l+segments,n,n+segments,l+segments);
@@ -41,7 +56,7 @@ export function palmSurface(side:Side){
     }
   }
   geo.setAttribute('position',new T.Float32BufferAttribute(positions,3));
-  geo.setAttribute('detail',new T.Float32BufferAttribute(detail,3));
+  geo.setAttribute('detail',new T.Float32BufferAttribute(detail,4));
   geo.setIndex(idx);geo.computeVertexNormals();
   return geo;
 }
@@ -53,7 +68,7 @@ export function fingerSurface(){
   const geo=new T.BufferGeometry();
   const positions:number[]=[],detail:number[]=[],idx:number[]=[];
   const sides=14;
-  const rings=[0,.055,.12,.21,.36,.57,.76,.88,.955,1];
+  const rings=[0,.058,.118,.18,.29,.39,.52,.68,.80,.91,.965,1];
   const caps=4;
   for(let j=0;j<rings.length+caps;j++){
     const t=rings[j]??1;
@@ -98,9 +113,10 @@ export function fingerSurface(){
 // keys without translucent draw-order artifacts or extra postprocessing.
 export function playingSkin(side:Side){
   return new T.ShaderMaterial({
-    uniforms:{rim:{value:new T.Color(side==='left'?0x26adff:0xb04cff)}},
+    uniforms:{webOffset:{value:new T.Vector2()},rim:{value:new T.Color(side==='left'?0x219bfd:0xad3dfb)}},
     vertexShader:`
-      attribute vec3 detail;
+      uniform vec2 webOffset;
+      attribute vec4 detail;
       #ifdef USE_INSTANCING
         attribute vec3 right0,right1,back0,back1;
       #endif
@@ -117,34 +133,44 @@ export function playingSkin(side:Side){
           float t=position.y;
           vec3 axis=instanceMatrix[1].xyz;
           vec3 along=normalize(axis);
-          vec3 right=mix(right0,right1,t),back=mix(back0,back1,t);
+          // The ring centers follow a cubic Hermite arc, so a curled
+          // distal joint rounds into its pad instead of making a sharp V.
+          vec3 a=normalize(cross(back0,right0)),b=normalize(cross(back1,right1));
+          float lengthAB=length(axis);
+          vec3 ca=a*lengthAB-axis,cb=b*lengthAB-axis;
+          vec3 bend=t*(1.-t)*((1.-t)*ca-t*cb);
+          vec3 tangent=normalize(axis+(1.-4.*t+3.*t*t)*ca+(3.*t*t-2.*t)*cb);
+          vec3 back=normalize(cross(mix(right0,right1,t),tangent));
+          vec3 right=normalize(cross(tangent,back));
           float radius=mix(length(right0),length(right1),t);
-          right=normalize(right);
-          back=normalize(back);
-          vec3 radial=right*position.x+back*position.z;
-          float ring=(1.-smoothstep(.0,.26,min(t,1.-t)))*.052;
-          float fold=exp(-pow(abs(t-.12)*21.,2.))*(digitPart==0?.12:1.);
-          float bulge=1.+ring-.049*fold;
-          if(end)bulge=mix(bulge,1.,smoothstep(.8,1.,t));
-          if(digitPart==0)bulge+=.17*sin(3.14159265*t);
+          float height=mix(length(back0),length(back1),t);
+          float knuckle=1.-smoothstep(.0,.275,min(t,1.-t));
+          float fold=exp(-pow(abs(t-.118)*24.,2.))*(digitPart==0?.04:1.);
+          float nailSide=max(0.,position.z);
+          float bulge=1.+knuckle*.069-.042*fold;
+          if(end)bulge=mix(bulge,1.,smoothstep(.56,1.,t));
+          if(digitPart==0)bulge+=.152*sin(3.14159265*t);
           float cap=end&&!nail?detail.x:1.;
           float roundEnd=end&&!nail?detail.y:0.;
-          p=instanceMatrix[3].xyz+(t-.5)*axis;
-          n=normalize(radial*cap+along*roundEnd);
-          p+=radius*(radial*(bulge*cap)+along*roundEnd);
-          float crease=fold*(.18+.82*max(0.,position.z));
+          p=instanceMatrix[3].xyz+(t-.5)*axis+bend;
+          vec3 radial=right*position.x+back*position.z;
+          n=normalize(radial*cap+tangent*roundEnd);
+          p+=bulge*cap*(right*position.x*radius+back*position.z*height)
+             +radius*tangent*roundEnd;
+          float crease=fold*(.24+.76*nailSide);
           if(nail){
             if(!end) p=instanceMatrix[3].xyz;
             else {
-              p+=back*radius*(.045+.065*(1.-detail.x*detail.x));
+              p+=back*radius*(.054+.084*(1.-detail.x*detail.x));
               n=normalize(back+right*position.x*.87+along*(detail.y-.5)*.45);
               crease=1.-smoothstep(.0,.28,detail.y);
             }
           }
-          surface=vec4(0.,0.,crease,nail?1.+detail.y:0.);
+          surface=vec4(0.,knuckle*.32,crease,nail?1.+detail.y:0.);
           accent=clamp(instanceColor.b-1.,0.,1.)*(.16+.84*t);
         #else
-          surface=vec4(detail,0.);
+          p.xz+=webOffset*detail.w;
+          surface=vec4(detail.xyz,0.);
         #endif
         vec4 eye=modelViewMatrix*vec4(p,1.);
         viewRay=-eye.xyz;
@@ -158,18 +184,26 @@ export function playingSkin(side:Side){
       varying float accent;
       void main(){
         vec3 n=normalize(worldNormal),view=normalize(viewRay);
-        vec3 light=normalize(vec3(-.42,.74,.6));
+        vec3 light=normalize(vec3(-.79,.68,.24));
         float edge=1.-clamp(dot(n,view),0.,1.);
         float soft=.5+.5*dot(n,light);
+        float contour=pow(edge,2.35);
+        float fill=max(0.,dot(n,normalize(vec3(.72,.54,-.15))));
         float shine=clamp(dot(n,normalize(view+light)),0.,1.);
         float arm=surface.x;
         float nail=step(.9,surface.w);
-        vec3 base=mix(vec3(.43,.165,.165),vec3(.045,.027,.083)+rim*.082,arm);
-        base=mix(base,vec3(.71,.375,.32)+.21*smoothstep(1.73,1.98,surface.w),nail);
-        vec3 color=base*(.31+.78*soft+.09*surface.y-.34*surface.z);
-        color+=vec3(.135,.125,.165)*pow(shine,19.)+vec3(.28)*nail*pow(shine,68.);
-        color+=rim*(.115+.145*(1.-soft)+.69*accent+1.95*edge*edge);
-        color+=vec3(.38,.67,1.)*pow(edge,4.)*(1.-.68*nail);
+        vec3 base=mix(vec3(.386,.222,.182),vec3(.029,.037,.09)+rim*.097,arm);
+        base=mix(base,vec3(.702,.44,.407)+.21*smoothstep(1.75,1.98,surface.w),nail);
+        vec3 color=base*(.075+.94*soft*soft+.178*surface.y-.24*surface.z);
+        color+=vec3(.125,.148,.186)*pow(shine,19.)+vec3(.26)*nail*pow(shine,65.);
+        #ifdef USE_INSTANCING
+          float edgeWeight=1.;
+        #else
+          float edgeWeight=.33+.52*arm;
+        #endif
+        color+=rim*(.051+.124*fill+.64*accent+1.44*contour*edgeWeight);
+        color+=vec3(.022,.067,.13)*(1.-soft)*(.68+.32*edge);
+        color+=vec3(.47,.81,1.)*pow(edge,4.)*(1.-.64*nail)*edgeWeight;
         gl_FragColor=vec4(color,1.);
         #include <colorspace_fragment>
       }`
