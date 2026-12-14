@@ -300,7 +300,9 @@ html[data-alan-theme=light] .studio-workbench .studio-actions .studio-camera[ari
    Anatomy deliberately remains a rhythm workspace inside #stage-wrap. */
 .studio-workbench:is([data-studio-tool=piano],[data-studio-tool=vj],[data-studio-tool=sound],[data-studio-tool=library])
   .stage-panel > :is(.first-play-rail,.first-play,.stage-wrap,.stage-footer,.global-vj-controls) { display: none }
-.studio-workbench:is([data-studio-tool=rhythm],[data-studio-tool=anatomy]) .stage-panel > .first-play { display: none }
+/* The existing guide changes to harp in step four. Do not offer a launcher
+   for a hidden guide in the DAW; leave its own quick-play transport intact. */
+.studio-workbench:is([data-studio-tool=rhythm],[data-studio-tool=anatomy]) .stage-panel :is(.first-play,#first-play-open) { display: none }
 body:is(.airharp-immersive,.airharp-record) .studio-workbench :is(.studio-nav,.studio-context,.studio-modes,.first-play-rail,.first-play) { display: none }
 
 @media (hover:hover) {
