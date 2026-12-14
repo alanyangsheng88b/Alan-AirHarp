@@ -102,3 +102,7 @@ The existing Cloudflare Pages production route must stay pinned to the V1.0 prod
 ## V1.38 · 五大智能音乐工作室
 
 一个工作台，五个入口：手势演奏、钢琴演奏、音乐节拍、声音实验室、视觉工作室。保留原有实时舞台、工程和音色导入；摄像头仍需主动启用。见 [架构、迁移与验收](docs/v1.38-five-studios.md)。
+
+## V1.44 · 视觉实验室精修
+
+[真实三维模型、画质及回归对照](docs/v1.44-visual-fidelity.md)。在视觉工作室的场景菜单选择「晶体爆裂」「机械核心」或「频谱城市」，再点「试听节拍」。

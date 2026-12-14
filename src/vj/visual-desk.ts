@@ -28,6 +28,7 @@ export class VisualDesk{
   private cards:HTMLButtonElement[]=[];
   private preview:HTMLButtonElement;
   private wave:HTMLElement;
+  private frameSize:HTMLElement;
   private state='';
   private scene=-1;
   orbitSpeed=1;
@@ -66,7 +67,7 @@ export class VisualDesk{
       </div>
       <section class="vd-box vd-tone"><h3>${icon('light')}画面与律动</h3></section>
       <section class="vd-box vd-motion"></section>
-      <section class="vd-box vd-render"><div class="vd-res"></div><div class="vd-stats"></div></section>
+      <section class="vd-box vd-render"><h3>${icon('light')}渲染质量</h3><div class="vd-res"></div><p class="vd-frame-size" id="vd-frame-size">等待画面</p><div class="vd-stats"></div></section>
      </aside>
     `;
     panel.prepend(root);
@@ -97,6 +98,16 @@ export class VisualDesk{
     move('.vd-tone','#vj-exposure','#vj-bloom','#vj-power','#vj-drive');
     move('.vd-motion','#vj-orbit','#vj-auto');
     move('.vd-res','#vj-quality','#vj-adaptive');
+    this.frameSize=get('.vd-frame-size');
+    const quality=get<HTMLSelectElement>('#vj-quality'),description=quality.getAttribute('aria-describedby');
+    const originalLabels=[...quality.options].map(option=>option.text);
+    const tierLabels=['流畅','标准','高精度'];
+    [...quality.options].forEach((option,index)=>{option.text=tierLabels[index]??option.text;});
+    quality.setAttribute('aria-describedby',[description,'vd-frame-size'].filter(Boolean).join(' '));
+    this.restore.push(()=>{
+      [...quality.options].forEach((option,index)=>{option.text=originalLabels[index]??option.text;});
+      if(description===null)quality.removeAttribute('aria-describedby');else quality.setAttribute('aria-describedby',description);
+    });
     move('.vd-stats','#vj-physical-mode');
     for(const [id,symbol] of [['vj-full','expand'],['vj-shot','shot']] as const){
       const button=get('#'+id),old=button.innerHTML,aria=button.getAttribute('aria-label');
@@ -162,6 +173,10 @@ export class VisualDesk{
       this.preview.setAttribute('aria-pressed',String(playing));
     }
     this.syncRanges();
+  }
+  renderSize(width:number,height:number,scale:number,adaptive:boolean,recording:boolean){
+    const next='实际画面 '+width+' × '+height+' px · '+Math.round(scale*100)+'%'+(recording?' · 录制锁定':adaptive?' · 自动调整':'');
+    if(this.frameSize.textContent!==next)this.frameSize.textContent=next;
   }
   destroy(){
     this.restore.reverse().forEach(fn=>fn());

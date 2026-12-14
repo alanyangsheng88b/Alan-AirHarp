@@ -1,7 +1,8 @@
 import * as T from 'three';
+import {cutCrystal} from './visual-geometry.ts';
 import type {Signal,VJScene} from './scenes';
 
-// Keep the original 100 octahedra and snare-driven burst, but draw them as a
+// Keep the original 100 fragments and snare-driven burst, but draw them as a
 // single orbit around a faceted core. No bitmap or video in the live scene.
 export function createCrystalStage():VJScene{
  const root=new T.Group();
@@ -9,7 +10,7 @@ export function createCrystalStage():VJScene{
  const blue=new T.Color(0x268aff),pink=new T.Color(0xf44bff),tint=new T.Color();
  const uniforms={time:{value:0},energy:{value:0},bass:{value:0},air:{value:0}};
  const crystal=new T.Group();
- const body=new T.Mesh(new T.OctahedronGeometry(1.29),new T.ShaderMaterial({
+ const body=new T.Mesh(cutCrystal(),new T.ShaderMaterial({
   uniforms,
   vertexShader:`
    varying vec3 local;
@@ -36,10 +37,10 @@ export function createCrystalStage():VJScene{
     gl_FragColor=vec4(c,1.);
    }`
  }));
- const edges=new T.LineSegments(new T.EdgesGeometry(body.geometry),new T.LineBasicMaterial({color:0xe0fbff}));
+ const edges=new T.LineSegments(new T.EdgesGeometry(body.geometry,29),new T.LineBasicMaterial({color:0x93d7ff,transparent:true,opacity:.63,depthWrite:false}));
  crystal.add(body,edges);root.add(crystal);
  const count=100;
- const shards=new T.InstancedMesh(new T.OctahedronGeometry(.15),new T.MeshStandardMaterial({
+ const shards=new T.InstancedMesh(cutCrystal(true),new T.MeshStandardMaterial({
    metalness:.37,roughness:.24,emissive:0x453889,emissiveIntensity:.42,
  }),count);
  shards.frustumCulled=false;shards.instanceMatrix.setUsage(T.DynamicDrawUsage);

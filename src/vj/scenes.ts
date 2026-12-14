@@ -1,4 +1,5 @@
 import {createCrystalStage} from './crystal-stage';
+import {buildClockwork,buildCity} from './visual-geometry.ts';
 import {createPianoScene} from './piano-scene';
 import type {PianoFrame} from '../piano-model';
 import {createGpuGalaxy} from './gpu-galaxy';
@@ -33,8 +34,8 @@ function surface(w:number,h:number,segments:number,color:number,fn:(x:number,y:n
 }
 const fault=createFaultline;
 const crystal:Factory=()=>createCrystalStage();
-const mechanical=make(r=>{const core=mesh(new T.IcosahedronGeometry(.75,1),mat(0xe5a96e));r.add(core);const gears:T.Group[]=[];for(let j=0;j<4;j++){const g=new T.Group();g.add(ring(1.2+j*.42,.09,palette[j]));const tooth=new T.BoxGeometry(.14,.28,.18),m=mat(0xb9c5d5);for(let i=0;i<28;i++){const a=i*pi/14,p=mesh(tooth,m);p.position.set(cos(a)*(1.2+j*.42),sin(a)*(1.2+j*.42),0);p.rotation.z=a-pi/2;g.add(p);}g.rotation.x=j*.62;r.add(g);gears.push(g);}return f=>{core.scale.setScalar(1+beat(f)*.55);gears.forEach((g,i)=>{g.rotation.z+=f.dt*(i%2?-1:1)*(.4+bass(f)*2);if(f.beat)g.rotation.z+= (i%2?-1:1)*.11;if(f.downbeat)g.rotation.x=i*.62+f.bass*.2;});};});
-const city=make(r=>{const g=new T.BoxGeometry(.4,1,.4),m=mat(0x3f99be),cols=new T.InstancedMesh(g,m,196),o=new T.Object3D();r.add(cols);const floor=mesh(new T.PlaneGeometry(11,11),mat(0x16293d));floor.rotation.x=-pi/2;floor.position.y=-1.6;r.add(floor);return f=>{for(let i=0;i<196;i++){const x=i%14-6.5,z=Math.floor(i/14)-6.5,h=.2+random(i)*1.25+bass(f)*2*random(i+2)+f.mid*3*Math.abs(sin(i))+f.snare*.7*(i%2);o.position.set(x*.65,-1.6+h/2,z*.65);o.scale.set(1,h,1);o.updateMatrix();cols.setMatrixAt(i,o.matrix);}cols.instanceMatrix.needsUpdate=true;m.emissiveIntensity=.13+high(f)*1.4;};});
+const mechanical=make(root=>{const update=buildClockwork(root,palette);return f=>update(f,beat(f),bass(f));});
+const city=make(root=>{const update=buildCity(root,random);return f=>update(f,bass(f),high(f));});
 const morph=make(r=>{const g=new T.SphereGeometry(1.65,48,32),p=g.getAttribute('position'),base=Float32Array.from(p.array),m=mat(0x9ba9ff);r.add(mesh(g,m));return f=>{const a=Math.min(1,.15+bass(f)*.65+f.melody*.35);for(let i=0;i<p.count;i++){let x=base[i*3],y=base[i*3+1],z=base[i*3+2],s=1.65/Math.max(Math.abs(x),Math.abs(y),Math.abs(z)),v=1+beat(f)*.14+f.mid*.18*sin(x*6+f.time*3);p.setXYZ(i,x*(1+a*(s-1))*v,y*(1+a*(s-1))*v,z*(1+a*(s-1))*v);}p.needsUpdate=true;g.computeVertexNormals();r.rotation.y+=f.dt*.23;};});
 const ferro=createFerrofluid;
 const ocean=createOcean;
