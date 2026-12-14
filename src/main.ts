@@ -348,7 +348,7 @@ class AirHarpApp {
   }
   private updateModeTip(){
     const mode=this.ballMode?'ball':this.mode;
-    const tips={harp:'划过光弦发声 · 双手捏合创建，鼠标可手动拉弦',synth:'右手旋律 · 左手音色；快速体验可试听音色',ball:'点击发球点发球 · 拖动发球点改变位置',rhythm:'播放后拖动圆点改节奏 · 上下拖音符改音高',draw:'拖动画线即发声 · 选择音色，扫描回放'};
+    const tips={harp:'划过光弦发声 · 双手捏合创建，鼠标可手动拉弦',synth:'右手旋律 · 左手音色；快速体验可试听音色',ball:'点击发球点发球 · 拖动发球点改变位置',rhythm:this.classicStudio?'播放后拖动圆点改节奏 · 上下拖音符改音高':'点亮格子加鼓点 · 再点一次取消 · 随时播放试听',draw:'拖动画线即发声 · 选择音色，扫描回放'};
     $('mode-tip').textContent=tips[mode];
     for(const id of ['harp','synth','ball','rhythm','draw'])$('mode-'+id).setAttribute('aria-pressed',String(id===mode));
   }
