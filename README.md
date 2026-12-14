@@ -76,3 +76,6 @@ Branch: `feature/airharp-v1.2` (original `feature/airharp-v1` and `main` remain 
 ### Deploy
 
 The existing Cloudflare Pages production route must stay pinned to the V1.0 production branch. Use a Cloudflare Git-integration **branch preview** for `feature/airharp-v1.2` with Node.js 22, build command `npm ci && npm run build`, and output directory `dist`. Do not treat a guessed branch URL as deployed until the Cloudflare deployment has been confirmed.
+
+## V1.36 · 专业音乐工作室
+从 V1.35 的完整功能继续开发。使用 `/?studio=piano` 直接进入钢琴，原站点首页继续打开光弦。详见[版本说明与验收边界](docs/v1.36-music-workstation.md)。

@@ -95,9 +95,11 @@ class AirHarpApp {
   private octave = 3;
   private lastFrame = performance.now();
   private lastPaint = 0;
+  private harpStageVisible = true;
   private readonly mobile = matchMedia('(max-width: 820px) and (pointer: coarse)').matches;
   private lastMeter = 0;
   private readonly smokeMode = new URLSearchParams(location.search).has('smoke');
+  private readonly pianoEntrance = new URLSearchParams(location.search).get('studio')==='piano';
   private lastDetect = 0;
   private fps = 0;
   private recording: MediaRecorder | null = null;
@@ -118,6 +120,10 @@ class AirHarpApp {
     this.canvas=$<HTMLCanvasElement>('light-canvas');
     this.handsCanvas=$<HTMLCanvasElement>('hands-canvas');
     this.stage=new LightStage(this.canvas,this.model);
+    if('IntersectionObserver' in window){
+      const observer=new IntersectionObserver(([entry])=>{this.harpStageVisible=entry.isIntersecting;},{rootMargin:'24px'});
+      observer.observe($('stage-wrap'));
+    }
     this.overlayCanvas=$<HTMLCanvasElement>('ball-canvas');
     this.rhythm=new RhythmLab($('stage-wrap'),this.audio,async()=>{if(!this.audioReady)await this.activate(false);else if(this.audio.audioState!=='running')await this.resumeAudio();},()=>this.soundDesign.getProject(),data=>this.soundDesign.loadProject(data),()=>this.soundDesign.exportStudio());
     this.drawMusic=new DrawMusic($('stage-wrap'),this.audio,async()=>{if(!this.audioReady)await this.activate(false);else if(this.audio.audioState!=='running')await this.resumeAudio();},()=>this.soundDesign.getProject().patch);
@@ -217,6 +223,7 @@ class AirHarpApp {
     this.setTool('play');
     this.setMode('harp');
     this.bindFirstPlay();
+    if(this.pianoEntrance)vj.openPiano();
     this.status('空白舞台：点击「＋ 拉弦」创建琴弦，或主动加载八弦预设。摄像头只在本机处理。');
     requestAnimationFrame(this.loop);
   }
@@ -271,7 +278,7 @@ class AirHarpApp {
     $('first-play-skip').onclick=()=>this.finishFirstPlay();
     $('quick-play').onclick=()=>void this.quickPlay();
     let seen=false;try{seen=localStorage.getItem('alan-first-play-v27')==='complete';}catch{}
-    if(!seen&&!this.smokeMode)$('first-play-open').click();
+    if(!seen&&!this.smokeMode&&!this.pianoEntrance)$('first-play-open').click();
   }
   private async quickPlay(){
     if(this.busy||this.guideBusy)return;
@@ -967,9 +974,13 @@ class AirHarpApp {
     if(this.audioReady&&now-this.lastMeter>=50){this.stage.setAudio(this.audio.getVisualLevels());const level=this.audio.getOutputLevels();$('peak').textContent=level.peak.toFixed(2);this.lastMeter=now;}
     const paper=this.stage.getConfig().theme==='paper'&&this.mode==='harp';
     $('stage-wrap').classList.toggle('paper-stage',paper);
-    if(!paper)this.stage.update(dt,now);
-    this.balls.draw(this.overlayCanvas,this.model.strings,paper,this.ballMode,this.cameraVisible);
-    drawHands(this.handsCanvas,this.video,this.hands,this.mirror);
+    // Don't compete with the piano's renderer for an offscreen harp stage.
+    // Keep audio, hand inference, physics and recording clocks running.
+    if(this.harpStageVisible||!this.vj?.pianoForeground||this.recording?.state==='recording'){
+      if(!paper)this.stage.update(dt,now);
+      this.balls.draw(this.overlayCanvas,this.model.strings,paper,this.ballMode,this.cameraVisible);
+      drawHands(this.handsCanvas,this.video,this.hands,this.mirror);
+    }
     
     if(now-this.lastDiagnosticsAt>300){
       $('fps').textContent=String(Math.round(this.fps));$('hands').textContent=String(this.hands.length);$('strings').textContent=String(this.model.strings.length);

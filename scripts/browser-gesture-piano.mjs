@@ -1,5 +1,5 @@
 import {chromium} from 'playwright';import assert from 'node:assert/strict';import {mkdir} from 'node:fs/promises';
-const browser=await chromium.launch({headless:true,args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--autoplay-policy=no-user-gesture-required']});
+const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||undefined,headless:true,args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--autoplay-policy=no-user-gesture-required']});
 try{const page=await browser.newPage({viewport:{width:1280,height:900}});const errors=[];page.on('pageerror',e=>errors.push(String(e)));await page.goto('http://127.0.0.1:4173/?smoke=1');
 await page.locator('#start-button').click();await page.waitForFunction(()=>document.querySelector('#start-button').textContent.includes('声音已启动'));await page.locator('#mode-piano').click();
 await page.locator('[data-p=gesture]').check();await page.locator('[data-p=range]').selectOption('60,71');await page.locator('[data-p=calibrate]').click();

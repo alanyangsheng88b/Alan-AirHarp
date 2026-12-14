@@ -78,6 +78,7 @@ export class VJStudio{
  private notice(t:string){this.hudMessage=t;this.hudUntil=performance.now()+3000;this.status(t);}
  get gestureEnabled(){return this.active&&!this.inBackground&&this.el<HTMLInputElement>('vj-gesture').checked;}
  get pianoGestureEnabled(){return this.piano.gestureEnabled;}
+ get pianoForeground(){return this.active&&!this.inBackground&&!this.piano.root.hidden;}
  openPiano(){this.open();if(!this.active)return;this.el<HTMLInputElement>('vj-auto').checked=false;this.requestScene(scenes.findIndex(s=>s.id==='piano'),0,'cut');this.piano.setActive(true);}
  handleHands(hands:VJHand[],now:number,video?:HTMLVideoElement,mirror=false,source:'camera'|'test'|'none'=video?'camera':'none'){if(this.pianoGestureEnabled){this.piano.hands(hands,now,video,mirror,source);return true;}if(!this.gestureEnabled)return false;for(const a of this.gesture.update(hands,now,scenes.length)){if(a.type==='menu')this.showWheel(a.open);else if(a.type==='scene')this.requestScene(a.index);else if(a.type==='energy')this.el<HTMLInputElement>('vj-power').value=String(Math.round(a.value*100));else if(a.type==='orbit'){this.angle+=a.dx*5;this.elevation=Math.max(-.35,Math.min(1.15,this.elevation+a.dy*3));}}return true;}
  private showWheel(open:boolean){this.el('vj-wheel').hidden=!open;}

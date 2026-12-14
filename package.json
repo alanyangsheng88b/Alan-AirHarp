@@ -2,7 +2,7 @@
   "name": "alan-airharp",
   "description": "Interactive AI light-string instrument, based on Air-Synth",
   "private": true,
-  "version": "1.0.0",
+  "version": "1.36.0",
   "license": "MIT",
   "type": "module",
   "engines": {
@@ -12,7 +12,8 @@
     "dev": "vite --host 0.0.0.0",
     "build": "tsc && vite build",
     "preview": "vite preview --host 0.0.0.0",
-    "test": "node --experimental-strip-types --test tests/*.test.ts"
+    "test": "node --experimental-strip-types --test tests/*.test.ts",
+    "postbuild": "node scripts/airharp-build-info.mjs"
   },
   "devDependencies": {
     "typescript": "~6.0.2",
