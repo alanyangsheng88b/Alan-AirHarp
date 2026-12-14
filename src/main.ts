@@ -32,6 +32,7 @@ import {SoundDesignPanel} from './sound-design-panel';
 import {DrawMusic} from './draw-music';
 import {VJStudio} from './vj/studio';
 import './five-studios.css';
+import './landscape-workbench.css';
 import {GestureCamera,cameraIssues,cameraIssue,type StartPhase,type CameraIssue} from './gesture-camera';
 
 type Mode = 'harp' | 'synth' | 'rhythm' | 'draw';
@@ -259,7 +260,7 @@ class AirHarpApp {
        // The shared audio graph and saved project stay intact when the visible workspace changes.
        if(next!=='draw'&&this.mode==='draw'&&next!=='rhythm'&&next!=='anatomy'&&next!=='harp'&&next!=='synth'&&next!=='ball')this.setMode('harp');
        if(next!=='synth'&&this.mode==='synth'&&(next==='sound'||next==='library'||next==='vj'||next==='piano'))this.audio.noteOff();
-       if(previous&&next!=='piano'&&next!=='vj'&&!this.mobile)document.querySelector('.studio-context')?.scrollIntoView({block:'nearest',behavior:'instant'});
+       if(previous&&next!=='piano'&&next!=='vj'&&!this.mobile&&!(next==='rhythm'&&matchMedia('(orientation:landscape) and (max-height:540px) and (min-width:540px) and (max-width:1050px)').matches))document.querySelector('.studio-context')?.scrollIntoView({block:'nearest',behavior:'instant'});
       });
       this.cameraPanel=new GestureCamera(document.querySelector<HTMLElement>('.shell')!,()=>this.workbench?.refreshCamera());
       this.publishCamera('off');
