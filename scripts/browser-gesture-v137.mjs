@@ -108,7 +108,7 @@ async function checkCamera(page) {
   await page.locator('#vj-close').click();
   await page.locator('.piano-studio').waitFor({state:'hidden'});
   await lateStream(page);
-  await page.locator('#mode-piano').click();
+  await page.locator('a[data-studio="piano"]').click();
   await state(page,'off');
   mark('Leaving before permission is granted prevents capture on return');
   await pick('camera-quick').click();

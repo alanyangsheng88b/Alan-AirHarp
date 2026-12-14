@@ -25,11 +25,24 @@ function palmShape(side:'left'|'right'){
 // Keep each finger connected to the palm, even during a note/range change.
 export function createPlayingHand(side:'left'|'right'){
   const group=new T.Group();
-  const skin=new T.MeshStandardMaterial({color:0xdab095,roughness:.63});
+  const rim=side==='left'?0x3a9aff:0xad4cff;
+  const skin=new T.MeshStandardMaterial({color:0xedb9a9,roughness:.54,emissive:rim,emissiveIntensity:.085});
   const palmSkin=skin.clone();
   palmSkin.vertexColors=true;
   const palm=new T.Mesh(palmShape(side),palmSkin);
-  const fingers=new T.InstancedMesh(new T.CapsuleGeometry(1,4,3,9),skin,15);
+  const phalanx=new T.CapsuleGeometry(1,4,3,10);
+  const vertices=phalanx.getAttribute('position');
+  for(let i=0;i<vertices.count;i++){
+    const taper=1-.04*vertices.getY(i);
+    vertices.setXYZ(i,vertices.getX(i)*taper,vertices.getY(i),vertices.getZ(i)*taper);
+  }
+  phalanx.computeVertexNormals();
+  const fingers=new T.InstancedMesh(phalanx,skin,15);
+  const neutral=new T.Color(0xffffff);
+  const reflection=side==='left'?new T.Color(.64,1.48,2.35):new T.Color(1.16,.78,2.6);
+  const lit=Array<boolean>(5).fill(false);
+  for(let i=0;i<15;i++)fingers.setColorAt(i,neutral);
+  fingers.instanceColor!.setUsage(T.DynamicDrawUsage);
   fingers.name='piano-fingers-'+side;
   fingers.instanceMatrix.setUsage(T.DynamicDrawUsage);
   fingers.frustumCulled=false;
@@ -93,7 +106,9 @@ export function createPlayingHand(side:'left'|'right'){
 
     const desired=notes.length?(notes[0].x+notes[notes.length-1].x)*.5:(ready?.x??center);
     const spread=notes.length>1?notes[notes.length-1].x-notes[0].x:0;
-    const radius=Math.min(.51,Math.max(.29,width*1.1)+spread*.055);
+    // Give wide voicings a wider palm, rather than stretching thin fingers
+    // all the way across the active span when zoomed into a short keyboard.
+    const radius=Math.min(.84,Math.max(.29,Math.min(width, .46)*1.1)+spread*.12);
     const reset=!group.visible||previousWidth!==width||(!ready&&Math.abs(desired-center)>1.35);
     const ease=reset?1:1-Math.exp(-dt*25);
     center+=(desired-center)*ease;
@@ -104,10 +119,15 @@ export function createPlayingHand(side:'left'|'right'){
     palm.position.set(center,.55+lift,3.08);
     palm.rotation.z=T.MathUtils.clamp((center-desired)*.12,-.1,.1);
     palm.scale.set(span,.125,.27);
-    const r=Math.min(.072,span*.175);
+    const r=Math.min(.098,span*.19);
     for(let i=0;i<5;i++){
       const finger=side==='right'?i:4-i, key=targets[i];
       const thumb=finger===0, extension=lengths[finger];
+      if(lit[i]!==!!key){
+        lit[i]=!!key;
+        fingers.setColorAt(3*i+2,key?reflection:neutral);
+        fingers.instanceColor!.needsUpdate=true;
+      }
       const offset=(i-2)*span*.38;
       base.set(center+offset,palm.position.y-(thumb?.055:0),3.02-Math.sqrt(1-(offset/span)**2)*.13);
       if(key){

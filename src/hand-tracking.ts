@@ -1,3 +1,4 @@
+import {selectHands, usableObservation, type PalmTrack} from './hand-identity.ts';
 import { FilesetResolver, HandLandmarker, type NormalizedLandmark } from '@mediapipe/tasks-vision';
 
 const WASM_BASE = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.0.1/wasm';
@@ -24,6 +25,7 @@ function correctHandedness(rawLabel: string): Hand {
 }
 
 export class HandTracker {
+  private palms = new Map<Hand, PalmTrack>();
   private landmarker: HandLandmarker | null = null;
   private initPromise: Promise<void> | null = null;
 
@@ -64,6 +66,7 @@ export class HandTracker {
   }
 
   resetFrames(): void {
+    this.palms.clear();
     const cursor = this.cursor;
     this.cursor = null;
     if (cursor && cursor.pending !== null) {
@@ -96,14 +99,22 @@ export class HandTracker {
   detect(video: HTMLVideoElement, timestampMs: number): HandTrackingFrame {
     if (!this.landmarker) return { hands: [], timestampMs };
     const result = this.landmarker.detectForVideo(video, timestampMs);
-    const hands: TrackedHand[] = result.landmarks.map((landmarks, i) => {
+    const candidates = result.landmarks.map((landmarks, i) => {
       const category = result.handedness[i]?.[0];
       return {
-        hand: correctHandedness(category?.categoryName ?? 'Left'),
+        id: correctHandedness(category?.categoryName ?? 'Left'),
         landmarks,
         score: category?.score ?? 0,
       };
-    });
+    }).filter(usableObservation);
+    // Stabilize once at the camera boundary for calibration, strings, drawing,
+    // synth, rhythm, piano and VJ. Keep the detector's score unchanged.
+    const hands: TrackedHand[] = [];
+    for (const {id:hand, landmarks, score} of selectHands(candidates, this.palms, timestampMs).values()) {
+      const {x,y} = landmarks[9];
+      this.palms.set(hand, {at:timestampMs, palm:{x,y}});
+      hands.push({hand, landmarks, score});
+    }
     return { hands, timestampMs };
   }
 

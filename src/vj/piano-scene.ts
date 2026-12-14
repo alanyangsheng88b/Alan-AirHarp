@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {createPianoFloor,createPianoSparks} from './piano-lights.ts';
 import {createKeybed} from './piano-keybed.ts';
 import {createPlayingHand} from './piano-hands.ts';
 import type {PianoFrame} from '../piano-model.ts';
@@ -14,21 +15,26 @@ export function createPianoScene():VJScene{
  const tracked=[createTrackedHand('left'),createTrackedHand('right')];
  const projections=tracked.map(hand=>hand.group);
  root.add(...projections);
- const foreground=[keyboard,roll,casing,...hands,...projections];
+ const impacts=createPianoSparks(),stage=createPianoFloor();
+ root.add(impacts.sparks,stage.floor);
+ const foreground=[keyboard,roll,casing,...hands,...projections,impacts.sparks];
  root.userData.pianoForeground=foreground;for(const object of foreground)object.traverse(o=>o.layers.set(1));
  const starsGeo=new T.BufferGeometry(),positions=new Float32Array(360*3);for(let i=0;i<360;i++){positions[3*i]=Math.sin(i*91.73)*8;positions[3*i+1]=.5+(Math.sin(i*17.13)+1)*2.3;positions[3*i+2]=-8+(Math.cos(i*31.73)+1)*4;}starsGeo.setAttribute('position',new T.BufferAttribute(positions,3));const starMat=new T.PointsMaterial({color:0x75f0dd,size:.045,transparent:true,opacity:.6});root.add(new T.Points(starsGeo,starMat));
- const auroraGeo=new T.PlaneGeometry(24,9,32,12),auroraMat=new T.ShaderMaterial({transparent:true,depthWrite:false,side:T.DoubleSide,blending:T.AdditiveBlending,uniforms:{time:{value:0},intensity:{value:.5},tint:{value:new T.Color(0x47dec3)}},vertexShader:'varying vec2 vUv; void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}',fragmentShader:'varying vec2 vUv; uniform float time; uniform float intensity; uniform vec3 tint; void main(){float y=.45+.12*sin(vUv.x*15.+time*.3)+.08*cos(vUv.x*25.-time*.23);float band=exp(-pow((vUv.y-y)*9.,2.));float edge=sin(vUv.x*3.14159);float streak=.45+.55*sin(vUv.x*100.+sin(vUv.x*12.)*3.);gl_FragColor=vec4(tint,band*edge*streak*intensity);}'});
- const aurora=new T.Mesh(auroraGeo,auroraMat);aurora.position.set(0,3.3,-7.8);root.add(aurora);
- const sparkGeo=new T.BufferGeometry(),sparkPos=new Float32Array(256*3);sparkGeo.setAttribute('position',new T.BufferAttribute(sparkPos,3));const sparkMat=new T.PointsMaterial({color:0xe4fff8,size:.075,transparent:true,opacity:.85,blending:T.AdditiveBlending,depthWrite:false});const sparks=new T.Points(sparkGeo,sparkMat);sparks.frustumCulled=false;root.add(sparks);const ages=new Float32Array(256).fill(-1),vx=new Float32Array(256),vy=new Float32Array(256),vz=new Float32Array(256);let cursor=0,lastHeld=new Set<number>();
- const floor=new T.Mesh(new T.PlaneGeometry(40,30),new T.MeshStandardMaterial({color:0x071c25,roughness:.85}));floor.rotation.x=-Math.PI/2;floor.position.y=-.25;root.add(floor);
+ let lastHeld=new Set<number>();
  keybed.update(undefined,new Set(),0);
  root.userData.disposeGpu=()=>{keybed.dispose();generated.forEach(h=>h.dispose());tracked.forEach(h=>h.dispose());};
- const color:Record<string,number>={aurora:0x123f42,stars:0x111a3e,forest:0x143426,tech:0x172f56,water:0x0c3853};
  return{root,update(f:Signal){const p:PianoFrame|undefined=f.piano;root.userData.physicalMode=p?.gestureEnabled?(p.gestureSource==='test'?'Piano · 测试骨骼回放':p.gestureSource==='camera'?'Piano · 摄像头关键点投影':'Piano · 等待真实手部'): 'Piano · 生成指法示意';
  const held=new Set(p?.held??[]);
  keybed.update(p,held,f.dt);
  for(const hand of generated)hand.update(p,held,keys,keybed.width,f.dt);
- for(const midi of held){const k=keys.get(midi);if(!k||lastHeld.has(midi))continue;for(let j=0;j<(f.reduced?3:12);j++){const i=cursor++%256;ages[i]=.65;const a=j*2.39996;vx[i]=Math.cos(a)*(.25+j*.025);vy[i]=.7+j*.065;vz[i]=Math.sin(a)*.55;sparkPos[i*3]=k.x;sparkPos[i*3+1]=.25;sparkPos[i*3+2]=1.25;}}lastHeld=held;for(let i=0;i<256;i++){if(ages[i]>0){const dt=f.physicalDt??f.dt;ages[i]-=dt;sparkPos[i*3]+=vx[i]*dt;sparkPos[i*3+1]+=vy[i]*dt;sparkPos[i*3+2]+=vz[i]*dt;vy[i]-=1.4*dt;}else sparkPos[i*3+1]=-100;}sparkGeo.attributes.position.needsUpdate=true;auroraMat.uniforms.time.value=f.time;auroraMat.uniforms.intensity.value=(p?.theme==='aurora'?.48:.16)+Math.min(.15,f.rms);auroraMat.uniforms.tint.value.setHex(p?.theme==='forest'?0x62a878:p?.theme==='tech'?0x639dff:p?.theme==='water'?0x5d9ddc:0x47dec3);
+ for(const midi of held){
+   const key=keys.get(midi);
+   if(key&&!lastHeld.has(midi))impacts.strike(key,f.reduced);
+ }
+ lastHeld=held;
+ impacts.update(f.physicalDt??f.dt);
+ stage.update(f);
  for(const hand of tracked)hand.update(p,keys);
- (floor.material as T.MeshStandardMaterial).color.setHex(color[p?.theme??'aurora']??color.aurora);starMat.opacity=.35+Math.min(.6,f.rms*2+f.melody*.3);}};
+ starMat.opacity=.35+Math.min(.6,f.rms*2+f.melody*.3);
+ }};
 }

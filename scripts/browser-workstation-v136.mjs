@@ -142,7 +142,7 @@ async function exercise(page, result, touch) {
   stage(result, 'Wait-for-note practice hit, original take reloaded, transport advances');
   await page.screenshot({path:output+'/v136-desktop.png', scale:'css'});
   await page.locator('#vj-close').click();
-  await page.locator('#mode-piano').click();
+  await page.locator('a[data-studio="piano"]').click();
   await pick('record').waitFor({state:'visible'});
   stage(result, 'Exit to the legacy studio and return');
 }

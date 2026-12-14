@@ -3,7 +3,7 @@ import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js'
 import {pianoKeys,type PianoFrame} from '../piano-model.ts';
 
 export type RenderKey = {
-  x:number; z:number; black:boolean; travel:number; down:boolean;
+  x:number; z:number; black:boolean; travel:number; down:boolean; left?:boolean;
 };
 const hinge=(key:RenderKey)=>key.black ? 1.365 : 1.33;
 const angle=(key:RenderKey)=>key.travel*(key.black ? .062 : .048);
@@ -31,7 +31,7 @@ function noteRibbon(){
   const geo=new T.PlaneGeometry(1,1,3,3).rotateX(-Math.PI/2);
   const position=geo.getAttribute('position');
   const colors=new T.BufferAttribute(new Float32Array(position.count*3),3);
-  const outline=[-.4,-.30,.30,.4],length=[-.5,-.4,.43,.5];
+  const outline=[-.81,-.31,.31,.81],length=[-.5,-.4,.43,.5];
   for(let i=0;i<position.count;i++){
     const row=i>>2,column=i%4,edge=column===0||column===3;
     const corner=edge&&(row===0||row===3);
@@ -41,6 +41,32 @@ function noteRibbon(){
   }
   geo.setAttribute('color',colors);
   return geo;
+}
+
+// A soft optical falloff on either side of the note. Keep the full
+// duration and strike edge unblurred, and retain a single instanced draw.
+function noteInk(){
+  return new T.ShaderMaterial({
+    vertexColors:true,transparent:true,depthWrite:false,toneMapped:false,
+    vertexShader:`varying vec2 p;
+      varying vec3 tint;
+      void main(){
+        p=uv;
+        tint=instanceColor*color;
+        gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position,1.);
+      }`,
+    fragmentShader:`varying vec2 p;
+      varying vec3 tint;
+      void main(){
+        float outer=clamp(abs(p.x-.5)*3.-.5,0.,1.);
+        float glow=(1.-outer)*(1.-outer);
+        float rim=1.-smoothstep(.0,.09,outer);
+        float head=1.-smoothstep(.0,.11,p.y);
+        gl_FragColor=vec4(tint*(.59+rim*.41)+vec3(.38,.48,.68)*(rim*head),
+          max(rim,.5*glow));
+        #include <colorspace_fragment>
+      }`
+  });
 }
 
 // Three otherwise uploads the full 192-slot allocation on every frame.
@@ -54,16 +80,28 @@ export function createKeybed(){
   const keyboard=new T.Group(), keys=new Map<number,RenderKey>();
   const ivory=new T.MeshStandardMaterial({color:0xe6eff0,roughness:.29});
   const ebony=new T.MeshStandardMaterial({color:0x131a24,roughness:.24});
-  const active=new T.MeshStandardMaterial({color:0xb6ffee,emissive:0x50ffe0,emissiveIntensity:.32});
+  const active=new T.MeshStandardMaterial({color:0xffffff,roughness:.28,emissive:0x778eff,emissiveIntensity:.22});
   const shape=new RoundedBoxGeometry(1,1,1,1,.026);
+  // Bake the shadow at the fallboard and key skirt into the *shared*
+  // bevel once. Instance tint still indicates which hand played the note.
+  const surface=shape.getAttribute('position');
+  const shade=new T.BufferAttribute(new Float32Array(surface.count*3),3);
+  for(let i=0;i<surface.count;i++){
+    const amount=.72+surface.getZ(i)*.3+surface.getY(i)*.24;
+    shade.setXYZ(i,amount*.95,amount*.97,amount);
+  }
+  shape.setAttribute('color',shade);
+  ivory.vertexColors=ebony.vertexColors=active.vertexColors=true;
   const white=instances('piano-white',shape,ivory,52);
   const black=instances('piano-black',shape,ebony,36);
   const pressed=instances('piano-pressed',shape,active,88);
   keyboard.add(white,black,pressed);
 
-  const left=new T.Color(0x67f0db),right=new T.Color(0xffd196);
+  const left=new T.Color(0x4cb9ff),right=new T.Color(0xcf73ff);
+  pressed.setColorAt(0,left);
+  pressed.instanceColor!.setUsage(T.DynamicDrawUsage);
   const color=new T.Color(), transform=new T.Object3D();
-  const roll=instances('piano-roll',noteRibbon(),new T.MeshBasicMaterial({vertexColors:true,toneMapped:false}),192);
+  const roll=instances('piano-roll',noteRibbon(),noteInk(),192);
   roll.setColorAt(0,left);
   roll.instanceColor!.setUsage(T.DynamicDrawUsage);
 
@@ -83,6 +121,10 @@ export function createKeybed(){
 
     for(const [midi,key] of keys){
       const down=held.has(midi),target=down?1:0;
+      if(down){
+        const isLeft=(p?.activeHands?.find(n=>n.midi===midi)?.hand??(midi<60?'left':'right'))==='left';
+        if(key.left!==isLeft){key.left=isLeft;dirty=true;}
+      }
       if(key.down===down && key.travel===target)continue;
       key.down=down;
       dirty=true;
@@ -99,9 +141,11 @@ export function createKeybed(){
         transform.position.set(key.x,(key.black?.32:.11)-(c*height+s*depth)/2,hinge(key)+(c*depth-s*height)/2);
         transform.scale.set(width*(key.black?.6:.96),height,depth);
         transform.updateMatrix();
+        if(key.down)pressed.setColorAt(mesh.count,key.left?left:right);
         mesh.setMatrixAt(mesh.count++,transform.matrix);
       }
-      for(const mesh of [white,black,pressed])if(mesh.count)mesh.instanceMatrix.needsUpdate=true;
+      for(const mesh of [white,black,pressed])if(mesh.count)uploadVisible(mesh.instanceMatrix,mesh.count);
+      if(pressed.count)uploadVisible(pressed.instanceColor!,pressed.count);
     }
 
     transform.rotation.x=0;

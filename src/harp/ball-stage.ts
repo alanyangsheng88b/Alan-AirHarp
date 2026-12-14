@@ -1,10 +1,35 @@
 import type {LightString,Vec2} from './geometry.ts';
-import {curvePoints} from './elastic-string.ts';
+import {curvePoints,elasticRevision} from './elastic-string.ts';
 type Ball={p:Vec2;v:Vec2;age:number;hue:number;size:number;cool:Map<number,number>};
 export type BallEmitter={id:number;p:Vec2;angle:number;speed:number;frequency:number;size:number;hue:number;mode:'manual'|'auto'|'beat';next:number};
 type Hit=(s:LightString,v:number,p:Vec2,t:number,dir:number)=>void;
 const clamp=(v:number,a:number,b:number)=>Math.max(a,Math.min(b,v));
 const H=1/240;
+// A pluck can deform a string *inside* the hit callback. Cache the bounds of
+// the actual polyline, not the undeformed chord, and invalidate per revision
+// rather than per video frame. This also handles grips and editor revisions.
+type Bounds={revision:number;minX:number;maxX:number;minY:number;maxY:number};
+const bounds=new WeakMap<LightString,Bounds>();
+function candidate(s:LightString,p:Vec2,rx:number,ry:number){
+ const revision=elasticRevision(s);
+ let box=bounds.get(s);
+ if(!box||box.revision!==revision){
+  if(!box){
+   box={revision,minX:0,maxX:0,minY:0,maxY:0};
+   bounds.set(s,box);
+  }
+  box.minX=box.minY=Infinity;
+  box.maxX=box.maxY=-Infinity;
+  for(const point of curvePoints(s)){
+   box.minX=Math.min(box.minX,point.x);
+   box.maxX=Math.max(box.maxX,point.x);
+   box.minY=Math.min(box.minY,point.y);
+   box.maxY=Math.max(box.maxY,point.y);
+  }
+  box.revision=revision;
+ }
+ return p.x>=box.minX-rx&&p.x<=box.maxX+rx&&p.y>=box.minY-ry&&p.y<=box.maxY+ry;
+}
 export class BallStage{
  readonly emitters:BallEmitter[]=[{id:1,p:{x:.5,y:.24},angle:90,speed:.15,frequency:1/.65,size:.015,hue:185,mode:'manual',next:0}];selected=1;private nextId=2;gravity=.85;bounce=.88;friction=.01;paused=false;
  get current(){return this.emitters.find(e=>e.id===this.selected)??this.emitters[0];}
@@ -44,7 +69,9 @@ export class BallStage{
     if(b.p.x<rx||b.p.x>1-rx){b.p.x=clamp(b.p.x,rx,1-rx);b.v.x*=-this.bounce;}
     if(b.p.y<radius){b.p.y=radius;b.v.y=Math.abs(b.v.y)*this.bounce;}
     // Finite-radius collision against the current deformed string polyline.
-    for(const s of strings){const pts=curvePoints(s);let best=radius*radius,contact:Vec2|null=null,normal:Vec2|null=null,pos=0;
+    for(const s of strings){
+     if(!candidate(s,b.p,rx,radius))continue;
+     const pts=curvePoints(s);let best=radius*radius,contact:Vec2|null=null,normal:Vec2|null=null,pos=0;
      for(let i=0;i<pts.length-1;i++){
       const a=pts[i],c=pts[i+1],dx=(c.x-a.x)*aspect,dy=c.y-a.y,px=(b.p.x-a.x)*aspect,py=b.p.y-a.y;
       const u=clamp((px*dx+py*dy)/Math.max(1e-12,dx*dx+dy*dy),0,1),ex=px-u*dx,ey=py-u*dy,d=ex*ex+ey*ey;
@@ -77,6 +104,21 @@ export class BallStage{
   }
   if(!active)return;
   for(const e of this.emitters){const x=e.p.x*w,y=e.p.y*h,a=e.angle*Math.PI/180,dx=Math.cos(a)*35*dpr,dy=Math.sin(a)*35*dpr;ctx.strokeStyle=e.id===this.selected?'#ffcf75':'hsl('+e.hue+' 70% 65%)';ctx.lineWidth=2.5*dpr;ctx.beginPath();ctx.arc(x,y,13*dpr,0,Math.PI*2);ctx.stroke();ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x+dx,y+dy);ctx.lineTo(x+dx-Math.cos(a-.45)*9*dpr,y+dy-Math.sin(a-.45)*9*dpr);ctx.moveTo(x+dx,y+dy);ctx.lineTo(x+dx-Math.cos(a+.45)*9*dpr,y+dy-Math.sin(a+.45)*9*dpr);ctx.stroke();ctx.fillStyle=ctx.strokeStyle;ctx.font=11*dpr+'px system-ui';ctx.fillText(String(e.id),x+15*dpr,y-9*dpr);}
-  for(const b of this.balls){ctx.beginPath();ctx.arc(b.p.x*w,b.p.y*h,b.size*h,0,Math.PI*2);ctx.fillStyle='hsl('+b.hue+' 66% 58%)';ctx.fill();ctx.strokeStyle=paper?'#252932':'#e9faff';ctx.lineWidth=2*dpr;ctx.stroke();}
+  for(const b of this.balls){
+   const x=b.p.x*w,y=b.p.y*h,r=b.size*h;
+   ctx.beginPath();
+   ctx.arc(x,y,r,0,Math.PI*2);
+   if(paper)ctx.fillStyle='hsl('+b.hue+' 66% 58%)';
+   else{
+    // Surface, highlight and edge shading all fit inside the collision disc.
+    const glass=ctx.createRadialGradient(x-r*.32,y-r*.38,0,x,y,r);
+    glass.addColorStop(0,'#ffffff');
+    glass.addColorStop(.29,'hsl('+b.hue+' 95% 76%)');
+    glass.addColorStop(.82,'hsl('+b.hue+' 85% 38%)');
+    glass.addColorStop(1,'hsl('+b.hue+' 96% 78%)');
+    ctx.fillStyle=glass;
+   }
+   ctx.fill();ctx.strokeStyle=paper?'#252932':'#e9faff';ctx.lineWidth=paper?2*dpr:Math.min(r*.28,1.3*dpr);ctx.stroke();
+  }
  }
 }

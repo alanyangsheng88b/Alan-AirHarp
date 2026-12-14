@@ -558,13 +558,10 @@ export class AudioEngine {
     this.spectrum = new Tone.FFT(2048);
     this.limiter.connect(this.spectrum);
 
-    // Tone.Reverb generates its impulse response asynchronously in the
-    // background; without waiting for it, the reverb send is briefly just
-    // silent (the convolver has no buffer yet) if a note gets played right
-    // after start — read as "some of the sound didn't load".
-    // Dry and other sends must remain playable even if iOS/headless
-    // OfflineAudioContext takes too long generating the reverb IR.
-    await Promise.race([this.reverb.ready, new Promise<void>(resolve => setTimeout(resolve, 3000))]);
+    // Reverb generates its IR offline and fills its convolver when ready.
+    // It is a parallel send: don't stall the dry path (or the first stroke)
+    // on OfflineAudioContext. The requested send stays connected throughout.
+    void this.reverb.ready.catch(error => console.warn('Reverb IR unavailable',error));
 
     const groupA=this.trackGroupA=new Tone.Gain(this.groupLevels[0]),groupB=this.trackGroupB=new Tone.Gain(this.groupLevels[1]);groupA.connect(this.voiceBus);groupB.connect(this.voiceBus);this.trackRacks=Array.from({length:TRACK_COUNT},()=>new TrackRack(Tone.getContext(),groupA,groupB,this.delay,this.reverb));this.setTrackEffects(this.trackFx,this.fxBpm);
     this.soundDesign=new SoundDesignEngine(this.voiceBus,this.filter,this.panner,this.limiter);

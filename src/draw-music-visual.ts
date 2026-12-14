@@ -31,13 +31,25 @@ export class DrawingVisual {
    const same=old&&old.points===curve.points&&old.count===curve.points.length&&old.color===curve.color&&old.size===size&&old.style===style;
    // A live stroke is updated at most every 32 ms; completed curves never rebuild each frame.
    if(!same&&(!old||old.points!==curve.points||old.size!==size||old.color!==curve.color||old.style!==style||now-old.builtAt>=32)){
-    this.remove(curve.id);
     const sampled=curve.points.filter((_,i)=>i===0||i===curve.points.length-1||i%Math.max(1,Math.ceil(curve.points.length/240))===0).map(p=>new THREE.Vector3((p.x-.5)*w,(.5-p.y)*h,0));
-    const unique=sampled.filter((p,i)=>!i||p.distanceToSquared(sampled[i-1])>.000001);if(unique.length<2)continue;
+    const unique=sampled.filter((p,i)=>!i||p.distanceToSquared(sampled[i-1])>.000001);if(unique.length<2){this.remove(curve.id);continue;}
     const path=new THREE.CatmullRomCurve3(unique,false,'centripetal');
     const geometry=new THREE.TubeGeometry(path,Math.max(24,Math.min(480,unique.length*4)),size*.5,12,false);
-    const config=materials[style];const material=new THREE.MeshPhysicalMaterial({color:curve.color,emissive:curve.color,...config,transparent:config.opacity<1,depthWrite:config.opacity===1});
-    const mesh=new THREE.Mesh(geometry,material);this.scene.add(mesh);this.items.set(curve.id,{mesh,points:curve.points,count:curve.points.length,color:curve.color,size,style,builtAt:now});this.dirty=true;
+    // A growing stroke only changes its path. Replacing the material too
+    // would throw away the sole shader reference and recompile it mid-drag.
+    let mesh:Item['mesh'];
+    if(old&&old.style===style&&old.color===curve.color){
+     mesh=old.mesh;
+     mesh.geometry.dispose();
+     mesh.geometry=geometry;
+    }else{
+     this.remove(curve.id);
+     const config=materials[style];
+     const material=new THREE.MeshPhysicalMaterial({color:curve.color,emissive:curve.color,...config,transparent:config.opacity<1,depthWrite:config.opacity===1});
+     mesh=new THREE.Mesh(geometry,material);
+     this.scene.add(mesh);
+    }
+    this.items.set(curve.id,{mesh,points:curve.points,count:curve.points.length,color:curve.color,size,style,builtAt:now});this.dirty=true;
    }
    const item=this.items.get(curve.id);if(item){const level=materials[style].emissiveIntensity+(activeIds.has(curve.id)?.75:0);if(Math.abs(item.mesh.material.emissiveIntensity-level)>.001){item.mesh.material.emissiveIntensity=level;this.dirty=true;}}
   }

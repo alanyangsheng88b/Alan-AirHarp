@@ -1,11 +1,34 @@
 import {chromium} from 'playwright';
 import assert from 'node:assert/strict';
 import {mkdir} from 'node:fs/promises';
-const browser=await chromium.launch({headless:true,args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--autoplay-policy=no-user-gesture-required']});
+import {softwareCompositor} from './qa-software-compositor.mjs';
+const config=softwareCompositor();
+const browser=await chromium.launch({...config,args:[...config.args,'--autoplay-policy=no-user-gesture-required']});
+const url=new URL('/?smoke=1',process.env.AIRHARP_BASE_URL||'http://127.0.0.1:4173/').href;
+// Do not use UI status or note requests as evidence of audible drawing.
+// Keep the original polling budget and threshold; now require post-FX output too.
+async function beforeRelease(page){
+ let livePeak=0,outputPeak=0;
+ for(let i=0;i<20;i++){
+  await page.waitForTimeout(120);
+  const s=await page.evaluate(()=>window.__airHarpTest.soundSamples());
+  livePeak=Math.max(livePeak,s?.layer?.peak??0);
+  outputPeak=Math.max(outputPeak,s?.left?.peak??0,s?.right?.peak??0);
+  if(livePeak>0.00001&&outputPeak>0.00001)break;
+ }
+ const state=await page.evaluate(()=>{
+  const s=window.__airHarpTest.soundState();
+  return {audio:s.audio,ready:s.ready,switching:s.switching,draw:document.querySelector('.dm-status').textContent};
+ });
+ console.log('[draw] before release', {livePeak,outputPeak,...state});
+ assert.ok(livePeak>0.00001,'sound must be audible before pointer release');
+ assert.ok(outputPeak>0.00001,'the master output must contain the live stroke');
+ return state;
+}
 try{
  const page=await browser.newPage({viewport:{width:1280,height:900}}),errors=[];
  page.on('pageerror',e=>errors.push(String(e)));
- await page.goto('http://127.0.0.1:4173/?smoke=1');
+ await page.goto(url);
  const state=()=>page.evaluate(()=>window.__airHarpTest.drawState());
  await page.locator('#mode-draw').click();
  const canvas=page.locator('.dm-canvas');await canvas.scrollIntoViewIfNeeded();assert.equal((await state()).curves.length,0);
@@ -16,9 +39,7 @@ try{
  assert.equal(await page.locator('[data-dm-repair]').inputValue(),'standard');
  const p0=point(.15,.3),p1=point(.75,.3);
  await page.mouse.move(p0.x,p0.y);await page.mouse.down();await page.mouse.move(p1.x,p1.y,{steps:12});
- let livePeak=0;
- for(let i=0;i<20;i++){await page.waitForTimeout(120);const s=await page.evaluate(()=>window.__airHarpTest.soundSamples());livePeak=Math.max(livePeak,s?.layer?.peak??0);if(livePeak>0.00001)break;}
- assert.ok(livePeak>0.00001,'sound must be audible before pointer release');
+ await beforeRelease(page);
  assert.equal((await state()).curves.length,0,'draft not yet finalized');
  for(const q of [[.75,.7],[.15,.7],[.15,.3]]){const p=point(...q);await page.mouse.move(p.x,p.y,{steps:6});}await page.mouse.up();
  assert.equal((await state()).curves.length,1);
@@ -51,6 +72,38 @@ try{
  await mkdir('screenshots',{recursive:true});await page.screenshot({path:'screenshots/v123-draw-music.png'});
  await page.locator('#mode-harp').click();assert.ok(await canvas.isHidden());assert.equal((await state()).curves.length,3);
  await page.locator('#mode-draw').click();await page.locator('[data-dm=clear]').click();assert.equal((await state()).curves.length,0);
- const mobile=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true});mobile.on('pageerror',e=>errors.push(String(e)));await mobile.goto('http://127.0.0.1:4173/?smoke=1');await mobile.locator('#mode-draw').click();await mobile.locator('.dm-tone-trigger').click();assert.ok(await mobile.locator('.dm-wheel').isVisible());await mobile.locator('[data-dm-tone="2"]').click();assert.ok(await mobile.locator('.dm-wheel').isHidden());await mobile.screenshot({path:'screenshots/v123-draw-mobile.png'});await mobile.close();
+ await page.close();
+ const mobile=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
+ mobile.on('pageerror',e=>errors.push(String(e)));
+ await mobile.goto(url);
+ await mobile.locator('#mode-draw').click();
+ const touchCanvas=mobile.locator('.dm-canvas');
+ await touchCanvas.scrollIntoViewIfNeeded();
+ const box=await touchCanvas.boundingBox();assert.ok(box);
+ const client=await mobile.context().newCDPSession(mobile);
+ const touch=(type,x)=>client.send('Input.dispatchTouchEvent',{type,touchPoints:x==null?[]:[{id:1,x:box.x+x*box.width,y:box.y+.55*box.height}]});
+ // Deliberately delay the real, unrelated harp worklet. Draw via native touch
+ // while that request is pending and verify actual audio, not synthetic levels.
+ const path='**/worklets/physical-string-processor.js*';
+ let release;
+ const networkGate=new Promise(resolve=>{release=resolve;});
+ await mobile.route(path,async route=>{await networkGate;await route.continue();});
+ try{
+  await Promise.all([mobile.waitForRequest(path,{timeout:6000}),touch('touchStart',.25)]);
+  await touch('touchMove',.65);
+  const during=await beforeRelease(mobile);
+  assert.ok(during.switching,'the pending harp worklet must not gate touch sound');
+  assert.equal(await mobile.evaluate(()=>window.__airHarpTest.drawState().curves.length),0);
+ }finally{
+  release();
+  await touch('touchEnd');
+ }
+ await mobile.waitForFunction(()=>!window.__airHarpTest.soundState().switching);
+ assert.equal(await mobile.evaluate(()=>window.__airHarpTest.drawState().curves.length),1);
+ await mobile.locator('.dm-tone-trigger').click();
+ assert.ok(await mobile.locator('.dm-wheel').isVisible());
+ await mobile.locator('[data-dm-tone="2"]').click();
+ assert.ok(await mobile.locator('.dm-wheel').isHidden());
+ await mobile.screenshot({path:'screenshots/v123-draw-mobile.png'});await mobile.close();
  assert.deepEqual(errors,[]);console.log('V1.23 drawing, radial menu, history, landmark input, mode isolation and nonzero audio passed',peak);
 }finally{await browser.close();}

@@ -68,6 +68,31 @@ try {
     }
     await page.waitForFunction(() => document.querySelectorAll('.piano-keys button.on').length === 0, {}, { timeout: 10000 });
     assert.equal(await page.locator('.piano-keys button.on').count(), 0, 'stale camera releases notes');
+    // As one hand is obscured, MediaPipe may relabel the *visible* left
+    // hand as right. Replaying this observation must not retrigger a chord.
+    const occlusion = await page.evaluate(([rest, strike]) => {
+        const replay = window.__airHarpTest.pianoGestureReplay;
+        const status = document.querySelector('[data-p="gesture-status"]');
+        const snapshot = () => ({
+            events: Number(/事件 (\d+)/.exec(status.textContent)?.[1]),
+            held: Array.from(document.querySelectorAll('.piano-keys button.on'), b => b.dataset.midi),
+        });
+        const now = performance.now();
+        replay(rest, now - 120);
+        const idle = snapshot();
+        const chord = [strike[0], rest[1]];
+        replay(chord, now - 80);
+        const onset = snapshot();
+        replay([{...strike[0], id: 'right'}], now - 40);
+        const hidden = snapshot();
+        replay(chord, now);
+        return {idle, onset, hidden, returned:snapshot()};
+    }, [frame(0), frame(.18)]);
+    assert.equal(occlusion.onset.events - occlusion.idle.events, 5, 'five left fingers struck');
+    assert.ok(occlusion.onset.held.length > 0);
+    assert.deepEqual(occlusion.hidden, occlusion.onset, 'a single flipped label must not double the attack');
+    assert.deepEqual(occlusion.returned, occlusion.onset, 'reacquisition must preserve the original chord');
+    await page.waitForFunction(() => !document.querySelector('.piano-keys button.on'), {}, {timeout:10000});
     assert.deepEqual(errors, []);
     console.log('Synthetic landmarks drove polyphonic piano UI and stale-frame release; not hardware camera validation');
 }

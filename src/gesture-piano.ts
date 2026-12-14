@@ -1,3 +1,4 @@
+import {observationGapMs, selectHands, usableObservation} from './hand-identity.ts';
 import {pianoBlack} from './piano-model.ts';
 
 // Camera-relative input only: normalized image coordinates, not metric depth.
@@ -42,10 +43,15 @@ export function cameraToPiano(x:number,y:number,s:GestureSettings):CalibrationPo
  if(s.right<=s.left||s.bottom<=s.top)return null;return{x:(x-s.left)/(s.right-s.left),y:(y-s.top)/(s.bottom-s.top)};
 }
 // Keep the overlay's key geometry (.62 wide, .56 tall) in calibrated piano space.
-function whiteNotes(s:GestureSettings) {
- const white:number[]=[];
- for(let m=s.low;m<=s.high;m++) if(!pianoBlack(m)) white.push(m);
- return white;
+// One immutable lookup per range. Camera updates reuse it until a range or
+// octave command changes either bound (including in-place settings edits).
+let keyRange: {low:number;high:number;notes:readonly number[]}|undefined;
+function whiteNotes({low,high}:GestureSettings) {
+ if(keyRange && keyRange.low===low && keyRange.high===high) return keyRange.notes;
+ const notes:number[]=[];
+ for(let m=low;m<=high;m++) if(!pianoBlack(m)) notes.push(m);
+ keyRange={low,high,notes};
+ return notes;
 }
 function inside(p:CalibrationPoint|null):p is CalibrationPoint {
  return !!p && p.x>=0 && p.x<1 && p.y>=0 && p.y<=1;
@@ -65,7 +71,7 @@ type Finger={
  contact:CalibrationPoint|null; outsideSince:number|null;
 };
 type Track={at:number;palm:CalibrationPoint;fingers:Finger[]};
-const observationGapMs=180, lostHandMs=140, edgeGraceMs=65;
+const lostHandMs=140, edgeGraceMs=65;
 const fingerId=(hand:string,i:number)=>'hand'+hand+':'+i;
 
 // Small deviations are smoothed in *white key widths*, not screen pixels. A leap
@@ -84,46 +90,7 @@ function palmSize(h:GestureHand){
  return Math.hypot(palm.x-wrist.x,palm.y-wrist.y);
 }
 function usable(h:GestureHand) {
- return h.landmarks.length===21 && Number.isFinite(h.score) && h.score>=.5 &&
-  h.landmarks.every(p=>Number.isFinite(p.x)&&Number.isFinite(p.y)&&Number.isFinite(p.z)) &&
-  palmSize(h)>=.04;
-}
-function distance(a:CalibrationPoint,b:CalibrationPoint){
- return Math.hypot(a.x-b.x,a.y-b.y);
-}
-
-function selectHands(hands:readonly GestureHand[],tracks:Map<string,Track>,now:number) {
- const selected=new Map<string,GestureHand>();
- const candidates=hands.filter(usable);
- const l=tracks.get('left'), r=tracks.get('right');
- // If the classifier flips or duplicates labels but both previous palm
- // positions still have a unique nearby match, do not swap five note owners.
- // Near a crossing, position alone is ambiguous: trust the classifier instead.
- if(candidates.length===2 && l && r && now-Math.min(l.at,r.at)<=observationGapMs &&
-    candidates.every(h=>h.id==='left'||h.id==='right')){
-  const limit=Math.min(.14,distance(l.palm,r.palm)*.4);
-  const left=candidates.find(h=>distance(h.landmarks[9],l.palm)<limit);
-  const right=candidates.find(h=>distance(h.landmarks[9],r.palm)<limit);
-  if(left && right){
-   selected.set('left',left.id==='left'?left:{...left,id:'left'});
-   selected.set('right',right.id==='right'?right:{...right,id:'right'});
-   return selected;
-  }
- }
- for(const h of candidates){
-  const other=selected.get(h.id);
-  // Handedness is not a unique tracking ID. During a label collision prefer
-  // the continuing palm and let the absent hand use its normal dropout grace.
-  if(other){
-   const track=tracks.get(h.id);
-   if(track && now-track.at<=observationGapMs){
-    const dist=({x,y}:GesturePoint)=>Math.hypot(track.palm.x-x,track.palm.y-y);
-    if(dist(other.landmarks[9])<=dist(h.landmarks[9])) continue;
-   }else if(other.score>=h.score) continue;
-  }
-  selected.set(h.id,h);
- }
- return selected;
+ return usableObservation(h) && palmSize(h)>=.04;
 }
 
 export class GesturePiano {
@@ -180,7 +147,7 @@ export class GesturePiano {
   if(!Number.isFinite(now) || now<=this.lastFrame) return [];
   const previousFrame=this.lastFrame;
   this.lastFrame=now;
-  const out:GestureEvent[]=[],selected=selectHands(hands,this.tracks,now);
+  const out:GestureEvent[]=[],selected=selectHands(hands.filter(usable),this.tracks,now);
   for(const [id,track] of this.tracks){
    if(now-track.at>(selected.has(id)?observationGapMs:lostHandMs)) this.release(id,track,out);
   }

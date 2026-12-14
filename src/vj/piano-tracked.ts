@@ -29,7 +29,9 @@ export function createTrackedHand(side:'left'|'right'){
   group.visible=false;
 
   const positions=Array.from({length:21},()=>new T.Vector3());
-  const fingerIds=fingerTips.map((_,i)=>'hand'+side+':'+i);
+  const pinchId='hand'+side;
+  const fingerIds=fingerTips.map((_,i)=>pinchId+':'+i);
+  let linesDirty=true,bonesDirty=true;
   const jointScale:number[]=Array.from({length:21},(_,i)=>(fingerTips as readonly number[]).includes(i)?1.25:1);
   const axis=new T.Vector3(0,1,0),delta=new T.Vector3(),transform=new T.Object3D();
   const x=new T.Vector3(),y=new T.Vector3(),z=new T.Vector3(),matrix=new T.Matrix4();
@@ -50,8 +52,12 @@ export function createTrackedHand(side:'left'|'right'){
     const translucent=p?.gestureDisplay==='ghost';
     line.visible=p?.gestureDisplay!=='solid';
     palm.visible=bones.visible=translucent||!line.visible;
+    const pinch=p?.gesturePressed?.includes(pinchId);
     for(const [finger,tip] of fingerTips.entries()){
-      const id=fingerIds[finger],pressed=p?.gesturePressed?.includes(id);
+      // Pinch uses a single hand ID; the index finger selects the pitch.
+      // In desk/air modes each of the five fingers has its own source ID.
+      const id=finger===1&&pinch?pinchId:fingerIds[finger];
+      const pressed=p?.gesturePressed?.includes(id);
       const size=pressed?1.8:1.25;
       if(jointScale[tip]!==size){
         jointScale[tip]=size;
@@ -68,12 +74,23 @@ export function createTrackedHand(side:'left'|'right'){
       }
     }
 
+    // Render frames can outnumber camera frames. Compare *projected* values
+    // after snapping tips, since the key can move under an unchanged hand.
+    // A fresh object is not necessarily a new pose, nor is a reused object
+    // necessarily unchanged. Defer work on hidden layers until shown.
+    let changed=false;
     for(let i=0;i<21;i++){
-      const r=jointScale[i];
-      joints.setMatrixAt(i,matrix.makeScale(r,r,r).setPosition(positions[i]));
+      const r=jointScale[i],v=positions[i],offset=i*16,a=joints.instanceMatrix.array;
+      if(a[offset]===Math.fround(r)&&a[offset+12]===Math.fround(v.x)
+        &&a[offset+13]===Math.fround(v.y)&&a[offset+14]===Math.fround(v.z))continue;
+      joints.setMatrixAt(i,matrix.makeScale(r,r,r).setPosition(v));
+      changed=true;
     }
-    joints.instanceMatrix.needsUpdate=true;
-    if(line.visible){
+    if(changed){
+      joints.instanceMatrix.needsUpdate=true;
+      linesDirty=bonesDirty=true;
+    }
+    if(line.visible&&linesDirty){
       let i=0;
       for(const [a,b] of handEdges){
         const from=positions[a],to=positions[b];
@@ -81,10 +98,13 @@ export function createTrackedHand(side:'left'|'right'){
         edges.setXYZ(i++,to.x,to.y,to.z);
       }
       edges.needsUpdate=true;
+      linesDirty=false;
     }
 
     if(!palm.visible)return;
     bones.material=palm.material=translucent?ghost:solid;
+    if(!bonesDirty)return;
+    bonesDirty=false;
     palm.position.copy(positions[0]).add(positions[5]).add(positions[9]).add(positions[13]).add(positions[17]).multiplyScalar(.2);
     x.subVectors(positions[17],positions[5]);
     z.subVectors(positions[9],positions[0]);

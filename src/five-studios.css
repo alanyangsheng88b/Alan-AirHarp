@@ -1,0 +1,436 @@
+/* V1.38 • The five studios share the live nodes. No selectors in the
+   classic layout, no remounts, no changes to canvas pointer coordinates. */
+.shell.studio-workbench {
+  --rail: clamp(146px,11.5vw,188px);
+  --edge: clamp(12px,1.45vw,24px);
+  --accent: #8bdcff;
+  --chroma: #bcadff;
+  --surface: linear-gradient(135deg,#142950 0%,#101c3b 72%);
+  --primary: linear-gradient(110deg,#1e5bc8 0%,#5e43cd 50%,#8a28c8 100%);
+  --glow: inset 0 0 0 1px #b8dcff44,inset 0 1px 12px #bab1ff3d,0 3px 16px #382bd348;
+  --wave: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 660 88' preserveAspectRatio='none'%3E%3Cdefs%3E%3ClinearGradient id='w'%3E%3Cstop stop-color='%237e4fff' stop-opacity='0'/%3E%3Cstop offset='.27' stop-color='%237b46ff'/%3E%3Cstop offset='.52' stop-color='%2300b7ff'/%3E%3Cstop offset='.76' stop-color='%235755f7'/%3E%3Cstop offset='1' stop-color='%237e4fff' stop-opacity='0'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath fill='url(%23w)' opacity='.24' d='M0 15Q160 -32 237 25T415 40T660 30Q500 120 403 55T212 47T0 15Z'/%3E%3Cg stroke='url(%23w)' fill='none'%3E%3Cpath d='M0 4C170 -21 178 101 320 52S488 6 660 79'/%3E%3Cpath opacity='.5' d='M0 44C161 -25 191 110 322 47S493 17 660 69'/%3E%3Cpath opacity='.35' d='M0 23C161 1 191 82 322 49S492 -14 660 52'/%3E%3C/g%3E%3C/svg%3E");
+  max-width: 1960px;
+  min-height: 100dvh;
+  padding-inline: max(var(--edge),env(safe-area-inset-left)) max(var(--edge),env(safe-area-inset-right));
+  font-family: Inter,-apple-system,BlinkMacSystemFont,"PingFang SC","Noto Sans SC",sans-serif;
+}
+html[data-alan-theme=dark] .studio-workbench {
+  --alan-bg: #070c1d;
+  --alan-surface: #0d1730;
+  --alan-raised: #152547;
+  --alan-text: #eff4ff;
+  --alan-muted: #b1c3e2;
+  --alan-line: #2b416c;
+  --alan-accent: #9acbff;
+  background: radial-gradient(ellipse at 26% 0%,#26378036,transparent 52%),var(--alan-bg);
+}
+html[data-alan-theme=light] .studio-workbench {
+  --accent: #1557a5;
+  --chroma: #5d39a8;
+  --surface: linear-gradient(140deg,#fff,#e6edff);
+  --glow: 0 3px 12px #3e379a32;
+}
+.studio-workbench :is(a,button,summary,[role=separator]):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.studio-workbench :is(.studio-nav a,.studio-modes button,.studio-actions button,.top-actions button) {
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+.studio-workbench .topbar {
+  height: auto;
+  min-height: 72px;
+  padding-block: 10px;
+  gap: 12px;
+  background: var(--wave) no-repeat 41% 50% / 42% 100%;
+}
+.studio-workbench .brand { gap: 11px }
+.studio-workbench .brand .mark {
+  position: relative;
+  height: 43px;
+  width: 43px;
+  font: 800 27px/1 system-ui,sans-serif;
+  letter-spacing: -1px;
+  border-radius: 12px;
+  border-color: #8b9dff;
+  color: #fafaff;
+  background: linear-gradient(142deg,#7751ea,#0b1332 62%);
+  box-shadow: inset 0 0 7px #a1b9ff80,0 0 15px #6239e64a;
+}
+.studio-workbench .brand .mark span { position:absolute; top:5px; right:5px; font-size:9px }
+.studio-workbench .brand h1 { color: var(--alan-text); margin: 4px 0 0; font-size: 21px; letter-spacing: .8px }
+.studio-workbench .brand h1 span { color: inherit }
+.studio-workbench .brand .eyebrow { letter-spacing: 1.2px }
+.studio-workbench .top-actions { gap: 8px }
+.studio-workbench .top-actions button { min-height: 38px; padding: 8px 13px; border-radius: 9px }
+.studio-workbench .top-actions button.primary {
+  background: var(--primary);
+  box-shadow: var(--glow);
+  border-color: #9990ff;
+  color: white;
+}
+
+/* Position the splitter at the percentage of .layout measured by the
+   existing mouse/keyboard resize handler, not a percentage of the stage. */
+.studio-workbench .layout {
+  padding: 12px 0;
+  row-gap: 12px;
+}
+.studio-workbench .layout > :is(.stage-panel,.control-panel,.studio-nav) { min-width: 0 }
+.studio-workbench .layout .stage-panel {
+  position: static;
+  display: flex;
+  flex-direction: column;
+}
+.studio-workbench .stage-panel > .stage-wrap { width: 100% }
+.studio-workbench .stage-panel > .global-vj-controls { order: 1; margin: 10px 0 0 }
+.studio-workbench .stage-panel > .av-panel { order: 2 }
+.studio-workbench .control-panel {
+  scroll-margin-top: 10px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--alan-line) transparent;
+}
+/* The focusable inspector toggle lives outside the inspector. */
+.studio-workbench:has(.studio-inspector-toggle) .control-panel:has(#control-body.collapsed) { display: none }
+.studio-workbench .control-panel .panel-heading {
+  background: var(--surface);
+  padding: 11px 14px;
+}
+.studio-workbench .panel-heading button { width: 38px; height: 38px }
+.studio-workbench #control-body > details:not(.sd-lab) > summary {
+  min-height: 36px;
+  padding-block: 10px;
+  font-size: 12px;
+  cursor: pointer;
+}
+.studio-workbench #control-body > details[open] > summary { color: var(--accent) }
+.studio-workbench :is(.control-panel,.studio-sound-host) :is(input,select,canvas,button) { max-width: 100% }
+.studio-workbench :is(.control-panel,.studio-sound-host) :is(.sd-body,.sd-row,.sd-v16-top,.sd-library,.sd-advanced,.sd-module) {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.studio-workbench .studio-sound-host > .sd-lab:not(.sd-desk-open) { overflow-x: auto }
+.studio-workbench .studio-sound-host .sd-lab > summary { padding-block: 8px; font-size: 14px }
+.studio-workbench .studio-sound-host .sd-presets { grid-template-columns: repeat(auto-fit,minmax(min(100%,100px),1fr)) }
+.studio-workbench .studio-sound-host .sd-presets button { gap: 5px; font-size: 12px }
+.studio-workbench .studio-sound-host .sd-presets svg { color: var(--accent) }
+
+@media (min-width:1051px) {
+  body:not(.airharp-immersive):not(.airharp-record) .studio-workbench .layout.sd-layout {
+    --stage: clamp(410px,calc(var(--sd-split) - var(--rail) - 15px),calc(100% - var(--rail) - 335px));
+    grid-template-columns: var(--rail) minmax(0,var(--stage)) 10px minmax(0,1fr);
+    column-gap: 5px;
+  }
+  .studio-workbench .layout > .sd-splitter {
+    height: min(77dvh,850px);
+    background: linear-gradient(var(--chroma),var(--chroma)) center / 3px 38px no-repeat,
+                linear-gradient(var(--alan-line),var(--alan-line)) center / 1px 100% no-repeat;
+  }
+  .studio-workbench .layout > .sd-splitter:hover { background-color: var(--alan-raised) }
+  .studio-workbench .layout > .control-panel {
+    position: sticky;
+    top: 10px;
+    max-height: calc(100dvh - 96px);
+  }
+  /* Piano and DAW have their own instrument strips and inspector. */
+  body:not(.airharp-immersive):not(.airharp-record) .studio-workbench:is([data-studio-tool=piano],[data-studio-tool=rhythm],[data-studio-tool=anatomy]) .layout.sd-layout,
+  body:not(.airharp-immersive):not(.airharp-record) .studio-workbench .layout.sd-layout:has(#control-body.collapsed) {
+    grid-template-columns: var(--rail) minmax(0,1fr);
+  }
+  .studio-workbench:is([data-studio-tool=piano],[data-studio-tool=rhythm],[data-studio-tool=anatomy]) .layout > .control-panel {
+    position: static;
+    grid-column: 2;
+    max-height: none;
+  }
+  .studio-workbench:is([data-studio-tool=piano],[data-studio-tool=rhythm],[data-studio-tool=anatomy]) .sd-splitter,
+  .studio-workbench .layout:has(#control-body.collapsed) .sd-splitter { display: none }
+}
+
+/* Primary destinations. An original wave motif, not a fake monitor or meter. */
+.studio-workbench .studio-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  margin-right: 7px;
+  padding: 7px;
+  border: 1px solid var(--alan-line);
+  border-radius: 13px;
+  background: var(--alan-surface);
+}
+.studio-workbench .studio-nav a,
+.studio-workbench .studio-actions button,
+.studio-workbench .stage-panel .mode-tabs.studio-modes button {
+  display: flex;
+  box-shadow: none;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  gap: 8px;
+  line-height: 1.3;
+  text-decoration: none;
+  color: var(--alan-text);
+  background: var(--surface);
+  border: 1px solid var(--alan-line);
+  border-radius: 9px;
+  padding: 9px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.studio-workbench .studio-nav a {
+  justify-content: flex-start;
+  min-height: 51px;
+  padding-inline: clamp(8px,.82vw,17px);
+  background: transparent;
+  border-color: transparent;
+}
+.studio-workbench :is(.studio-nav,.studio-actions,.studio-modes) svg { flex: none; color: var(--accent) }
+.studio-workbench .studio-nav a:nth-child(even) svg { color: var(--chroma) }
+/* A legacy mode can stay marked .active while a different tool owns the stage.
+   Reset only its visual paint, never the responsive type or touch target. */
+.studio-workbench .stage-panel .mode-tabs.studio-modes button.active[data-studio-active=false] {
+  background: var(--surface);
+  color: var(--alan-text);
+  border-color: var(--alan-line);
+  box-shadow: none;
+}
+.studio-workbench .studio-nav a[aria-current=page],
+.studio-workbench .stage-panel .mode-tabs.studio-modes button[data-studio-active=true] {
+  color: #fff;
+  background: var(--primary);
+  border-color: #a59eff;
+  box-shadow: var(--glow);
+}
+.studio-workbench .studio-nav a[aria-current=page] svg,
+.studio-workbench .studio-modes button[data-studio-active=true] svg { color: #fff }
+.studio-workbench .studio-nav a:active { transform: scale(.98) }
+@media (min-width:1051px) {
+  .studio-workbench .studio-nav {
+    position: sticky;
+    top: 10px;
+    min-height: min(85dvh,880px);
+    background: var(--wave) center 86% / 165% 106px no-repeat,
+                radial-gradient(ellipse at 26% 95%,#4947ec4a,transparent 46%),var(--alan-surface);
+  }
+}
+.studio-workbench .studio-context {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 10px;
+  scroll-margin-top: 10px;
+}
+.studio-workbench .studio-context > div:first-child {
+  display: grid;
+  grid-template-columns: auto auto;
+  align-items: center;
+  column-gap: 10px;
+}
+.studio-workbench .studio-kicker {
+  grid-column: 2;
+  grid-row: 1;
+  color: var(--accent);
+  font: 700 10px/1.3 Inter,system-ui,sans-serif;
+  letter-spacing: .14em;
+}
+.studio-workbench .studio-context h2 { font-size: 20px; letter-spacing: .05em; margin: 2px 0 0 }
+.studio-workbench .studio-context p { grid-column: 1/-1; font-size: 12px; color: var(--alan-muted); margin: 4px 0 0 }
+.studio-workbench .studio-actions { display: flex; align-items: center; gap: 6px }
+.studio-workbench .studio-actions:has(.studio-camera-status:not([hidden])) {
+  display: grid;
+  grid-template-columns: auto auto;
+  row-gap: 4px;
+}
+.studio-workbench .studio-actions .studio-camera-status {
+  grid-column: 1 / -1;
+  text-align: right;
+  font-size: 11px;
+  line-height: 1.35;
+  color: var(--alan-muted);
+}
+.studio-workbench[data-camera-state=live] .studio-actions .studio-camera-status { color: var(--accent) }
+.studio-workbench .studio-actions button { min-height: 40px; font-size: 12px }
+.studio-workbench .studio-actions .studio-camera,
+.studio-workbench .studio-actions button[aria-expanded=true] {
+  border-color: color-mix(in srgb,var(--accent),var(--alan-line) 50%);
+  color: var(--accent);
+}
+.studio-workbench .studio-actions .studio-camera[aria-pressed=true] { border-color: #28b890; color: #55e8ba }
+html[data-alan-theme=light] .studio-workbench .studio-actions .studio-camera[aria-pressed=true] { color: #006549 }
+.studio-workbench .stage-panel .mode-tabs.studio-modes {
+  display: flex;
+  min-height: 0;
+  padding: 0;
+  margin: 0 0 9px;
+  border: 0;
+  gap: 7px;
+}
+.studio-workbench .stage-panel .mode-tabs.studio-modes button {
+  flex: 1 1 0;
+  min-height: 45px;
+  white-space: normal;
+}
+.studio-workbench :is(.stage-footer,.first-play-rail) button { min-height: 36px }
+.studio-workbench .first-play-rail button,
+.studio-workbench .stage-footer .toolset button.active {
+  border-color: var(--alan-line);
+  color: var(--alan-text);
+  background: var(--surface);
+}
+.studio-workbench .first-play-rail #quick-play,
+.studio-workbench .stage-footer .toolset button.active {
+  color: var(--accent);
+  border-color: color-mix(in srgb,var(--accent),var(--alan-line) 46%);
+}
+.studio-workbench .first-play-rail span { font-size: 12px }
+.studio-workbench .first-play { padding: 10px; background: var(--surface) }
+.studio-workbench .stage-footer { margin-top: 9px; gap: 6px }
+.studio-workbench .stage-wrap:not(.paper-stage) {
+  border-color: #415a96;
+  box-shadow: 0 8px 24px #02051938;
+}
+.studio-workbench .stage-heading { left: 15px; top: 15px }
+.studio-workbench .stage-heading strong { font-size: clamp(16px,1.6vw,22px) }
+.studio-workbench .stage-kicker { font-size: 9px; margin-bottom: 7px; letter-spacing: .14em }
+
+/* The external piano/VJ studio and relocated sound lab own the central
+   surface. Keep the legacy canvases alive but out of layout and hit testing.
+   Anatomy deliberately remains a rhythm workspace inside #stage-wrap. */
+.studio-workbench:is([data-studio-tool=piano],[data-studio-tool=vj],[data-studio-tool=sound],[data-studio-tool=library])
+  .stage-panel > :is(.first-play-rail,.first-play,.stage-wrap,.stage-footer,.global-vj-controls) { display: none }
+.studio-workbench:is([data-studio-tool=rhythm],[data-studio-tool=anatomy]) .stage-panel > .first-play { display: none }
+body:is(.airharp-immersive,.airharp-record) .studio-workbench :is(.studio-nav,.studio-context,.studio-modes,.first-play-rail,.first-play) { display: none }
+
+@media (hover:hover) {
+  .studio-workbench .studio-nav a:hover,
+  .studio-workbench .studio-actions button:hover,
+  .studio-workbench .stage-panel .mode-tabs.studio-modes button:hover {
+    border-color: var(--accent);
+    box-shadow: inset 0 0 12px #6198ff33;
+  }
+}
+
+@media (max-width:1050px) {
+  body:not(.airharp-immersive):not(.airharp-record) .studio-workbench .layout.sd-layout {
+    grid-template-columns: minmax(0,1fr);
+    gap: 10px;
+  }
+  .studio-workbench .layout > .sd-splitter { display: none }
+  .studio-workbench .layout > .control-panel { max-height: none; overflow-y: visible }
+  .studio-workbench .studio-nav {
+    display: grid;
+    grid-template-columns: repeat(5,minmax(0,1fr));
+    padding: 4px;
+    margin-right: 0;
+    gap: 4px;
+  }
+  .studio-workbench .studio-nav a { justify-content: center; padding: 6px 2px; min-height: 44px }
+  .studio-workbench .topbar { min-height: 62px; background-size: 30% 100% }
+  .studio-workbench .top-actions button { min-height: 42px }
+  .studio-workbench :is(.stage-footer,.first-play-rail,.studio-actions) button { min-height: 44px }
+}
+@media (max-width:700px) {
+  .shell.studio-workbench { --edge: 9px }
+  .studio-workbench .topbar { background: none; padding-block: 7px; gap: 6px }
+  .studio-workbench .brand { gap: 7px }
+  .studio-workbench .brand .mark { height: 34px; width: 34px; border-radius: 9px; font-size: 21px }
+  .studio-workbench .brand .mark span { right: 4px; top: 4px; font-size: 7px }
+  .studio-workbench .brand h1 { font-size: 17px }
+  .studio-workbench .brand .eyebrow { font-size: 8px; letter-spacing: .5px }
+  .studio-workbench .top-actions { gap: 5px }
+  .studio-workbench .top-actions button { padding: 8px; font-size: 11px }
+  .studio-workbench .studio-nav a { flex-direction: column; font-size: 11px; gap: 4px }
+  .studio-workbench .studio-context { gap: 6px; margin-bottom: 7px }
+  .studio-workbench .studio-context h2 { font-size: 17px; margin: 0 }
+  .studio-workbench .studio-context p { margin-top: 2px; font-size: 11px }
+  .studio-workbench .studio-kicker { display: none }
+  .studio-workbench .studio-actions button { font-size: 11px; padding: 6px; gap: 5px }
+  .studio-workbench .stage-panel .mode-tabs.studio-modes { gap: 4px; flex-wrap: nowrap }
+  .studio-workbench .stage-panel .mode-tabs.studio-modes button { padding: 5px 2px; gap: 4px; font-size: 12px }
+  .studio-workbench .studio-modes button svg { width: 17px; height: 17px }
+  .studio-workbench .first-play-rail { grid-template-columns: minmax(0,1fr) auto auto; gap: 4px }
+  .studio-workbench .first-play-rail span { grid-column: auto; font-size: 11px; min-height: 0 }
+  .studio-workbench .first-play-rail button { padding: 4px 8px; font-size: 11px }
+  .studio-workbench .stage-heading { max-width: 52% }
+  .studio-workbench .stage-heading p { font-size: 10px; line-height: 1.4 }
+  .studio-workbench .stage-kicker { font-size: 8px }
+  .studio-workbench .stage-footer :is(.toolset,.stage-utils) { width: 100%; gap: 4px }
+  .studio-workbench .stage-footer :is(.toolset,.stage-utils) button { flex: 1 1 auto; padding: 5px }
+}
+/* Keep onboarding complementary to the live controls on compact stages.
+   A resizable inspector can make a desktop stage as narrow as a phone. */
+.studio-workbench[data-studio=gesture]:not([data-studio-tool=draw]) .stage-wrap {
+  container: strings / inline-size;
+}
+@container strings (max-width: 555px) {
+  .studio-workbench .stage-wrap .stage-heading { inset: 70px 12px auto; max-width: none }
+  .studio-workbench .stage-wrap .stage-heading :is(.stage-kicker,p) { display: none }
+  .studio-workbench .stage-wrap[data-empty-strings=true] .touch-hint { display: none }
+}
+@media (max-width:540px) {
+  .studio-workbench .first-play {
+    display: grid;
+    grid-template-columns: minmax(0,1fr) auto;
+    gap: 7px;
+    padding: 8px;
+  }
+  .studio-workbench .first-play-actions { display: grid; gap: 3px; margin: 0 }
+  .studio-workbench .first-play-actions button { padding: 5px 9px; min-width: 78px }
+  .studio-workbench .first-play-rail:has(+ .first-play:not([hidden])) { grid-template-columns: minmax(0,1fr) auto }
+  .studio-workbench .first-play-rail:has(+ .first-play:not([hidden])) #first-play-open { display: none }
+}
+@media (pointer:coarse) {
+  .studio-workbench :is(.studio-nav a,.studio-actions button,.top-actions button,.studio-modes button,.panel-heading button) {
+    min-height: 44px;
+  }
+}
+@media (max-width:460px) {
+  .studio-workbench .studio-context { flex-wrap: nowrap }
+  .studio-workbench .studio-context p { display: none }
+  .studio-workbench .studio-nav { gap: 2px }
+  .studio-workbench .studio-nav a { font-size: 11px }
+  .studio-workbench .stage-panel .mode-tabs.studio-modes button { flex-direction: column }
+}
+@media (max-width:360px) {
+  .studio-workbench .brand h1 { font-size: 15px }
+  .studio-workbench .studio-actions button { font-size: 10px }
+  .studio-workbench .studio-nav a { font-size: 10px }
+  .studio-workbench .studio-context h2 { font-size: 15px }
+  .studio-workbench .studio-actions svg { display: none }
+}
+@media (orientation:landscape) and (max-height:540px) {
+  .studio-workbench .topbar { min-height: 0; padding-block: 3px }
+  .studio-workbench .layout { padding-top: 5px }
+  .studio-workbench .studio-nav a { min-height: 38px; flex-direction: row; font-size: 11px; gap: 4px }
+  .studio-workbench .studio-context :is(.studio-kicker,p) { display: none }
+  .studio-workbench .studio-context h2 { font-size: 16px }
+  .studio-workbench .studio-context { margin-bottom: 5px }
+  .studio-workbench .first-play-rail button,
+  .studio-workbench .stage-panel .mode-tabs.studio-modes button,
+  .studio-workbench .studio-actions button { min-height: 38px; padding-block: 5px }
+}
+@media (prefers-reduced-motion:reduce) {
+  .studio-workbench :is(.studio-nav a,.studio-actions button,.studio-modes button,.top-actions button) {
+    transition: none;
+    transform: none;
+  }
+}
+@media (forced-colors:active) {
+  .studio-workbench .studio-nav a[aria-current=page],
+  .studio-workbench .studio-modes button[data-studio-active=true] { outline: 2px solid Highlight; outline-offset: -3px }
+}
+
+/* Empty project is unchanged until the player chooses a real demo. */
+.studio-workbench .studio-empty-starter { display: none }
+.studio-workbench[data-studio-tool="harp"] #stage-wrap[data-empty-strings="true"] .studio-empty-starter {
+  position:absolute; z-index:6; inset:50% auto auto 50%; transform:translate(-50%,-50%);
+  display:grid; gap:.26rem; min-height:48px; width:max-content; max-width:calc(100% - 28px);
+  padding:.7rem 1.05rem; text-align:center; color:#f5efff; background:#29224f;
+  border:1px solid #a18aea; border-radius:.8rem; box-shadow:0 0 25px #7942ff35;
+}
+.studio-workbench .studio-empty-starter b { font-size:14px; }
+.studio-workbench .studio-empty-starter small { color:#d5c8f1;font-size:11px; }
+.studio-workbench .studio-empty-starter:hover { background:#3a2c6d; }
+.studio-workbench .studio-empty-starter:focus-visible { outline:2px solid #78d9ff;outline-offset:3px; }

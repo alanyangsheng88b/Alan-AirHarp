@@ -29,3 +29,32 @@ test('V1.21 maximum speed minimum-radius ball hits a fixed string on portrait an
   assert.equal(hits,1);assert.ok(b.balls[0].v.y<0);
  }
 });
+
+test('ball broad phase follows deformed strings and edits even within a hit callback',()=>{
+ for(const aspect of [.48,2.1]){
+  const model=new HarpModel(),s=model.add({x:.1,y:.5},{x:.9,y:.5},60)!;
+  model.setPhysics('elastic');
+  const stage=new BallStage();
+  stage.gravity=stage.friction=0;
+  stage.current.speed=1.2;
+  stage.current.size=.008;
+  stage.moveEmitter({x:.5,y:.49});
+  stage.spawn();
+  stage.spawn();
+  const hits:number[]=[];
+  stage.step(1/240,aspect,[s],(_s,_v,point)=>{
+   hits.push(point.y);
+   elasticImpulse(s,.5,1);
+   const moved=curvePoints(s)[12].y;
+   assert.ok(moved>.51);
+   stage.balls[1].p.y=moved-.01;
+  });
+  assert.equal(hits.length,2);
+  assert.ok(hits[1]>hits[0]+.01);
+  s.a.y=s.b.y=.7;
+  stage.clear();
+  stage.moveEmitter({x:.5,y:.69});stage.spawn();
+  stage.step(1/240,aspect,[s],(_s,_v,p)=>hits.push(p.y));
+  assert.equal(hits[2],.7);
+ }
+});
