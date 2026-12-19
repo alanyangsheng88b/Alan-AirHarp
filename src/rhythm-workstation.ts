@@ -1,12 +1,20 @@
+import {RhythmPulse,paintPulse} from './rhythm-pulse.ts';
+import type {VisualEventBus} from './vj/audio-reactive.ts';
+import './rhythm-pulse.css';
 import type {RhythmProject} from './rhythm-lab';
 import {laneBounds,laneValue} from './daw-model.ts';
 import {channelColors,deskPoint,drumPads,laneOverview,tapTempo,type DrumPad} from './rhythm-workstation-model.ts';
 import './rhythm-workstation.css';
+import {StepGrid,type StepHost} from './rhythm-step-grid';
+import './rhythm-step-grid.css';
+import {beatTemplates,captureTemplate,customTemplateKey,maxCustomTemplates,readCustomTemplates,type BeatTemplate} from './rhythm-template.ts';
 
 type Param='volume'|'pan'|'cutoff';
 type Data={project:RhythmProject;track:number;clip:number;editBar:number;steps:number;bpm:number;at:number;playing:boolean};
 type Host={
  data:()=>Data;
+ events:VisualEventBus;
+ audioTime:()=>number;
  label:(i:number)=>string;
  action:(name:string)=>void;
  select:(i:number,at?:number)=>void;
@@ -14,8 +22,14 @@ type Host={
  mix:(track:number,key:'mute'|'solo'|'volume',value?:number)=>void;
  pad:(sound:DrumPad,velocity:number,write:boolean)=>void;
  key:(param:Param,at:number,value:number)=>void;
+ canUndo:StepHost["canUndo"];canRedo:()=>boolean;
+ context:StepHost["context"];
+ preview:(template?:BeatTemplate)=>void;
+ applyTemplate:(template:BeatTemplate)=>string;
+ stroke:StepHost["stroke"];
 };
 const paths:Record<string,string>={
+ beatUndo:'M8 5 3 10l5 5M4 10h10a6 6 0 0 1 0 12',listen:'M6 3 21 12 6 21Z',
  studio:'M3 4h7v6H3zM14 4h7v6h-7zM3 14h7v6H3zM14 14h7v6h-7z',
  performance:'M4 12a8 8 0 1 0 16 0a8 8 0 1 0-16 0M12 12l4-4M12 2v3M2 12h3M19 12h3',
  arrange:'M3 4h9v4H3zM14 4h7v4h-7zM3 11h5v3H3zM10 11h11v3H10zM3 17h12v3H3z',
@@ -48,6 +62,10 @@ export class RhythmWorkstation{
  private host:Host;
  private root:HTMLElement;
  private first=0;
+ private pulse:RhythmPulse;
+ private pulseMask=0;
+ private reduced=matchMedia('(prefers-reduced-motion: reduce)');
+ private pads:HTMLElement[];
  private taps:number[]=[];
  private lastSync=-Infinity;
  private signature='';
@@ -55,11 +73,13 @@ export class RhythmWorkstation{
  private rows:ReturnType<typeof laneOverview>=[];
  private param:Param='volume';
  private writing=false;
+ private beats:StepGrid;
  private strips:HTMLElement[];
  private lanes:HTMLElement[];
  private tool=(name:string)=>this.root.querySelector<HTMLElement>('[data-rw="'+name+'"]')!;
  constructor(root:HTMLElement,nav:HTMLElement,host:Host){
   this.root=root;this.host=host;
+  this.pulse=new RhythmPulse(host.events);
   const top=document.createElement('button');
   top.type='button';top.dataset.workspace='studio';top.onclick=()=>host.action('studio');nav.prepend(top);
   const sections=[['studio','编曲工作台'],['performance','节奏演奏'],['arrange','片段编排'],['notes','片段音符'],['automation','自动化'],['mixer','混音台'],['vj','视觉同步'],['anatomy','声音解剖'],['sound','合成器']];
@@ -70,7 +90,11 @@ export class RhythmWorkstation{
   const panel=document.createElement('div');panel.className='rw-desk';
   panel.innerHTML=`
    <div class="rw-project rw-surface">
-    <strong>${icon('anatomy')}音乐节拍</strong>
+    <button type="button" data-rw="listen">${icon('listen')}<span>听节奏</span></button>
+    <button type="button" data-rw="beatJump">点格子 ↓</button>
+    <label class="rw-top-speed" for="airharp-rw-bpm">速度 <input id="airharp-rw-bpm" type="number" min="30" max="240" inputmode="numeric" data-rw="bpm" aria-label="音乐速度 BPM"> <abbr title="每分钟拍数，越大越快">BPM</abbr></label>
+    <button type="button" data-rw="slower" aria-label="慢 5 BPM">−5</button><button type="button" data-rw="faster" aria-label="快 5 BPM">+5</button>
+    <button type="button" data-rw="stop">停止</button><button type="button" data-rw="template-jump">选择节奏</button><button type="button" data-rw="performHarp">去光弦弹奏</button>
     <button type="button" data-rw="demo" title="替换节拍工程，支持撤销">${icon('load')}载入示例 · 8 小节</button>
     <span data-rw="summary"></span>
     ${button('save','保存节拍工程','save',true)}${button('load','读取节拍工程','load',true)}${button('export','导出 MIDI','export')}
@@ -80,14 +104,18 @@ export class RhythmWorkstation{
     ${six.map(i=>`<div class="rw-lane"><button type="button" class="rw-part" data-rw-row="${i}"></button><button type="button" data-rw-mute>M</button><button type="button" data-rw-solo>S</button></div>`).join('')}
    </div>
    <section class="rw-pads rw-surface">
-    <header><b>${icon('studio')}鼓垫</b><button type="button" data-rw="write" aria-pressed="false" title="开启后，点鼓垫将节拍写入当前轨道">录入当前轨</button></header>
+    <header><b>${icon('studio')}<span data-rw="padMode">鼓垫 · 试听</span></b><button type="button" data-rw="write" aria-pressed="false" title="开启后，点鼓垫将节拍写入当前轨道">录入当前轨</button></header>
     <div class="rw-pad-grid">${drumPads.map((pad,i)=>`<button type="button" data-rw-pad="${pad}" style="--tone:${padColors[i]}" aria-label="${padNames[i]}">${icon(pad)}<span>${padNames[i]}</span></button>`).join('')}</div>
    </section>
    <aside class="rw-side">
     <div class="rw-tempo rw-surface"><header><b>${icon('performance')}节拍与速度</b><button type="button" data-rw="metro" aria-pressed="false">节拍器</button></header>
-     <div class="rw-settings"><label>速度 BPM<input type="number" min="30" max="240" data-rw="bpm"></label>
+     <div class="rw-settings"><label>工作深度<select data-rw="depth"><option value="simple">简单 · 8 格</option><option value="pro">专业 · 16 格</option></select></label>
       <label>拍号<select data-rw="meter"></select></label><label>摇摆 <output data-rw="swingText"></output><input type="range" min="0" max="45" data-rw="swing"></label></div>
      <button type="button" data-rw="tap">${icon('clap')}点击测速 · TAP</button>
+     <button type="button" data-rw="loop" aria-pressed="false">重复播放</button>
+     <button type="button" data-rw="redo">重做</button>
+     <label data-rw="pro-subdivision" hidden>工程细分（每个拍号单位）<select data-rw="subdivision">${[1,2,3,4,6,8].map(v=>'<option value="'+v+'">'+v+' 格</option>').join('')}</select></label>
+     <div class="rw-template"><label>节奏模板<select data-rw="template">${beatTemplates.map(t=>'<option value="'+t.id+'">'+t.name+' · '+t.bpm+' BPM</option>').join('')}</select></label><button type="button" data-rw="audition-template" aria-pressed="false">试听模板</button><button type="button" data-rw="apply-template">添加到本小节</button><label>模板名称<input data-rw="template-name" maxlength="32" autocomplete="off" placeholder="给自己的节奏命名"></label><button type="button" data-rw="save-template">保存本小节为模板</button><output class="rw-template-note" data-rw="template-note" aria-live="polite">试听不写入工程</output></div>
     </div>
     <section class="rw-mini-mix rw-surface">
      <header><b>${icon('mixer')}轨道混音器</b><button type="button" data-rw="mixer">全部 10 轨 ↗</button></header>
@@ -100,12 +128,53 @@ export class RhythmWorkstation{
     </section>
    </aside>`;
   root.append(panel);
+  const templateSelect=this.tool('template') as HTMLSelectElement,templateName=this.tool('template-name') as HTMLInputElement;
+  const templateNote=this.tool('template-note');
+  let custom:BeatTemplate[]=[];
+  try{custom=readCustomTemplates(localStorage.getItem(customTemplateKey));}
+  catch{templateNote.textContent='本机存储不可用；仍可使用预设。';}
+  const refreshTemplates=(selected?:string)=>{
+   templateSelect.querySelector('optgroup')?.remove();
+   if(custom.length){const group=document.createElement('optgroup');group.label='我的模板';
+    for(const t of custom){const option=document.createElement('option');option.value=t.id;option.textContent=t.name+' · '+t.bpm+' BPM · '+t.meter;group.append(option);}
+    templateSelect.append(group);}
+   if(selected)templateSelect.value=selected;
+  };
+  refreshTemplates();
+  const chosen=()=>[...beatTemplates,...custom].find(t=>t.id===templateSelect.value)??beatTemplates[0];
+  this.tool('save-template').onclick=()=>{
+   const name=templateName.value.trim(),existing=custom.find(t=>t.name===name);
+   if(!existing&&custom.length>=maxCustomTemplates){templateNote.textContent='本机最多保存 '+maxCustomTemplates+' 个模板；可选取旧模板更新。';return;}
+   const state=host.data(),bar=state.playing?Math.floor(state.at):state.editBar;
+   const {template,reason}=captureTemplate(state.project,bar,name,existing?.id??('custom:'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,10)));
+   if(!template){templateNote.textContent=reason;return;}
+   const next=existing?custom.map(t=>t.id===existing.id?template:t):[...custom,template];
+   try{localStorage.setItem(customTemplateKey,JSON.stringify(next));}
+   catch{templateNote.textContent='未保存：本机存储不可用或空间不足。';return;}
+   host.preview();custom=next;refreshTemplates(template.id);
+   templateNote.textContent=(existing?'已更新':'已保存')+'「'+template.name+'」。刷新后仍在「我的模板」。';
+  };
+  this.tool('depth').onchange=e=>{const pro=(e.target as HTMLSelectElement).value==='pro';this.beats.setResolution(pro?16:8);this.tool('pro-subdivision').hidden=!pro;};
+  this.tool('subdivision').onchange=e=>{host.value('subdivision',(e.target as HTMLSelectElement).value);this.refresh();};
+  this.tool('template').onchange=()=>{host.preview();const t=chosen();templateName.value=t.id.startsWith('custom:')?t.name:'';templateNote.textContent=t.id.startsWith('custom:')?'本机模板，可试听或添加后编辑；同名保存会更新。':'试听不写入工程';};
+  this.tool('template-jump').onclick=()=>{const el=this.tool('template');el.scrollIntoView({block:'center',behavior:'instant'});el.focus({preventScroll:true});};
+  this.tool('audition-template').onclick=()=>{const button=this.tool('audition-template');host.preview(button.getAttribute('aria-pressed')==='true'?undefined:chosen());};
+  this.tool('apply-template').onclick=()=>{this.tool('template-note').textContent=host.applyTemplate(chosen());this.refresh();};
+  for(const [key,d] of [['slower',-5],['faster',5]] as const)this.tool(key).onclick=()=>{host.value('bpm',String(Math.max(30,Math.min(240,Math.round(host.data().bpm)+d))));this.refresh();};
+  for(const [button,action] of [['stop','stop'],['redo','beatRedo'],['loop','loop']] as const)this.tool(button).onclick=()=>{host.action(action);this.refresh();};
+  panel.addEventListener('keydown',e=>{
+   if(e.defaultPrevented||!(e.metaKey||e.ctrlKey)||e.altKey||e.key.toLowerCase()!=='z'||(e.target as Element).closest('input,select,textarea,[contenteditable]'))return;
+   e.preventDefault();e.stopPropagation();host.action(e.shiftKey?'beatRedo':'beatUndo');this.refresh();
+  });
+  this.tool('performHarp').onclick=()=>this.root.dispatchEvent(new CustomEvent('airharp-perform-with-beat',{bubbles:true}));
+  this.beats=new StepGrid(panel,host,icon);
   const header=root.querySelector('.rl-piano-panel header')!;
   const tools=document.createElement('div');tools.className='rw-note-tools';
   tools.innerHTML='<button type="button" data-rw="note">＋ 音符</button><button type="button" data-rw="clip">转片段</button>';
   header.append(tools);
   this.lanes=Array.from(panel.querySelectorAll<HTMLElement>('.rw-lane'));
   this.strips=Array.from(panel.querySelectorAll<HTMLElement>('.rw-strip'));
+  this.pads=drumPads.map(pad=>panel.querySelector<HTMLElement>('[data-rw-pad="'+pad+'"]')!);
   const meter=this.tool('meter') as HTMLSelectElement;
   for(const opt of root.querySelectorAll('#rl-meter option'))meter.append(opt.cloneNode(true));
   for(const key of ['meter','bpm','swing']){
@@ -121,6 +190,8 @@ export class RhythmWorkstation{
   };
   this.tool('write').onclick=()=>{
    this.writing=!this.writing;this.tool('write').setAttribute('aria-pressed',String(this.writing));
+   this.tool('padMode').textContent=this.writing?'鼓垫 · 录入中':'鼓垫 · 试听';
+   this.tool('write').textContent=this.writing?'停止录入':'录入当前轨';
    this.tool('hint').textContent=this.writing?'鼓垫已开启录入，按播放位置写入':'鼓垫只试听，不写入工程';
   };
   this.tool('tracks').onclick=()=>{this.first=this.first===0?4:0;this.refresh();};
@@ -154,6 +225,34 @@ export class RhythmWorkstation{
    this.refresh();
   };
  }
+ setPulseActive(active:boolean){
+  this.pulse.setActive(active);
+  if(!active)this.showAttacks();
+ }
+ clearPulse(){this.pulse.clear();this.showAttacks();}
+ pianoPulse(track:number,velocity:number,at:number){this.pulse.schedule(track,velocity,at);}
+ padPulse(kind:DrumPad,velocity:number,at:number){this.pulse.pad(kind,velocity,at);}
+ private showAttacks(){
+  // Only mutate the DOM when a cue switches on or off. The canvas carries
+  // continuous velocity/decay, including when track pages are switched.
+  let mask=0;
+  const levels=this.pulse.levels;
+  for(let i=0;i<6;i++)if(levels[this.first+i]>.015)mask|=1<<i;
+  for(let i=0;i<this.pads.length;i++)if(levels[10+i]>.015)mask|=1<<(6+i);
+  const changes=mask^this.pulseMask;
+  if(!changes)return;
+  this.pulseMask=mask;
+  for(let i=0;i<6+this.pads.length;i++){
+   if(!(changes&(1<<i)))continue;
+   const on=!!(mask&(1<<i));
+   if(i<6){
+    this.lanes[i].classList.toggle('is-sounding',on);
+    this.strips[i].classList.toggle('is-sounding',on);
+   }else this.pads[i-6].classList.toggle('is-sounding',on);
+  }
+ }
+ setAudition(active:boolean){const b=this.tool('audition-template');b.setAttribute('aria-pressed',String(active));b.textContent=active?'停止试听':'试听模板';}
+ closeStepMenu(){this.beats.closeMenu();}
  message(text:string){this.tool('hint').textContent=text;}
  refresh(){this.lastSync=-Infinity;this.signature='';}
  pick(x:number,y:number,height:number){
@@ -162,11 +261,15 @@ export class RhythmWorkstation{
   this.host.select(point.track??track,point.at);this.refresh();
  }
  private sync(s:Data){
+  this.beats.refresh(s);
   const p=s.project;
   this.tool('tracks').textContent=(this.first?'5–10':'1–6')+' 轨 ⇄';
   this.tool('summary').textContent=(p.bars??1)+' 小节 · '+((p.clips??[]).length)+' 片段';
   this.tool('clip').textContent=s.clip?'编辑片段':'转片段';
   this.tool('metro').setAttribute('aria-pressed',String(p.metro));
+  this.tool('loop').setAttribute('aria-pressed',String(p.loop));
+  (this.tool('redo') as HTMLButtonElement).disabled=!this.host.canRedo();
+  (this.tool('subdivision') as HTMLSelectElement).value=String(p.density);
   for(const [key,value] of [['bpm',Math.round(s.bpm)],['meter',p.meter],['swing',Math.round(p.swing*100)]] as const){
    const e=this.tool(key) as HTMLInputElement;if(document.activeElement!==e)e.value=String(value);
   }
@@ -199,6 +302,7 @@ export class RhythmWorkstation{
  }
  draw(g:CanvasRenderingContext2D,width:number,height:number,dpr:number){
   const s=this.host.data(),p=s.project,now=performance.now(),bars=p.bars??1;
+  this.beats.transport(s);
   const w=Math.round(width*dpr),h=Math.round(height*dpr);
   if(now-this.lastSync>140||this.backdrop.width!==w||this.backdrop.height!==h){
    this.lastSync=now;
@@ -215,9 +319,9 @@ export class RhythmWorkstation{
    this.tool('clock').textContent=String(Math.min(bars,Math.floor(s.at)+1)).padStart(2,'0')+' : '+String(Math.floor(beat)+1).padStart(2,'0');
   }
   g.drawImage(this.backdrop,0,0,width,height);
-  const x=clamp(s.at/bars)*width;
-  g.fillStyle='#eabcdc';g.shadowColor='#be65ff';g.shadowBlur=8;g.fillRect(x,13,1.75,height-13);
-  g.beginPath();g.moveTo(x-6,12);g.lineTo(x+6,12);g.lineTo(x,21);g.fill();g.shadowBlur=0;
+  this.pulse.update(this.host.audioTime(),s);
+  this.showAttacks();
+  paintPulse(g,width,height,s,this.first,this.pulse.levels,this.reduced.matches);
  }
  private paint(g:CanvasRenderingContext2D,w:number,h:number,s:Data){
   const p=s.project,bars=p.bars??1,rowH=(h-32)/6,barW=w/bars;

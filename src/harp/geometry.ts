@@ -2,7 +2,7 @@ import {DEFAULT_TENSION,normalizedTension,geometryMidi} from './music.ts';
 import {closestCurve,curvePoints,elasticImpulse,stepElastic,elasticGrab,elasticMove,elasticRelease,elasticDrop,elasticDamp,elasticIsHeld,elasticCancel,type ElasticRelease} from './elastic-string.ts';
 export type Vec2 = { x: number; y: number };
 export type StringPhysics = 'classic'|'elastic'|'hybrid';
-export type LightString = { id: number; a: Vec2; b: Vec2; midi: number; color: number; energy: number; born: number; lastPluck: number; phase: number; volume: number; sustain: number; locked: boolean; lastPosition: number; tension?:number; manualMidi?:boolean; damping?:number; elasticity?:number; sensitivity?:number; physics?:StringPhysics };
+export type LightString = { id: number; a: Vec2; b: Vec2; midi: number; color: number; energy: number; born: number; lastPluck: number; phase: number; volume: number; sustain: number; locked: boolean; lastPosition: number; tension?:number; manualMidi?:boolean; damping?:number; elasticity?:number; sensitivity?:number; physics?:StringPhysics; width?:number };
 export type Strike = { id: number; point: Vec2; speed: number; velocity: number; t: number; position: number; direction?:number; release?:ElasticRelease };
 const clamp = (x: number, a: number, b: number) => Math.max(a, Math.min(b, x));
 const dot = (a: Vec2, b: Vec2) => a.x * b.x + a.y * b.y;
@@ -37,6 +37,9 @@ export class ContinuousStringCollider {
   private cooled = new Map<string, number>();
   private lastPluck = new Map<number, number>();
   private readonly minSpeed: number;
+  private triggerRatio=1;
+  private contactRatio=1;
+  configureTrigger(speedRatio:number, contactRatio:number){this.triggerRatio=clamp(speedRatio,.65,1.45);this.contactRatio=clamp(contactRatio,.7,1.45);}
   private readonly cooldownMs: number;
   private maxGapMs:number; private minMovement:number;
   private contacts=new Map<string,{pointer:string;string:LightString;grip:string;side:number;anchor:Vec2;normal:Vec2;position:number;start:number}>();
@@ -52,7 +55,7 @@ export class ContinuousStringCollider {
     if (dt < 0.006 || dt > this.maxGapMs/1000) {if(dt>this.maxGapMs/1000)this.clearContacts(pointerId);return [];} // reject discontinuities and tracking loss
     const d = distance(before.point, point);
     const speed = d / dt;
-    const moving=speed>=this.minSpeed&&d>=this.minMovement;
+    const moving=speed>=this.minSpeed*this.triggerRatio&&d>=this.minMovement*this.triggerRatio;
     const hits: Strike[] = [];
     if(this.onTouch)for(const [key,c] of this.contacts)if(c.pointer===pointerId&&!strings.includes(c.string)){elasticDrop(c.string,c.grip);this.contacts.delete(key);}
     for (const string of strings) {
@@ -82,7 +85,7 @@ export class ContinuousStringCollider {
         if(!moving&&near.distance<.012&&string.energy>.015&&!this.touched.has(key)){
           this.touched.add(key);elasticDamp(string);this.onTouch(string.id);
         }
-        if(moving&&ready&&near.t>.045&&near.t<.955&&near.distance<.024&&old.distance>.018&&Math.abs(side0)-Math.abs(side1)>.004&&side0*side1>0){
+        if(moving&&ready&&near.t>.045&&near.t<.955&&near.distance<.024*this.contactRatio&&old.distance>.018*this.contactRatio&&Math.abs(side0)-Math.abs(side1)>.004&&side0*side1>0){
           const grip='contact:'+key;
           this.onTouch(string.id);elasticDamp(string);
           const anchor=closestCurve(string,point).point;
@@ -98,7 +101,7 @@ export class ContinuousStringCollider {
         const hit=sweptIntersection(before.point,point,points[i],points[i+1],0);
         if(!hit)continue;
         const position=(i+hit.position)/(points.length-1);
-        if(position<.025||position>.975||hit.depth/dt<this.minSpeed*.25)continue;
+        if(position<.025||position>.975||hit.depth/dt<this.minSpeed*this.triggerRatio*.25)continue;
         if(!c||distance(before.point,hit.point)<distance(before.point,c.point))c={...hit,position};
       }
       if (!c || c.depth / dt < this.minSpeed * 0.25) continue;
