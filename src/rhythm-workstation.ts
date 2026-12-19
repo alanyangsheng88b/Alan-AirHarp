@@ -7,7 +7,7 @@ import {channelColors,deskPoint,drumPads,laneOverview,tapTempo,type DrumPad} fro
 import './rhythm-workstation.css';
 import {StepGrid,type StepHost} from './rhythm-step-grid';
 import './rhythm-step-grid.css';
-import {beatTemplates,type BeatTemplate} from './rhythm-template.ts';
+import {beatTemplates,captureTemplate,customTemplateKey,maxCustomTemplates,readCustomTemplates,type BeatTemplate} from './rhythm-template.ts';
 
 type Param='volume'|'pan'|'cutoff';
 type Data={project:RhythmProject;track:number;clip:number;editBar:number;steps:number;bpm:number;at:number;playing:boolean};
@@ -115,7 +115,7 @@ export class RhythmWorkstation{
      <button type="button" data-rw="loop" aria-pressed="false">重复播放</button>
      <button type="button" data-rw="redo">重做</button>
      <label data-rw="pro-subdivision" hidden>工程细分（每个拍号单位）<select data-rw="subdivision">${[1,2,3,4,6,8].map(v=>'<option value="'+v+'">'+v+' 格</option>').join('')}</select></label>
-     <div class="rw-template"><label>节奏模板<select data-rw="template">${beatTemplates.map(t=>'<option value="'+t.id+'">'+t.name+' · '+t.bpm+' BPM</option>').join('')}</select></label><button type="button" data-rw="audition-template" aria-pressed="false">试听模板</button><button type="button" data-rw="apply-template">添加到本小节</button><output class="rw-template-note" data-rw="template-note" aria-live="polite">试听不写入工程</output></div>
+     <div class="rw-template"><label>节奏模板<select data-rw="template">${beatTemplates.map(t=>'<option value="'+t.id+'">'+t.name+' · '+t.bpm+' BPM</option>').join('')}</select></label><button type="button" data-rw="audition-template" aria-pressed="false">试听模板</button><button type="button" data-rw="apply-template">添加到本小节</button><label>模板名称<input data-rw="template-name" maxlength="32" autocomplete="off" placeholder="给自己的节奏命名"></label><button type="button" data-rw="save-template">保存本小节为模板</button><output class="rw-template-note" data-rw="template-note" aria-live="polite">试听不写入工程</output></div>
     </div>
     <section class="rw-mini-mix rw-surface">
      <header><b>${icon('mixer')}轨道混音器</b><button type="button" data-rw="mixer">全部 10 轨 ↗</button></header>
@@ -128,10 +128,35 @@ export class RhythmWorkstation{
     </section>
    </aside>`;
   root.append(panel);
-  const chosen=()=>beatTemplates.find(t=>t.id===(this.tool('template') as HTMLSelectElement).value)!;
+  const templateSelect=this.tool('template') as HTMLSelectElement,templateName=this.tool('template-name') as HTMLInputElement;
+  const templateNote=this.tool('template-note');
+  let custom:BeatTemplate[]=[];
+  try{custom=readCustomTemplates(localStorage.getItem(customTemplateKey));}
+  catch{templateNote.textContent='本机存储不可用；仍可使用预设。';}
+  const refreshTemplates=(selected?:string)=>{
+   templateSelect.querySelector('optgroup')?.remove();
+   if(custom.length){const group=document.createElement('optgroup');group.label='我的模板';
+    for(const t of custom){const option=document.createElement('option');option.value=t.id;option.textContent=t.name+' · '+t.bpm+' BPM · '+t.meter;group.append(option);}
+    templateSelect.append(group);}
+   if(selected)templateSelect.value=selected;
+  };
+  refreshTemplates();
+  const chosen=()=>[...beatTemplates,...custom].find(t=>t.id===templateSelect.value)??beatTemplates[0];
+  this.tool('save-template').onclick=()=>{
+   const name=templateName.value.trim(),existing=custom.find(t=>t.name===name);
+   if(!existing&&custom.length>=maxCustomTemplates){templateNote.textContent='本机最多保存 '+maxCustomTemplates+' 个模板；可选取旧模板更新。';return;}
+   const state=host.data(),bar=state.playing?Math.floor(state.at):state.editBar;
+   const {template,reason}=captureTemplate(state.project,bar,name,existing?.id??('custom:'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,10)));
+   if(!template){templateNote.textContent=reason;return;}
+   const next=existing?custom.map(t=>t.id===existing.id?template:t):[...custom,template];
+   try{localStorage.setItem(customTemplateKey,JSON.stringify(next));}
+   catch{templateNote.textContent='未保存：本机存储不可用或空间不足。';return;}
+   host.preview();custom=next;refreshTemplates(template.id);
+   templateNote.textContent=(existing?'已更新':'已保存')+'「'+template.name+'」。刷新后仍在「我的模板」。';
+  };
   this.tool('depth').onchange=e=>{const pro=(e.target as HTMLSelectElement).value==='pro';this.beats.setResolution(pro?16:8);this.tool('pro-subdivision').hidden=!pro;};
   this.tool('subdivision').onchange=e=>{host.value('subdivision',(e.target as HTMLSelectElement).value);this.refresh();};
-  this.tool('template').onchange=()=>host.preview();
+  this.tool('template').onchange=()=>{host.preview();const t=chosen();templateName.value=t.id.startsWith('custom:')?t.name:'';templateNote.textContent=t.id.startsWith('custom:')?'本机模板，可试听或添加后编辑；同名保存会更新。':'试听不写入工程';};
   this.tool('template-jump').onclick=()=>{const el=this.tool('template');el.scrollIntoView({block:'center',behavior:'instant'});el.focus({preventScroll:true});};
   this.tool('audition-template').onclick=()=>{const button=this.tool('audition-template');host.preview(button.getAttribute('aria-pressed')==='true'?undefined:chosen());};
   this.tool('apply-template').onclick=()=>{this.tool('template-note').textContent=host.applyTemplate(chosen());this.refresh();};

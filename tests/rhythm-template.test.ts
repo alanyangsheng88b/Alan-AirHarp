@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {beatTemplates,layerTemplate} from '../src/rhythm-template.ts';
+import {beatTemplates,captureTemplate,layerTemplate,readCustomTemplates,templateEvents} from '../src/rhythm-template.ts';
 import {columns,pattern,StepEditor} from '../src/rhythm-step-model.ts';
 import {nightSignal} from '../src/rhythm-workstation-model.ts';
 test('quick and professional views are projections of a shared unchanged rhythm',()=>{
@@ -26,4 +26,25 @@ test('template apply is additive, bounded and one history step with authored con
  assert.ok(p.nodes.slice(old.nodes.length).every(n=>n.bar===2));
  assert.equal(layerTemplate(p,2,beatTemplates[4],()=>assert.fail(),make).count,0);
  p.meter='6/8';assert.equal(layerTemplate(p,2,beatTemplates[4],()=>assert.fail(),make).count,0);
+});
+
+test('custom template snapshots a bar, reopens exact hit positions and velocities, then adds safely to an editable bar',()=>{
+ const project=nightSignal();project.meter='6/8';project.nodes=[];
+ const make=(phase:number,track:number,midi:number)=>({id:999,phase,track,midi,velocity:.75,length:.02,color:'#aabbcc',muted:false});
+ project.nodes.push({...make(1/12,0,36),sound:'kick',bar:1,velocity:.27},{...make(9/12,1,38),sound:'snare',bar:1,velocity:.83});
+ const backup=structuredClone(project);
+ const result=captureTemplate(project,1,'我的测试','custom:sample');
+ assert.ok(result.template);
+ assert.deepEqual(project,backup);
+ const reopened=readCustomTemplates(JSON.stringify([result.template,result.template,{...result.template,rows:[[12],[],[]]}]));
+ assert.equal(reopened.length,1);
+ assert.deepEqual(templateEvents(reopened[0]),[{step:1,voice:'kick',velocity:.27},{step:9,voice:'snare',velocity:.83}]);
+ assert.equal(layerTemplate(project,2,reopened[0],()=>{},make).count,2);
+ assert.equal(pattern(project,2,16).kick[1].hit?.velocity,.27);
+ assert.equal(pattern(project,2,16).snare[9].hit?.velocity,.83);
+ assert.equal(layerTemplate(project,2,reopened[0],()=>assert.fail(),make).count,0);
+ project.meter='4/4';
+ assert.match(layerTemplate(project,3,reopened[0],()=>assert.fail(),make).reason,/6\/8/);
+ assert.equal(readCustomTemplates('{invalid').length,0);
+ assert.equal(captureTemplate(project,3,'','custom:invalid').template,undefined);
 });

@@ -139,7 +139,7 @@ export class RhythmLab{
   try{await this.unlock();if(epoch!==this.templateEpoch||!this.active||this.root.dataset.workspace!=='studio'||this.audio.audioState!=='running')return;
    this.desk?.setAudition(true);
    const stepMs=60000/template.bpm/4,started=performance.now();
-   const hits=templateEvents(template),lengths=[0,16];
+   const count=columns(template.meter??'4/4',16),hits=templateEvents(template),lengths=[0,count];
    // Schedule just-in-time so stop/cancel never leaves a queue of future audible hits.
    for(const start of lengths)for(const e of hits){
     const wait=Math.max(0,started+stepMs*(start+e.step)-performance.now());
@@ -147,7 +147,7 @@ export class RhythmLab{
      this.audio.rhythmHit(e.voice,e.velocity,at,undefined,drumMidi[e.voice]);this.desk?.padPulse(e.voice,e.velocity,at);
     },wait));
    }
-   this.templateTimers.push(window.setTimeout(()=>{if(epoch===this.templateEpoch)this.cancelTemplate();},stepMs*32));
+   this.templateTimers.push(window.setTimeout(()=>{if(epoch===this.templateEpoch)this.cancelTemplate();},stepMs*count*2));
   }catch(e){if(epoch===this.templateEpoch){this.cancelTemplate();this.message(String(e));}}
  }
  private auditionDrum(kind:DrumPad,velocity:number){

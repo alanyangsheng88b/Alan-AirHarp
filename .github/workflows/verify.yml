@@ -118,6 +118,8 @@ jobs:
             if timeout 120s node scripts/browser-rhythm-step-v145.mjs; then echo 'PASS scripts/browser-rhythm-step-v145.mjs'; else echo 'FAIL scripts/browser-rhythm-step-v145.mjs'; failed=1; fi
             if timeout 125s node scripts/browser-play-and-edit-v145.mjs; then echo 'PASS Chromium play-and-edit'; else echo 'FAIL Chromium play-and-edit'; failed=1; fi
             if HARP_TEST_BROWSER=webkit timeout 125s node scripts/browser-play-and-edit-v145.mjs; then echo 'PASS WebKit play-and-edit'; else echo 'FAIL WebKit play-and-edit'; failed=1; fi
+            if timeout 100s node scripts/browser-template-reopen-v145.mjs; then echo 'PASS Chromium custom template'; else echo 'FAIL Chromium custom template'; failed=1; fi
+            if HARP_TEST_BROWSER=webkit timeout 100s node scripts/browser-template-reopen-v145.mjs; then echo 'PASS WebKit custom template'; else echo 'FAIL WebKit custom template'; failed=1; fi
           fi
           if [ "${{ matrix.suite }}" = 'mobile-studio' ]; then
             if timeout 240s node --experimental-strip-types scripts/browser-workstation-v136.mjs; then echo 'PASS scripts/browser-workstation-v136.mjs'; else echo 'FAIL scripts/browser-workstation-v136.mjs'; failed=1; fi
