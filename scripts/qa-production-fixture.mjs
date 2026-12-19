@@ -7,7 +7,8 @@ export async function useProductionFixture(context,url){
  const dist=process.env.AIRHARP_TEST_DIST;
  if(!dist)return;
  const root=resolve(dist),origin=new URL(url).origin;
- await context.route(u=>u.origin===origin,async route=>{
+ // AudioWorklet blob URLs share their creator's origin but are not HTTP files.
+ await context.route(u=>(u.protocol==='http:'||u.protocol==='https:')&&u.origin===origin,async route=>{
   const urlPath=decodeURIComponent(new URL(route.request().url()).pathname);
   const file=resolve(root,'.'+(urlPath==='/'?'/index.html':urlPath));
   if(!file.startsWith(root+sep)||!(await stat(file).catch(()=>null))?.isFile())return route.fulfill({status:404});
