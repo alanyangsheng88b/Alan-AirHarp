@@ -1,3 +1,4 @@
+import {normalizePerformanceGain,outputSafetyCurve,performanceEngineVelocity} from './performance-dynamics';
 import {pianoSamples,pianoSource,voiceToRetire,type PianoVoice} from './piano-samples';
 import {fillAnatomyKick,sanitizeAnatomyKick,type AnatomyKick} from './sound-anatomy-model';
 import {renderModularVoice} from './modular-voice';
@@ -46,7 +47,7 @@ function midiToFreq(midi: number): number {
 }
 
 export type Instrument = 'classical'|'steel'|'harp'|'guzheng'|'electric'|'light';
-export type PluckProfile={brightness:number;decay:number;pitchBend:number;position?:number;damping?:number;sustain?:number;instrument?:Instrument;stringId?:number;holdPitch?:boolean;visualPosition?:import('./vj/audio-reactive').VJPosition};
+export type PluckProfile={performanceSource?:'gesture'|'pointer';brightness:number;decay:number;pitchBend:number;position?:number;damping?:number;sustain?:number;instrument?:Instrument;stringId?:number;holdPitch?:boolean;visualPosition?:import('./vj/audio-reactive').VJPosition};
 interface Voice {
   readonly output: Tone.ToneAudioNode;
   trigger(freq: number, velocity: number, at?: number, profile?:PluckProfile): void;
@@ -304,13 +305,13 @@ export type MasterSnapshot={designDelay?:Patch;cutoff:number;q:number;filter:Fil
 export const defaultMaster:MasterSnapshot={cutoff:2000,q:.5,filter:'lowpass',distortion:1,reverb:DEFAULT_REVERB_MIX,delay:DEFAULT_DELAY_MIX,chorus:DEFAULT_CHORUS_MIX,pan:0,volume:1,low:0,mid:0,high:0,threshold:-18,ratio:3,phaser:0};
 import {createOfflineDesignDelay} from './offline-sound-layer';
 export async function createOfflineMaster(context:Tone.OfflineContext,p:MasterSnapshot,levels:readonly number[]){
- const voice=new Tone.Gain({context,gain:1}),sat=new Tone.Distortion({context,distortion:.12,oversample:'2x',wet:p.distortion}),filter=new Tone.Filter({context,type:p.filter,frequency:p.cutoff,Q:p.q}),pan=new Tone.Panner({context,pan:p.pan}),volume=new Tone.Gain({context,gain:p.volume}),eq=new Tone.EQ3({context,low:p.low,mid:p.mid,high:p.high}),compressor=new Tone.Compressor({context,threshold:p.threshold,ratio:p.ratio,attack:.005,release:.15}),limiter=new Tone.Limiter({context,threshold:-1});
+ const voice=new Tone.Gain({context,gain:1}),sat=new Tone.Distortion({context,distortion:.12,oversample:'2x',wet:p.distortion}),filter=new Tone.Filter({context,type:p.filter,frequency:p.cutoff,Q:p.q}),pan=new Tone.Panner({context,pan:p.pan}),volume=new Tone.Gain({context,gain:p.volume}),eq=new Tone.EQ3({context,low:p.low,mid:p.mid,high:p.high}),compressor=new Tone.Compressor({context,threshold:p.threshold,ratio:p.ratio,attack:.005,release:.15}),limiter=new Tone.Limiter({context,threshold:-1}),peakSafety=new Tone.WaveShaper({context,curve:outputSafetyCurve()});
  const delay=new Tone.PingPongDelay({context,delayTime:.28,feedback:.32,wet:1}),reverb=new Tone.Reverb({context,decay:3.2,wet:1,preDelay:.02}),chorus=new Tone.Chorus({context,frequency:1.4,delayTime:3.5,depth:.7,wet:1}).start(),groupA=new Tone.Gain({context,gain:levels[0]??1}),groupB=new Tone.Gain({context,gain:levels[1]??1});
  const sends=[new Tone.Gain({context,gain:p.designDelay?.delayOn?0:p.delay}),new Tone.Gain({context,gain:p.reverb}),new Tone.Gain({context,gain:p.chorus})];
- const nodes:Tone.ToneAudioNode[]=[voice,sat,filter,pan,volume,eq,compressor,limiter,delay,reverb,chorus,groupA,groupB,...sends];let disposeDesign:(()=>void)|undefined;const dispose=()=>{disposeDesign?.();for(const n of nodes)n.dispose();};
+ const nodes:Tone.ToneAudioNode[]=[voice,sat,filter,pan,volume,eq,compressor,limiter,peakSafety,delay,reverb,chorus,groupA,groupB,...sends];let disposeDesign:(()=>void)|undefined;const dispose=()=>{disposeDesign?.();for(const n of nodes)n.dispose();};
  try{groupA.connect(voice);groupB.connect(voice);voice.chain(sat,filter,pan);filter.chain(sends[0],delay,pan);filter.chain(sends[1],reverb,pan);filter.chain(sends[2],chorus,pan);
  if(p.phaser>0){const phaser=new Tone.Phaser({context,frequency:.6,octaves:3,baseFrequency:350,wet:1}),send=new Tone.Gain({context,gain:p.phaser});nodes.push(phaser,send);filter.chain(send,phaser,pan);}
- if(p.designDelay?.delayOn)disposeDesign=createOfflineDesignDelay(context,filter,pan,p.designDelay);pan.chain(volume,eq,compressor,limiter,context.destination);await reverb.ready;return {groupA,groupB,delay,reverb,dispose};}catch(e){dispose();throw e;}
+ if(p.designDelay?.delayOn)disposeDesign=createOfflineDesignDelay(context,filter,pan,p.designDelay);pan.chain(volume,eq,compressor,limiter,peakSafety,context.destination);await reverb.ready;return {groupA,groupB,delay,reverb,dispose};}catch(e){dispose();throw e;}
 }
 export class AudioEngine {
   private rhythmDrums=new Map<number,{kick:Tone.MembraneSynth;snare:Tone.NoiseSynth;hat:Tone.NoiseSynth}>();
@@ -427,7 +428,7 @@ export class AudioEngine {
   readonly visualEvents=new VisualEventBus();
   private analysisTaps=new Map<string,AnalyserNode>();private analysisSplitters=new Map<string,ChannelSplitterNode>();
   private analysisPoint(key:string):Tone.ToneAudioNode|AudioNode|undefined{
-    if(key==='voice')return this.voiceBus;if(key==='performance')return this.masterGain;if(key==='mix')return this.outputBus;if(key==='prelimit')return this.compressor;if(key==='postlimit')return this.limiter;if(key==='distortion')return this.saturator;if(key==='filter')return this.filter;if(key==='eq')return this.eq;
+    if(key==='voice')return this.voiceBus;if(key==='performance')return this.masterGain;if(key==='mix')return this.outputBus;if(key==='prelimit')return this.compressor;if(key==='postlimit')return this.peakSafety;if(key==='distortion')return this.saturator;if(key==='filter')return this.filter;if(key==='eq')return this.eq;
     const match=/^track([0-9])(pre|post)$/.exec(key);if(match){const rack=this.trackRacks[Number(match[1])];return match[2]==='pre'?rack?.input:rack?.analysisOutput;}return undefined;
   }
   private analysisTap(key:string,n:number,channel='mono',group='live'){const id=group+':'+key+':'+channel;let tap=this.analysisTaps.get(id);if(!tap){const source=this.analysisPoint(key);if(!source)return null;const ctx=Tone.getContext();tap=ctx.createAnalyser();if(channel==='mono')Tone.connect(source,tap);else{let split=this.analysisSplitters.get(key);if(!split){split=ctx.createChannelSplitter(2);Tone.connect(source,split);this.analysisSplitters.set(key,split);}split.connect(tap,channel==='left'?0:1);}this.analysisTaps.set(id,tap);}if(tap.fftSize!==n)tap.fftSize=n;return tap;}
@@ -457,6 +458,9 @@ export class AudioEngine {
   private workletsLoaded = new Set<string>();
 
   private voiceBus!: Tone.Gain;
+  private harpPerformanceBus!: GainNode;
+  private harpPerformanceVolume=1;
+  private harpPerformanceBalance=true;
   private saturator!: Tone.Distortion;
   private filter!: Tone.Filter;
   private reverb!: Tone.Reverb;
@@ -469,9 +473,11 @@ export class AudioEngine {
   private masterGain!: Tone.Gain;
   private outputBus!: Tone.Gain;
   private limiter!: Tone.Limiter;
+  private peakSafety!: Tone.WaveShaper;
   private compressor!: Tone.Compressor;
   private eq!: Tone.EQ3;
   private backingGain!: Tone.Gain;
+  private backingLevel=DEFAULT_BACKING_VOLUME;
   private backingPlayer: Tone.Player | null = null;
   private backingMap: import('./vj/beat-map').BeatMap|null=null;
   private backingStart=0;
@@ -503,6 +509,9 @@ export class AudioEngine {
     await Tone.start();
 
     this.voiceBus = new Tone.Gain(1);
+    this.harpPerformanceBus=Tone.getContext().createGain();
+    this.harpPerformanceBus.gain.value=this.harpPerformanceVolume;
+    Tone.connect(this.harpPerformanceBus,this.voiceBus);
     this.saturator = new Tone.Distortion({ distortion: 0.12, oversample: '2x' });
     this.filter = new Tone.Filter({ type: 'lowpass', frequency: 2000, Q: 0.5 });
     this.reverb = new Tone.Reverb({ decay: 3.2, wet: 1, preDelay: 0.02 });
@@ -544,19 +553,20 @@ export class AudioEngine {
     // intrusive screen-share-with-audio permission prompt, so an
     // in-app track is the reliable way to record a performance over one.
     this.outputBus = new Tone.Gain(1);
-    this.backingGain = new Tone.Gain(DEFAULT_BACKING_VOLUME);
+    this.backingGain = new Tone.Gain(this.backingLevel);
     this.masterGain.connect(this.outputBus);
     this.backingGain.connect(this.outputBus);
     this.eq=new Tone.EQ3();
     this.compressor=new Tone.Compressor({threshold:-18,ratio:3,attack:.005,release:.15});
     this.limiter=new Tone.Limiter(-1);
-    this.outputBus.chain(this.eq,this.compressor,this.limiter,Tone.Destination);
+    this.peakSafety=new Tone.WaveShaper(outputSafetyCurve());
+    this.outputBus.chain(this.eq,this.compressor,this.limiter,this.peakSafety,Tone.Destination);
     this.tapGlobal('eq',this.outputBus,this.eq);this.tapGlobal('distortion',this.voiceBus,this.saturator);this.tapGlobal('compressor',this.eq,this.compressor);this.tapGlobal('delay',this.delaySend,this.delay);this.tapGlobal('reverb',this.reverbSend,this.reverb);this.tapGlobal('chorus',this.chorusSend,this.chorus);
     this.waveform = new Tone.Waveform(512);
-    this.limiter.connect(this.waveform);
+    this.peakSafety.connect(this.waveform);
     // Post-FX bus: includes backing track and all five Air-Synth engines.
     this.spectrum = new Tone.FFT(2048);
-    this.limiter.connect(this.spectrum);
+    this.peakSafety.connect(this.spectrum);
 
     // Reverb generates its IR offline and fills its convolver when ready.
     // It is a parallel send: don't stall the dry path (or the first stroke)
@@ -693,6 +703,11 @@ export class AudioEngine {
   /** Tone.Transport passes a timestamp on the audio clock for tight arpeggio timing. */
   pluckAt(midi: number, velocity = 0.75, durationMs = 180, at = Tone.now(),profile?:PluckProfile,track?:number,patch?:Patch,dsp?:NodeDSP,visualKind:'melody'|'bass'|null='melody',visualPosition?:import('./vj/audio-reactive').VJPosition,transportSeconds=0,beatWindow?:BeatWindow): TransportVoiceHandle|void {
     if (!this.started || this.switching || this.voices.length === 0) return;
+    const performance=track===undefined&&profile?.performanceSource!==undefined;
+    // Floor shaping is upstream of individual string volume. Do not revive a mute in the legacy clamp.
+    if(performance&&(!Number.isFinite(velocity)||velocity<=0))return;
+    const amp=performance?performanceEngineVelocity(velocity,this.harpPerformanceBalance,this.engineType,profile?.instrument):Math.max(0.05,Math.min(1,velocity));
+    const performanceInput=performance?this.harpPerformanceBus:undefined;
     if(visualKind)this.visualEvents.emit({kind:visualKind,at,velocity,midi,duration:durationMs/1000,track,position:visualPosition??profile?.visualPosition,scope:beatWindow?'transport':undefined});
     const resolved=patch??(track===undefined?undefined:this.soundTracks[track]??undefined),modular=resolved?.modular;if(modular?.enabled&&track!==undefined){const route=this.eventRoute(track,dsp,at,durationMs/1000),dest=route?.input??this.trackInput(track);let handle:TransportVoiceHandle|undefined;if(dest)renderModularVoice(Tone.getContext(),dest,modular,midi,velocity,Math.max(Tone.immediate()+.003,at),durationMs/1000,this.modularMonitor(track),this.fxBpm,transportSeconds,beatWindow,beatWindow?(h=>{handle=h;}):undefined);return handle;}
     const holdMs=this.engineType==='physical'?Math.max(durationMs,1200*(profile?.sustain??1)):this.engineType==='pad'?Math.max(durationMs,1000):durationMs;
@@ -700,8 +715,8 @@ export class AudioEngine {
     const token = (this.generation.get(voice) ?? 0) + 1;
     this.generation.set(voice, token);
     if(profile?.stringId!==undefined)this.voiceStrings.set(voice,{id:profile.stringId,token});else this.voiceStrings.delete(voice);
-    const event=this.eventRoute(track,dsp,at,durationMs/1000);this.routeVoice(voice,track,event?.input);voice.trigger(midiToFreq(midi+(profile?.pitchBend??0)), Math.max(0.05, Math.min(1, velocity)), at,profile);
-    this.soundDesign?.trigger(midiToFreq(midi+(profile?.pitchBend??0)),velocity,at,durationMs/1000,patch??(track===undefined?undefined:this.soundTracks[track]??undefined),false,event?.input??this.trackInput(track));
+    const event=this.eventRoute(track,dsp,at,durationMs/1000);this.routeVoice(voice,track,event?.input??performanceInput);voice.trigger(midiToFreq(midi+(profile?.pitchBend??0)),amp,at,profile);
+    this.soundDesign?.trigger(midiToFreq(midi+(profile?.pitchBend??0)),velocity,at,durationMs/1000,patch??(track===undefined?undefined:this.soundTracks[track]??undefined),false,event?.input??this.trackInput(track)??performanceInput);
     if(this.engineType!=='physical'&&profile&&!profile.holdPitch&&Math.abs(profile.pitchBend)>.001){
       const bendDelay=Math.max(0,(at-Tone.immediate())*1000)+35;
       Tone.getContext().setTimeout(()=>{if(this.generation.get(voice)===token)voice.glideTo(midiToFreq(midi));},bendDelay/1000);
@@ -735,6 +750,17 @@ export class AudioEngine {
     if (!this.started) return;
     this.outputBus.gain.rampTo(Math.max(0, Math.min(1, value)), PARAM_RAMP_SECONDS);
   }
+
+  /** Separate native bus for camera/mouse harp performances, not Piano/Draw/DAW. */
+  setPerformanceVolume(value:number):void{
+    this.harpPerformanceVolume=normalizePerformanceGain(value,this.harpPerformanceVolume);
+    if(!this.harpPerformanceBus)return;
+    const gain=this.harpPerformanceBus.gain,now=Tone.immediate();
+    if(typeof gain.cancelAndHoldAtTime==='function')gain.cancelAndHoldAtTime(now);
+    else{gain.cancelScheduledValues(now);gain.setValueAtTime(gain.value,now);}
+    gain.linearRampToValueAtTime(this.harpPerformanceVolume,now+PARAM_RAMP_SECONDS);
+  }
+  setPerformanceBalance(enabled:boolean):void{this.harpPerformanceBalance=enabled===true;}
 
   get audioClockSeconds(){return Tone.immediate();}
   getOutputLevels(): { rms: number; peak: number } {
@@ -818,7 +844,7 @@ export class AudioEngine {
   getRecordingDestinationStream(): MediaStream {
     if (!this.recordingDestination) {
       this.recordingDestination = Tone.getContext().createMediaStreamDestination();
-      this.limiter.connect(this.recordingDestination);
+      this.peakSafety.connect(this.recordingDestination);
     }
     return this.recordingDestination.stream;
   }
@@ -917,7 +943,8 @@ export class AudioEngine {
   }
 
   setBackingVolume(volume: number): void {
+    this.backingLevel=Number.isFinite(volume)?Math.max(0,Math.min(1,volume)):DEFAULT_BACKING_VOLUME;
     if (!this.started) return;
-    this.backingGain.gain.rampTo(volume, PARAM_RAMP_SECONDS);
+    this.backingGain.gain.rampTo(this.backingLevel, PARAM_RAMP_SECONDS);
   }
 }

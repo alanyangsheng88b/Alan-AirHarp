@@ -4,21 +4,21 @@ import {drumMidi} from './rhythm-workstation-model.ts';
 
 export const beatVoices=['kick','snare','hat'] as const;
 export type BeatVoice=typeof beatVoices[number];
-export type Stroke={voice:BeatVoice;bar:number;first:number;last:number;enable:boolean};
+export type Stroke={voice:BeatVoice;bar:number;first:number;last:number;enable:boolean;resolution?:8|16};
 export const voiceNames={kick:'底鼓',snare:'军鼓',hat:'闭镲'};
 export const level={kick:.84,snare:.69,hat:.49};
 type Hit=RhythmProject['nodes'][number];
 type Cell={hit?:Hit;locked?:boolean;on:boolean};
 
-// Always show eighths, even when the advanced grid uses finer subdivisions.
+// The quick grid projects eighths; the professional grid projects sixteenths.
 // Do not round deliberately off-grid notes into nearby editable steps.
-export function columns(meter:string){
+export function columns(meter:string,resolution:8|16=8){
  const [n,d]=meter.split('/').map(Number);
- return n*8/d;
+ return n*(resolution===16?16:8)/d;
 }
 
-export function pattern(project:RhythmProject,bar:number){
- const size=columns(project.meter),master=project.gridSteps??Number(project.meter.split('/')[0])*project.density;
+export function pattern(project:RhythmProject,bar:number,resolution:8|16=8){
+ const size=columns(project.meter,resolution),master=project.gridSteps??Number(project.meter.split('/')[0])*project.density;
  const blank=()=>Array.from({length:size},():Cell=>({on:false}));
  const rows={kick:blank(),snare:blank(),hat:blank()};
  for(const hit of project.nodes){
@@ -41,7 +41,7 @@ export function pattern(project:RhythmProject,bar:number){
  return rows;
 }
 
-function percussionTrack(project:RhythmProject,voice:BeatVoice){
+export function percussionTrack(project:RhythmProject,voice:BeatVoice){
  const solo=project.mix?.some(m=>m.solo);
  const audible=(i:number)=>!project.mix?.[i]?.mute&&(!solo||project.mix?.[i]?.solo)&&(project.mix?.[i]?.volume??1)>0;
  const related=project.nodes.find(n=>(n.sound??project.sounds[n.track])===voice&&audible(n.track));
@@ -59,10 +59,10 @@ function percussionTrack(project:RhythmProject,voice:BeatVoice){
 export class StepEditor{
  private fresh=new WeakMap<Hit,string>();
  edit(project:RhythmProject,stroke:Stroke,before:()=>void,make:(phase:number,track:number,midi:number)=>Hit){
-  const {bar,voice,first,last,enable}=stroke,size=columns(project.meter);
+  const {bar,voice,first,last,enable,resolution=8}=stroke,size=columns(project.meter,resolution);
   if(!beatVoices.includes(voice)||!Number.isInteger(bar)||bar<0||bar>=(project.bars??1)||
       ![first,last].every(i=>Number.isInteger(i)&&i>=0&&i<size))return {count:0,reason:'小节或拍位无效'};
-  const rows=pattern(project,bar),track=percussionTrack(project,voice);
+  const rows=pattern(project,bar,resolution),track=percussionTrack(project,voice);
   const changes:number[]=[],hits:Hit[]=[];
   let locked=false;
   for(let i=Math.min(first,last);i<=Math.max(first,last);i++){
