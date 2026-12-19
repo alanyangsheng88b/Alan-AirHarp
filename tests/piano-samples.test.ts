@@ -1,0 +1,3 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {pianoSampleSpec,fillPianoFallback} from '../src/piano-samples.ts';
+test('three real sample layers and nearest pitch across 88 keys',()=>{assert.equal(pianoSampleSpec(21,.2).layer,6);assert.equal(pianoSampleSpec(60,.6).layer,11);assert.equal(pianoSampleSpec(108,1).layer,16);assert.match(pianoSampleSpec(27,.5).url,/D%231v11\.mp3$/);for(let m=21;m<=108;m++)assert.ok(Math.abs(m-pianoSampleSpec(m,.7).anchor)<=1);});
+test('procedural fallback is finite and produces audible samples',()=>{const d=new Float32Array(4410);fillPianoFallback(d,44100,60);assert.ok(d.every(Number.isFinite));assert.ok(d.some(x=>Math.abs(x)>.05));});

@@ -1,0 +1,178 @@
+name: Verify ALAN Sound Lab V1.42 Piano Hands
+on:
+  push:
+    branches: [feature/airharp-v1, feature/airharp-v1.2, feature/airharp-v1.3-cinematic-stage, feature/airharp-v1.11-realistic-string-dynamics, feature/airharp-v1.12-acoustic-realism, feature/airharp-v1.13-ball-physics-themes, feature/airharp-v1.14-rhythm-melody-lab, feature/airharp-v1.15-interactive-sound-design, feature/airharp-v1.16-visual-sound-studio, feature/airharp-v1.17-alan-sound-lab, feature/airharp-v1.18-rhythm-gesture-studio, feature/airharp-v1.19-unified-audio-visualizer, feature/airharp-v1.20-unified-music-studio, feature/airharp-v1.21-physical-hybrid-studio, feature/airharp-v1.22-interactive-visual-studio, feature/airharp-v1.23-draw-music, feature/airharp-v1.24-3d-vj-studio, feature/airharp-v1.25-rhythm-locked-vj, feature/airharp-v1.26-gpu-physical-music, feature/airharp-v1.27-unified-audiovisual-studio, feature/airharp-v1.28-professional-visual-studio, feature/airharp-v1.29-sound-anatomy, feature/airharp-v1.30-music-anatomy, feature/airharp-v1.31-piano-studio, feature/airharp-v1.32-piano-performance, feature/airharp-v1.33-gesture-piano, feature/airharp-v1.34-gesture-piano-pro, feature/airharp-v1.35-mobile-piano-studio, feature/airharp-v1.36-music-workstation, feature/airharp-v1.37-ai-music-studio, feature/airharp-v1.38-five-studios, feature/airharp-v1.39-pro, feature/airharp-v1.40-studio-ui, feature/airharp-v1.41-landscape, feature/airharp-v1.42-piano-hands, feature/airharp-v1.43-hand-anatomy, feature/airharp-v1.44-visual-fidelity]
+  workflow_dispatch:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+permissions:
+  contents: read
+concurrency:
+  group: airharp-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  unit-and-build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-node@v7.1.0
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install frozen dependencies
+        id: install
+        run: |
+          set -o pipefail
+          node --version | tee environment.log
+          npm --version | tee -a environment.log
+          npm ci --no-audit --no-fund 2>&1 | tee install.log
+      - name: Node regression and model tests
+        run: |
+          set -o pipefail
+          npm test 2>&1 | tee unit-test.log
+      - name: Compare piano PCM and record CPU timings
+        run: |
+          set -o pipefail
+          node --experimental-strip-types scripts/bench-piano-synthesis.mjs | tee piano-pcm-benchmark.json
+      - name: Verify hand identity through synthetic occlusion and record CPU timings
+        run: |
+          set -o pipefail
+          node --experimental-strip-types scripts/bench-gesture-identity.mjs | tee gesture-identity-benchmark.json
+      - name: Verify deterministic hand buffers and ball contacts
+        run: |
+          set -o pipefail
+          node --experimental-strip-types scripts/bench-stage-v138.mjs | tee studio-stage-benchmark.json
+      - name: TypeScript and production build
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: |
+          set -o pipefail
+          npm run build 2>&1 | tee production-build.log
+      - name: Verify deployed version provenance
+        run: node --input-type=module -e "import fs from 'node:fs';import assert from 'node:assert/strict';const data=JSON.parse(fs.readFileSync('dist/build-info.json'));assert.equal(data.commit,process.env.GITHUB_SHA);assert.equal(data.version,JSON.parse(fs.readFileSync('package.json')).version);"
+      - name: Preserve unit and build diagnostics
+        if: always()
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: v21-unit-build-diagnostics
+          path: |
+            environment.log
+            install.log
+            unit-test.log
+            production-build.log
+            piano-pcm-benchmark.json
+            gesture-identity-benchmark.json
+            studio-stage-benchmark.json
+          if-no-files-found: warn
+      - name: Save production build
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: airharp-v21-site-dist
+          path: dist/
+  chromium-browser:
+    needs: unit-and-build
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [audio, mobile-studio, visuals, gesture-studio]
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-node@v7.1.0
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - name: Reuse verified production build
+        uses: actions/download-artifact@v8.0.2
+        with:
+          name: airharp-v21-site-dist
+          path: dist/
+      - name: Install Chinese system fonts for screenshots
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq fonts-noto-cjk
+      - name: Install Playwright
+        run: npm install --no-save --no-audit --no-fund playwright
+      - run: npx playwright install --with-deps chromium webkit
+      - name: Chromium interactive and audio smoke test (synthetic camera)
+        run: |
+          set -euo pipefail
+          npm run preview -- --host 127.0.0.1 --port 4173 --strictPort > /tmp/airharp-vite.log 2>&1 &
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null || true' EXIT
+          if ! curl --fail --silent --show-error --retry 20 --retry-connrefused --retry-delay 1 --max-time 2 http://127.0.0.1:4173/ > /dev/null; then
+            cat /tmp/airharp-vite.log
+            exit 1
+          fi
+          # Run every suite, preserve each result; fail the job if any suite fails.
+          failed=0
+          if [ "${{ matrix.suite }}" = 'audio' ]; then
+            if timeout 240s node scripts/browser-offline-engines.mjs; then echo 'PASS scripts/browser-offline-engines.mjs'; else echo 'FAIL scripts/browser-offline-engines.mjs'; failed=1; fi
+            if timeout 220s node scripts/browser-modular.mjs; then echo 'PASS scripts/browser-modular.mjs'; else echo 'FAIL scripts/browser-modular.mjs'; failed=1; fi
+            if timeout 180s node scripts/browser-rhythm.mjs; then echo 'PASS scripts/browser-rhythm.mjs'; else echo 'FAIL scripts/browser-rhythm.mjs'; failed=1; fi
+            if timeout 110s node scripts/browser-studio.mjs; then echo 'PASS scripts/browser-studio.mjs'; else echo 'FAIL scripts/browser-studio.mjs'; failed=1; fi
+            if timeout 90s node scripts/browser-daw-pro.mjs; then echo 'PASS scripts/browser-daw-pro.mjs'; else echo 'FAIL scripts/browser-daw-pro.mjs'; failed=1; fi
+            if timeout 100s node scripts/browser-rhythm-workstation-v140.mjs; then echo 'PASS scripts/browser-rhythm-workstation-v140.mjs'; else echo 'FAIL scripts/browser-rhythm-workstation-v140.mjs'; failed=1; fi
+          fi
+          if [ "${{ matrix.suite }}" = 'mobile-studio' ]; then
+            if timeout 240s node --experimental-strip-types scripts/browser-workstation-v136.mjs; then echo 'PASS scripts/browser-workstation-v136.mjs'; else echo 'FAIL scripts/browser-workstation-v136.mjs'; failed=1; fi
+            if timeout 100s node scripts/browser-piano-multitouch.mjs; then echo 'PASS scripts/browser-piano-multitouch.mjs'; else echo 'FAIL scripts/browser-piano-multitouch.mjs'; failed=1; fi
+            if timeout 60s node scripts/browser-piano-cold-v139.mjs; then echo 'PASS scripts/browser-piano-cold-v139.mjs'; else echo 'FAIL scripts/browser-piano-cold-v139.mjs'; failed=1; fi
+            if timeout 150s node scripts/browser-piano-hands-v142.mjs; then echo 'PASS scripts/browser-piano-hands-v142.mjs'; else echo 'FAIL scripts/browser-piano-hands-v142.mjs'; failed=1; fi
+            if timeout 150s node scripts/browser-piano-hand-anatomy-v143.mjs; then echo 'PASS scripts/browser-piano-hand-anatomy-v143.mjs'; else echo 'FAIL scripts/browser-piano-hand-anatomy-v143.mjs'; failed=1; fi
+            if timeout 120s node scripts/browser-mobile-piano-v135.mjs; then echo 'PASS scripts/browser-mobile-piano-v135.mjs'; else echo 'FAIL scripts/browser-mobile-piano-v135.mjs'; failed=1; fi
+            if timeout 90s node scripts/browser-gesture-piano.mjs; then echo 'PASS scripts/browser-gesture-piano.mjs'; else echo 'FAIL scripts/browser-gesture-piano.mjs'; failed=1; fi
+            if timeout 150s node scripts/browser-music-anatomy.mjs; then echo 'PASS scripts/browser-music-anatomy.mjs'; else echo 'FAIL scripts/browser-music-anatomy.mjs'; failed=1; fi
+            if timeout 120s node scripts/browser-mobile-layout.mjs; then echo 'PASS scripts/browser-mobile-layout.mjs'; else echo 'FAIL scripts/browser-mobile-layout.mjs'; failed=1; fi
+            if timeout 170s node scripts/browser-smoke.mjs; then echo 'PASS scripts/browser-smoke.mjs'; else echo 'FAIL scripts/browser-smoke.mjs'; failed=1; fi
+            if timeout 90s node scripts/browser-sound-lab.mjs; then echo 'PASS scripts/browser-sound-lab.mjs'; else echo 'FAIL scripts/browser-sound-lab.mjs'; failed=1; fi
+            if timeout 150s node scripts/browser-v18.mjs; then echo 'PASS scripts/browser-v18.mjs'; else echo 'FAIL scripts/browser-v18.mjs'; failed=1; fi
+            if timeout 90s node scripts/browser-v19.mjs; then echo 'PASS scripts/browser-v19.mjs'; else echo 'FAIL scripts/browser-v19.mjs'; failed=1; fi
+          fi
+          if [ "${{ matrix.suite }}" = 'gesture-studio' ]; then
+            if timeout 360s node scripts/browser-studios-v138.mjs; then echo 'PASS scripts/browser-studios-v138.mjs'; else echo 'FAIL scripts/browser-studios-v138.mjs'; failed=1; fi
+            if timeout 100s node scripts/browser-studio-command-v140.mjs; then echo 'PASS scripts/browser-studio-command-v140.mjs'; else echo 'FAIL scripts/browser-studio-command-v140.mjs'; failed=1; fi
+            if timeout 140s node scripts/browser-landscape-v141.mjs; then echo 'PASS scripts/browser-landscape-v141.mjs'; else echo 'FAIL scripts/browser-landscape-v141.mjs'; failed=1; fi
+            if timeout 150s node scripts/browser-camera-v140.mjs; then echo 'PASS scripts/browser-camera-v140.mjs'; else echo 'FAIL scripts/browser-camera-v140.mjs'; failed=1; fi
+            if timeout 120s node --experimental-strip-types scripts/browser-piano-daw-v138.mjs; then echo 'PASS scripts/browser-piano-daw-v138.mjs'; else echo 'FAIL scripts/browser-piano-daw-v138.mjs'; failed=1; fi
+            if timeout 60s node scripts/browser-gesture-frames.mjs; then echo 'PASS scripts/browser-gesture-frames.mjs'; else echo 'FAIL scripts/browser-gesture-frames.mjs'; failed=1; fi
+            if timeout 240s node --experimental-strip-types scripts/browser-gesture-v137.mjs; then echo 'PASS scripts/browser-gesture-v137.mjs'; else echo 'FAIL scripts/browser-gesture-v137.mjs'; failed=1; fi
+            if timeout 180s node scripts/browser-input-strip-v137.mjs; then echo 'PASS scripts/browser-input-strip-v137.mjs'; else echo 'FAIL scripts/browser-input-strip-v137.mjs'; failed=1; fi
+            if timeout 120s node scripts/browser-safe-project-v139.mjs; then echo 'PASS scripts/browser-safe-project-v139.mjs'; else echo 'FAIL scripts/browser-safe-project-v139.mjs'; failed=1; fi
+            if timeout 140s node scripts/browser-analysis-v139.mjs; then echo 'PASS scripts/browser-analysis-v139.mjs'; else echo 'FAIL scripts/browser-analysis-v139.mjs'; failed=1; fi
+          fi
+          if [ "${{ matrix.suite }}" = 'visuals' ]; then
+            if timeout 125s node scripts/browser-cinematic.mjs; then echo 'PASS scripts/browser-cinematic.mjs'; else echo 'FAIL scripts/browser-cinematic.mjs'; failed=1; fi
+            if timeout 110s node scripts/browser-v21.mjs; then echo 'PASS scripts/browser-v21.mjs'; else echo 'FAIL scripts/browser-v21.mjs'; failed=1; fi
+            if timeout 90s node scripts/browser-v22.mjs; then echo 'PASS scripts/browser-v22.mjs'; else echo 'FAIL scripts/browser-v22.mjs'; failed=1; fi
+            if timeout 120s node scripts/browser-v23.mjs; then echo 'PASS scripts/browser-v23.mjs'; else echo 'FAIL scripts/browser-v23.mjs'; failed=1; fi
+            if timeout 300s node scripts/browser-v24.mjs; then echo 'PASS scripts/browser-v24.mjs'; else echo 'FAIL scripts/browser-v24.mjs'; failed=1; fi
+            if timeout 240s node scripts/browser-vj-library.mjs; then echo 'PASS scripts/browser-vj-library.mjs'; else echo 'FAIL scripts/browser-vj-library.mjs'; failed=1; fi
+            if timeout 240s node scripts/browser-visual-v140.mjs; then echo 'PASS scripts/browser-visual-v140.mjs'; else echo 'FAIL scripts/browser-visual-v140.mjs'; failed=1; fi
+            if timeout 150s node scripts/browser-visual-fidelity-v144.mjs; then echo 'PASS scripts/browser-visual-fidelity-v144.mjs'; else echo 'FAIL scripts/browser-visual-fidelity-v144.mjs'; failed=1; fi
+            if timeout 120s node scripts/browser-vj-film-v144.mjs; then echo 'PASS scripts/browser-vj-film-v144.mjs'; else echo 'FAIL scripts/browser-vj-film-v144.mjs'; failed=1; fi
+          fi
+          exit "$failed"
+      - name: Upload Chromium screenshots and audio report
+        if: always()
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: airharp-v28-browser-evidence-${{ matrix.suite }}
+          path: |
+            screenshots/*.png
+            screenshots/*.wav
+            screenshots/*.zip
+            screenshots/offline-engine-report.json
+            screenshots/workstation-v136.json
+            screenshots/gesture-v137.json
+            screenshots/studios-v138.json
+            screenshots/visual-fidelity-v144.json
+            screenshots/vj-film-v144.json
+            screenshots/evidence-v139.json
+            screenshots/rhythm-v18-timing.json
+            screenshots/browser-report.json
+            screenshots/v24-vj-report.json
+            /tmp/airharp-vite.log
+          if-no-files-found: warn
+# Real iPhone Safari and Mac Safari camera/audio tests are NOT covered by CI.
+# They remain manual device acceptance requirements; passing CI is insufficient.

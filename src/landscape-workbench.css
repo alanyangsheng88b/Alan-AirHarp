@@ -1,0 +1,91 @@
+/* Short landscape devices: keep the actual editing/preview surface above
+   the fold. Later panels scroll naturally; no orientation-time jumps. */
+@media (orientation:landscape) and (max-height:540px) and (min-width:540px) and (max-width:1050px) {
+  .studio-workbench:is([data-studio-tool=rhythm],[data-studio-tool=vj]) .topbar {
+    min-height:48px; padding-block:2px; background:none;
+  }
+  .studio-workbench:is([data-studio-tool=rhythm],[data-studio-tool=vj]) .brand .mark {
+    width:33px; height:33px; font-size:21px;
+  }
+  .studio-workbench:is([data-studio-tool=rhythm],[data-studio-tool=vj]) .brand h1 { font-size:17px }
+  .studio-workbench:is([data-studio-tool=rhythm],[data-studio-tool=vj]) .top-actions button { min-height:42px; padding-block:4px }
+  body:not(.airharp-immersive,.airharp-record) .studio-workbench:is([data-studio-tool=rhythm],[data-studio-tool=vj]) .layout.sd-layout {
+    grid-template-columns:66px minmax(0,1fr);
+    align-items:start;
+    gap:6px;
+    padding-top:3px;
+  }
+  .studio-workbench:is([data-studio-tool=rhythm],[data-studio-tool=vj]) .layout > .control-panel {
+    grid-column:2; min-width:0;
+  }
+  .studio-workbench:is([data-studio-tool=rhythm],[data-studio-tool=vj]) .studio-nav {
+    position:sticky; top:3px; grid-template-columns:minmax(0,1fr); padding:2px; gap:3px;
+  }
+  .studio-workbench:is([data-studio-tool=rhythm],[data-studio-tool=vj]) .studio-nav a {
+    display:flex; flex-direction:column; align-items:center; justify-content:center;
+    padding:2px 0; gap:2px; min-height:44px; font-size:9px;
+  }
+  .studio-workbench:is([data-studio-tool=rhythm],[data-studio-tool=vj]) .studio-nav svg {
+    display:block; width:18px; height:18px;
+  }
+  /* Redundant introductory text follows the actual work surface. Inspector
+     entry remains visible in the first row with its normal control binding. */
+  .studio-workbench:is([data-studio-tool=rhythm],[data-studio-tool=vj]) .studio-toolbar {
+    display:flex; align-items:center; gap:4px; min-width:0; margin-bottom:5px;
+  }
+  .studio-workbench:is([data-studio-tool=rhythm],[data-studio-tool=vj]) .studio-toolbar .studio-context {
+    margin:0 0 0 auto; min-width:0; flex-wrap:nowrap;
+  }
+  .studio-workbench:is([data-studio-tool=rhythm],[data-studio-tool=vj]) .studio-context > div:first-child,
+  .studio-workbench[data-studio-tool=rhythm] .stage-panel > .first-play-rail { display:none }
+  .studio-workbench:is([data-studio-tool=rhythm],[data-studio-tool=vj]) .studio-actions button {
+    min-height:40px; padding:3px 6px; font-size:11px; gap:4px;
+  }
+  .studio-workbench[data-studio-tool=vj] .studio-toolbar .studio-modes {
+    display:flex; flex:1; flex-wrap:nowrap; min-width:0; margin:0; gap:3px;
+  }
+  .studio-workbench[data-studio-tool=vj] .stage-panel .studio-toolbar .studio-modes button {
+    display:flex; flex:1; white-space:nowrap; min-width:0; min-height:40px;
+    padding:3px 4px; font-size:10px; gap:3px;
+  }
+  .studio-workbench[data-studio-tool=vj] .studio-toolbar .studio-modes svg { width:14px; height:14px }
+  .studio-workbench[data-studio-tool=rhythm] .studio-toolbar { position:relative; height:0; margin:0 }
+  .studio-workbench[data-studio-tool=rhythm] .studio-toolbar .studio-context {
+    position:absolute; inset:0 0 auto auto; z-index:3;
+  }
+  .studio-workbench[data-studio-tool=rhythm] .stage-panel .rl-workspace-nav {
+    padding:0 0 2px; margin:0 92px 1px 0; min-height:40px;
+  }
+  .studio-workbench[data-studio-tool=rhythm] .stage-panel .rl-workspace-nav button {
+    min-height:40px; padding:4px 7px;
+  }
+  .studio-workbench[data-studio-tool=rhythm] .stage-wrap.rhythm-mode .rhythm-lab[data-workspace=studio]:not([hidden],.rl-immersive) {
+    --landscape-arrange: clamp(190px,calc(100dvh - 188px - env(safe-area-inset-bottom,0px)),350px);
+    gap:4px;
+    grid-template-rows:39px var(--landscape-arrange) 170px 205px auto;
+  }
+  .studio-workbench[data-studio-tool=rhythm] .rw-project button { min-height:34px }
+  @media (min-width:650px) {
+    .studio-workbench[data-studio-tool=rhythm] .stage-wrap.rhythm-mode .rhythm-lab[data-workspace=studio]:not([hidden],.rl-immersive) {
+      grid-template-rows:39px var(--landscape-arrange) 184px auto;
+    }
+  }
+  @container visual (min-width:640px) {
+    .studio-workbench[data-studio-tool=vj] .vd-grid { grid-template-columns:minmax(0,1fr) minmax(220px,30%); gap:7px }
+    .studio-workbench[data-studio-tool=vj] .vd-program,
+    .studio-workbench[data-studio-tool=vj] .vd-inspector { display:grid; grid-template-columns:minmax(0,1fr) }
+  }
+  .studio-workbench[data-studio-tool=vj] .vj-studio.vd-active { margin-top:0 }
+  .studio-workbench[data-studio-tool=vj] .vd-bar { min-height:37px; padding:2px 5px }
+  .studio-workbench[data-studio-tool=vj] .vd-grid .vd-live button { min-height:32px }
+  .studio-workbench[data-studio-tool=vj] .vd-monitor .vj-screen {
+    height:clamp(126px,calc(100dvh - 182px - env(safe-area-inset-bottom,0px)),345px);
+    min-height:0; max-height:none; aspect-ratio:auto;
+  }
+  .studio-workbench[data-studio-tool=vj] .vd-transport { min-height:0; padding:2px 5px }
+  .studio-workbench[data-studio-tool=vj] .vd-transport :is(button,#vd-audition) { min-height:38px; padding-block:3px }
+}
+@media (orientation:landscape) and (max-height:540px) and (min-width:540px) and (max-width:640px) {
+  .studio-workbench[data-studio-tool=vj] .studio-toolbar :is(.studio-modes,.studio-context) button svg { display:none }
+  .studio-workbench[data-studio-tool=vj] .vd-transport .vd-wave { max-width:80px }
+}

@@ -1,0 +1,51 @@
+/* The inspector owns the preview. Never cover the playable stage or record this UI. */
+.studio-workbench .gesture-camera-card {
+  padding: 10px; display: grid; gap: 8px; margin: 0 0 8px;
+  color: var(--alan-text); background: var(--surface); border: 1px solid var(--alan-line); border-radius: 10px;
+}
+.gesture-camera-card .camera-heading { display: flex; align-items: center; gap: 6px; flex-wrap: wrap }
+.gesture-camera-card .camera-heading svg { width: 17px; height: 17px; color: var(--accent) }
+.gesture-camera-card .camera-heading strong { font: 600 12px/1.4 system-ui,sans-serif }
+.studio-workbench .gesture-camera-card #camera-button {
+  width: auto; min-height: 38px; margin: 0 0 0 auto; padding: 7px 10px;
+  color: white; font-size: 12px; background: var(--primary); box-shadow: var(--glow);
+}
+.studio-workbench[data-camera-state=live] .gesture-camera-card #camera-button {
+  color:var(--alan-text); background:var(--alan-raised); border:1px solid var(--alan-line); box-shadow:none;
+}
+.studio-workbench .gesture-camera-card p { margin: 0; color:var(--alan-muted); font-size: 12px; line-height: 1.5 }
+.studio-workbench .gesture-preview { display:block; width:100%; max-height: 200px; object-fit:contain; background:#05091b; border-radius:7px }
+.studio-workbench .gesture-readings { display:flex; gap:12px; justify-content:space-between; color: var(--alan-muted); font-size:12px }
+.studio-workbench .gesture-readings b { margin-left: 4px; font-weight: 500 }
+.studio-workbench .gesture-readings span:first-child b.present { color:var(--chroma) }
+.studio-workbench .gesture-readings span:last-child b.present { color:var(--accent) }
+.studio-workbench .gesture-camera-card [hidden],
+.studio-workbench:not([data-camera-state=live]) #control-body .camera-options { display:none }
+.studio-workbench #control-body .camera-options { display:grid; grid-template-columns:repeat(auto-fit,minmax(90px,1fr)); gap:5px }
+.studio-workbench #control-body .camera-options button.button { padding:5px 4px; font-size:11px; min-height:38px; color: var(--alan-text) }
+.studio-workbench #control-body .backing-picker {
+  display:block; position:relative; white-space:nowrap; max-width:100%; overflow:hidden; text-overflow:ellipsis;
+  border:1px dashed var(--alan-line); color:var(--accent); background:var(--alan-raised); padding:10px;
+  border-radius:8px; text-align:center; font-size:12px;
+}
+.studio-workbench #control-body .backing-picker:focus-within { outline:2px solid var(--accent) }
+.studio-workbench #control-body #backing { position:absolute; inset:0; width:100%; height:100%; opacity:0; cursor:pointer }
+.studio-workbench .camera-stage-notice { display: none }
+.studio-workbench[data-studio=gesture]:is([data-camera-state=starting],[data-camera-state=error]) .camera-stage-notice:not([hidden]) {
+  display:block; margin:0 0 6px; padding:7px 10px; font-size:12px; line-height:1.45;
+  border:1px solid var(--alan-line); border-radius:8px; background:var(--surface);
+  color:var(--alan-text); border-inline-start:3px solid var(--accent);
+}
+.studio-workbench[data-studio=gesture][data-camera-state=error] .camera-stage-notice:not([hidden]) { border-inline-start-color:#f9b548 }
+@media (pointer:coarse) {
+  .studio-workbench .gesture-camera-card #camera-button,
+  .studio-workbench #control-body .camera-options button.button { min-height:44px }
+}
+@media (orientation:landscape) and (max-height:540px) and (max-width:1050px) {
+  .studio-workbench[data-studio=gesture][data-camera-state=live] .camera-stage-notice:not([hidden]) {
+    display:block; margin:0 0 4px; font-size:11px; color:var(--accent);
+  }
+}
+@media (min-width:1051px) {
+  .studio-workbench[data-studio=gesture]:is([data-camera-state=starting],[data-camera-state=error]):has(#control-body:not(.collapsed) #settings-camera-button[open]) .camera-stage-notice { display:none }
+}

@@ -1,0 +1,3 @@
+import {test} from 'node:test';import assert from 'node:assert/strict';import {validateGraph,sanitizeTrackFx,rackKey} from '../src/track-fx-model.ts';
+test('parallel fanout and summing graph is valid',()=>{const edges=validateGraph([{from:'input',to:'delay'},{from:'input',to:'reverb'},{from:'delay',to:'output'},{from:'reverb',to:'output'}]);assert.equal(edges.length,4);assert.match(rackKey(sanitizeTrackFx({graph:edges})),/delay/);});
+test('feedback and missing output rejected',()=>{assert.throws(()=>validateGraph([{from:'input',to:'delay'},{from:'delay',to:'reverb'},{from:'reverb',to:'delay'},{from:'delay',to:'output'}]));assert.throws(()=>validateGraph([{from:'input',to:'delay'}]));});

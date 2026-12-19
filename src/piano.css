@@ -1,0 +1,673 @@
+.piano-studio[hidden]{display:none!important}.piano-studio{margin:10px 0;padding:12px;border:1px solid #36546c;border-radius:12px;background:linear-gradient(125deg,#081827,#102a34);color:#eaf6fc}.piano-studio header{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}.piano-studio h2{font-size:19px;margin:4px 0 8px}.piano-studio small{color:#8bcfc6;letter-spacing:.12em}.piano-studio output{font-size:12px;color:#f4d29e}.piano-tools{display:flex;gap:7px;flex-wrap:wrap;align-items:center;margin:7px 0}.piano-tools label,.piano-tools button{font-size:12px}.piano-tools button,.piano-file{min-height:32px;padding:6px 9px;border:1px solid #406275;border-radius:6px;background:#193448;color:#eaf6fc;cursor:pointer}.piano-tools select{max-width:100px}.piano-file input{max-width:145px;font-size:11px}.piano-studio canvas{display:block;width:100%;height:auto;border-radius:6px;margin:8px 0}.piano-keys{position:relative;height:clamp(90px,15vw,160px);touch-action:none;user-select:none;overflow:hidden;background:#000;border-radius:5px}.piano-keys button{position:absolute;top:0;padding:0;border:1px solid #40505a;border-radius:0 0 4px 4px;touch-action:none;display:flex;align-items:flex-end;justify-content:center;font-size:10px}.piano-keys .white{height:100%;background:linear-gradient(#fff,#dbe8e9);color:#41505c;z-index:1}.piano-keys .black{height:61%;background:linear-gradient(#111a22,#26323d);color:white;z-index:2;transform:translateX(-50%)}.piano-keys .on{background:#86f8e6!important;box-shadow:0 0 12px #72ffdf inset}.piano-studio p{font-size:11px;color:#a7bfcc;margin:7px 0 0}@media(max-width:600px){.piano-studio{padding:8px}.piano-tools{gap:5px}.piano-studio h2{font-size:16px}.piano-keys{height:100px}}
+.piano-performance input[type=number]{width:74px;min-height:32px;color:inherit;background:#122a3b;border:1px solid #45677a;border-radius:6px;padding:4px}.piano-performance output{flex:1 1 220px;font-variant-numeric:tabular-nums}.piano-tools button:focus-visible,.piano-keys button:focus-visible{outline:2px solid #7df0db;outline-offset:2px}@media(pointer:coarse){.piano-tools button,.piano-file,.piano-performance input[type=number]{min-height:44px}}
+
+.piano-mode{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}.piano-mode button[aria-pressed=true],.piano-primary button[aria-pressed=true]{border-color:#75d4ca;background:#225b60}.piano-primary{display:grid;grid-template-columns:repeat(5,minmax(0,1fr))}.piano-primary button:first-child{background:#21585a;border-color:#5bd8ca}.piano-extra{margin:8px 0;padding:7px 10px;border:1px solid #304b60;border-radius:8px}.piano-extra summary{margin:0;color:#c7ddeb;font-size:13px}.piano-position{display:flex;align-items:center;gap:10px}.piano-position input{min-width:0;flex:1;accent-color:#76e1d2}.piano-position output{white-space:nowrap;font-variant-numeric:tabular-nums}.piano-studio [data-p=score]{height:188px;width:100%}.piano-quick{justify-content:space-between}.piano-studio[data-piano-mode=visual] [data-p=score],.piano-studio[data-piano-mode=visual] .piano-keys{display:none}.piano-keys{height:clamp(110px,17vw,180px)}.piano-keys .white{background:linear-gradient(180deg,#c1d0dd 0%,#fbffff 18%,#d5e0e8 94%,#a2b0bf 100%);border-color:#85939c}.piano-keys .black{background:linear-gradient(180deg,#0b101a,#313e51 80%,#111827);border-color:#04070e}.piano-keys .on{background:#64e5ce!important;box-shadow:0 -3px 0 #259c91 inset}.piano-studio[data-piano-mode=teaching] .piano-extra:nth-last-of-type(1){border-color:#75a8b7}
+@media(max-width:600px){.piano-studio{margin:7px 0;padding:9px}.piano-primary{grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}.piano-primary button{padding:5px 3px;font-size:12px}.piano-mode button{min-height:36px}.piano-quick{gap:5px;justify-content:flex-start}.piano-quick label{font-size:11px}.piano-extra summary{min-height:32px;display:flex;align-items:center}.piano-keys{height:110px}.piano-studio h2{font-size:15px}.piano-studio small{font-size:10px}.piano-studio p{font-size:10px}}
+
+.piano-mode{grid-template-columns:repeat(4,minmax(0,1fr))}.piano-anatomy[hidden]{display:none!important}.piano-anatomy{border:1px solid #345168;padding:8px;border-radius:8px;background:#071321}.piano-anatomy h3{font-size:14px;margin:0 0 6px}.piano-anatomy output{display:block;font-variant-numeric:tabular-nums}.piano-anatomy canvas{height:auto;max-height:170px}.piano-anatomy small{font-size:10px;line-height:1.4;display:block}.piano-studio[data-piano-mode=anatomy] [data-p=score]{display:none}@media(max-width:600px){.piano-mode button{font-size:11px;padding:3px 2px}}
+
+.piano-gesture{display:grid;gap:8px;padding:10px;border:1px solid #355765;border-radius:12px}.piano-gesture[hidden]{display:none}.piano-gesture canvas{display:block;width:100%;max-width:480px;height:auto;margin:auto;background:#07151f;border-radius:8px}.piano-gesture output,.piano-gesture small{font-size:12px;overflow-wrap:anywhere}.piano-gesture input[type=number]{width:4.5rem}.piano-gesture .piano-tools{flex-wrap:wrap}
+
+.piano-gesture canvas{max-width:720px;touch-action:pan-y}.piano-gesture:has([data-p=calibration-drag]:checked) canvas{touch-action:none;cursor:crosshair}.piano-gesture [data-p=quality],.piano-gesture [data-p=gesture-display]{max-width:180px}.piano-gesture output{font-variant-numeric:tabular-nums}
+
+.piano-gesture [data-p=gesture-view]{height:auto;aspect-ratio:auto}
+
+/* V1.35: one persistent studio, responsive controls, no media remount. */
+.piano-mobile-bar{display:flex;flex-wrap:wrap}.piano-mobile-bar button[aria-pressed=true]{border-color:#65dac8;background:#225b60}
+.piano-drawer{display:block}.piano-drawer-close,.piano-onboarding{display:none}.piano-pip-head{display:none}.piano-studio button:focus-visible{outline:2px solid #7df0db;outline-offset:2px}.piano-mobile-bar button{min-height:36px}.piano-studio .piano-drawer select{max-width:170px}
+.vj-studio.piano-focus .piano-studio{display:contents}.vj-studio.piano-focus .piano-studio>header,.vj-studio.piano-focus .piano-studio>p{display:none}
+.vj-studio.piano-focus .piano-mode{order:0;flex:none;margin:0;grid-template-columns:repeat(4,minmax(0,1fr))}
+.vj-studio.piano-focus .piano-primary{order:1;flex:none;display:flex;flex-wrap:nowrap;gap:4px;margin:0;overflow-x:auto}
+.vj-studio.piano-focus .piano-mobile-bar{order:2;flex:none;margin:0;display:flex;flex-wrap:nowrap;overflow-x:auto}
+.vj-studio.piano-focus .piano-primary button,.vj-studio.piano-focus .piano-mobile-bar button{flex:1 0 auto;white-space:nowrap;min-height:36px;padding:4px 8px}
+.vj-studio.piano-focus .piano-position{order:4;flex:none;margin:0}
+.vj-studio.piano-focus [data-p=score]{display:none}
+.vj-studio.piano-focus [data-piano-mode=teaching] [data-p=score]{display:block;order:5;flex:none;height:clamp(64px,16dvh,110px);margin:0;object-fit:contain}
+.vj-studio.piano-focus .piano-keys{order:6;flex:none;height:clamp(66px,20dvh,150px)}
+.vj-studio.piano-focus .piano-anatomy:not([hidden]){position:absolute;z-index:15;inset:20% 8% 12%;overflow:auto}
+.vj-studio.piano-focus .piano-drawer{display:none;position:absolute;z-index:30;inset:auto 0 0;background:#102131;border:1px solid #496278;border-radius:14px 14px 0 0;padding:12px max(12px,env(safe-area-inset-right)) max(12px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left));max-height:78%;overflow:auto;overscroll-behavior:contain;box-shadow:0 -10px 35px #0009}
+.vj-studio.piano-focus .drawer-open .piano-drawer{display:block}
+.vj-studio.piano-focus .piano-drawer .piano-extra{display:block}
+.vj-studio.piano-focus .piano-drawer-close{display:block;margin-bottom:8px;min-height:44px}
+.vj-studio.piano-focus .piano-onboarding{display:block;margin-bottom:6px;letter-spacing:0;color:#acd0de}
+.vj-studio.piano-focus .piano-gesture:not([hidden]){position:absolute;z-index:12;left:var(--pip-x,auto);top:var(--pip-y,auto);right:calc(8px + env(safe-area-inset-right));bottom:calc(24% + env(safe-area-inset-bottom));width:clamp(130px,24vw,260px);padding:5px;gap:3px;background:#07151feb;box-shadow:0 4px 24px #0009}
+.vj-studio.piano-focus .piano-gesture[style*="--pip-x"]{right:auto;bottom:auto}
+.vj-studio.piano-focus .piano-gesture.pip-large{width:min(48vw,420px)}
+.vj-studio.piano-focus .pip-hidden .piano-gesture{display:none}
+.vj-studio.piano-focus .piano-gesture .piano-tools,.vj-studio.piano-focus .piano-gesture small,.vj-studio.piano-focus [data-p=render-status]{display:none}
+.vj-studio.piano-focus .piano-gesture canvas{margin:0;max-height:24dvh;object-fit:contain}
+.vj-studio.piano-focus .piano-pip-head{display:flex;align-items:center;justify-content:space-between;gap:4px;font-size:11px}
+.piano-pip-handle{touch-action:none;cursor:move;flex:1;min-height:28px;display:flex;align-items:center}
+.piano-pip-head button{font-size:11px;min-height:28px}
+.vj-studio.piano-focus [data-p=gesture-status]{font-size:10px;line-height:1.25}
+.vj-studio.piano-focus .calibration-open .piano-gesture:not([hidden]){display:grid;inset:8% max(8px,env(safe-area-inset-right)) 8% auto;width:min(560px,90%);overflow:auto;z-index:25;padding:10px}
+.vj-studio.piano-focus .calibration-open .piano-gesture .piano-tools,.vj-studio.piano-focus .calibration-open .piano-gesture small{display:flex}
+.vj-studio.piano-focus .calibration-open .piano-gesture canvas{max-height:none;object-fit:fill}
+@media(orientation:landscape) and (max-height:550px){.vj-studio.piano-focus .piano-drawer{inset:0 0 0 auto;width:min(440px,65vw);max-height:none;border-radius:12px 0 0 12px}.vj-studio.piano-focus .piano-mode button,.vj-studio.piano-focus .piano-primary button,.vj-studio.piano-focus .piano-mobile-bar button{min-height:32px;font-size:12px}.vj-studio.piano-focus .piano-mode{order:0}.vj-studio.piano-focus .piano-primary{order:1}.vj-studio.piano-focus .piano-mobile-bar{order:2}.vj-studio.piano-focus .piano-keys{height:clamp(48px,18dvh,92px)}}
+
+/* V1.36 • one uninterrupted playing surface, not the harp's split inspector. */
+body:not(.airharp-immersive):not(.airharp-record) .layout.sd-layout:has(.vj-studio.piano-active) {
+  grid-template-columns:minmax(0,1fr);
+}
+.layout:has(.vj-studio.piano-active) > .sd-splitter { display:none }
+.layout:has(.vj-studio.piano-active) > .stage-panel { position:static }
+.piano-brand { display:none }
+.vj-studio.piano-active {
+  --mint:#70e6c6; --rail:#1e3048; --ink:#eef6ff;
+  color:var(--ink); color-scheme:dark; background:#0a1322; border-color:#23354c;
+  font-family:Inter,-apple-system,BlinkMacSystemFont,"PingFang SC","Noto Sans SC",sans-serif;
+}
+.vj-studio.piano-active .vj-top {
+  display:flex; flex-wrap:nowrap; padding:0 0 10px; min-height:38px; gap:12px;
+}
+.piano-active .vj-top strong,.piano-active .vj-hud b { display:none }
+.piano-active .piano-brand { display:flex; align-items:center; gap:8px; margin-right:auto; white-space:nowrap }
+.piano-active .piano-brand svg { width:28px; color:var(--mint) }
+.piano-active .piano-brand b { font-size:16px }
+.piano-active .piano-brand span { color:#a3bcd1; font:600 10px/1.2 system-ui; letter-spacing:.14em }
+.piano-active #vj-fps,.piano-active #vj-physical-mode { font-size:11px; color:#a0b4c9; white-space:nowrap }
+.piano-active #vj-close { padding:4px 12px; background:#18253b; border-color:#30445f }
+.piano-active .vj-hud span { color:#dceedf }
+.piano-active:not(.piano-focus) .piano-studio { background:none; padding:0; margin:0; border:none }
+.piano-deck,.piano-body { min-width:0 }
+.piano-deck {
+  display:flex; flex-direction:column; gap:10px; padding:14px;
+  border:1px solid #253a52; border-radius:12px; background:#101e30;
+}
+.piano-deck header { flex-wrap:nowrap; min-height:24px; gap:6px }
+.piano-deck header span { font-size:12px; color:#abbfd2 }
+.piano-deck h2 { white-space:nowrap; margin:0; font-size:16px }
+.piano-deck>.piano-tools,.piano-active.piano-focus .piano-deck>.piano-tools {
+  display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:5px; margin:0; overflow:visible;
+}
+.piano-deck>.piano-mode,.piano-active.piano-focus .piano-deck>.piano-mode {
+  grid-template-columns:repeat(4,minmax(0,1fr)); padding:3px; border-radius:10px; background:#081424;
+}
+.piano-deck>.piano-tools button,.piano-active.piano-focus .piano-deck>.piano-tools button {
+  font-size:12px; padding:4px 1px; min-height:44px; border-radius:8px; white-space:nowrap;
+  display:flex; gap:4px; justify-content:center; align-items:center;
+  color:#c1d2e6; border:1px solid #314660; background:#1b2c42; line-height:1.2;
+}
+.piano-deck>.piano-tools button::before {
+  content:""; flex:none; width:17px; height:17px; background:currentColor;
+  -webkit-mask:var(--p-icon) no-repeat center / contain; mask:var(--p-icon) no-repeat center / contain;
+}
+.piano-active .piano-deck>.piano-mode button,.piano-active.piano-focus .piano-deck>.piano-mode button {
+  background:transparent; border-color:transparent; min-height:36px;
+}
+.piano-active .piano-deck>.piano-tools:not(.piano-mode) button { flex-direction:column; min-height:50px }
+.piano-active .piano-deck>.piano-tools button[aria-pressed=true] { border-color:#3e837e; color:#93f8db; background:#163f47 }
+.piano-active .piano-deck>.piano-tools [data-p=play] { color:#06241f; border-color:#9df7da; background:var(--mint); font-weight:700 }
+.piano-active .piano-deck>.piano-tools [data-p=record]::before { background:#ff7c90 }
+.piano-active .piano-deck>.piano-tools [data-p=record][aria-pressed=true] { color:#fff; background:#85253a; border-color:#ff8098 }
+.piano-active .piano-deck>.piano-tools [data-p=record][aria-pressed=true]::before { background:white }
+.piano-active .piano-deck>.piano-mobile-bar button:not([aria-pressed=true]) { border-color:transparent; background:#122237 }
+@media(hover:hover) {
+  .piano-active .piano-deck>.piano-tools button:hover { border-color:var(--mint); filter:brightness(1.16) }
+}
+.piano-deck .piano-quick { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); margin:0; gap:5px }
+.piano-quick label { display:flex; gap:5px; color:#c4d5e7; align-items:center; font-size:12px; min-height:36px }
+.piano-quick label:has(select) { flex-direction:column; align-items:stretch; font-size:11px; color:#a9bfd6; grid-row:1 }
+.piano-quick label:has([data-p=gesture]),.piano-quick label:has([data-p=wait-note]) { grid-column:span 2 }
+.piano-quick label:has([data-p=loop]) { grid-row:3; grid-column:1 }
+.piano-quick select { width:100%; font-size:13px; min-height:35px; padding:4px; border-radius:7px; background:#1a2c43; border:1px solid #334e6b; color:var(--ink) }
+.piano-quick input { flex:none; width:17px; height:17px; margin:0; accent-color:var(--mint) }
+.piano-body { display:flex; flex-direction:column; clear:both; gap:8px; padding-top:10px }
+.piano-active .piano-position { gap:12px; min-height:28px }
+.piano-active .piano-position output { color:#c1d1e4; line-height:1.4; font-size:12px }
+.piano-active .piano-position [data-p=status] { color:var(--mint); max-width:48%; white-space:normal; overflow-wrap:anywhere }
+.piano-active .piano-position input { accent-color:var(--mint); width:0; margin:0; min-height:22px; cursor:pointer }
+.piano-body [data-p=score] { margin:0 }
+.piano-studio[data-piano-mode=performance] .piano-body [data-p=score] { order:1 }
+.piano-studio:not([data-piano-mode=teaching]) [data-p=metrics] { display:none }
+.piano-active .piano-body [data-p=metrics] { color:#e9d4a8; font-size:12px; font-variant-numeric:tabular-nums }
+.piano-active .piano-keys { border-radius:7px; box-shadow:0 -2px 0 #497b84; height:clamp(112px,21dvh,200px) }
+.piano-active .piano-keys button { padding-bottom:8px; font-size:11px; color:#344458; transition:none; -webkit-touch-callout:none }
+.piano-active .piano-keys .black { color:#e1effa; box-shadow:inset 0 -5px 0 #0f151e,0 3px 4px #08121d55 }
+.piano-active .piano-keys .on { color:#06302d }
+.piano-active .piano-keys .black:active { transform:translateX(-50%) }
+.piano-active .piano-keys .white:active { transform:none }
+@media(pointer:fine) and (min-width:880px) {
+  .piano-keys [data-key-hint]::after {
+    content:attr(data-key-hint); position:absolute; bottom:25px; font:600 11px/1.5 ui-monospace,monospace;
+    width:16px; border:1px solid #8194ac77; border-radius:4px; text-align:center;
+  }
+  .piano-keys .black[data-key-hint]::after { bottom:12px }
+  .piano-keys:has(:nth-child(49)) [data-key-hint]::after { border:none; width:auto; font-size:10px }
+}
+.piano-active:not(.piano-focus) .piano-deck { position:relative; padding:12px }
+.piano-active:not(.piano-focus) .piano-studio:not(.drawer-open) .piano-extra { display:none }
+.piano-active:not(.piano-focus) .drawer-open .piano-drawer {
+  position:absolute; z-index:5; inset:0; overflow:auto; overscroll-behavior:contain; padding:0 12px 12px;
+  background:#101e30; border-radius:12px;
+}
+.piano-active .drawer-open .piano-drawer-close {
+  display:block; position:sticky; top:0; z-index:1; margin:0 0 8px auto; min-height:42px;
+  background:#234357; padding:7px 14px; border-color:#45738d; color:#d2fdf5; font-size:13px;
+}
+.piano-active .drawer-open .piano-onboarding { display:block; margin:0 0 10px; color:#bcd4ea; font-size:12px; letter-spacing:0 }
+.piano-active .piano-extra summary { margin:0; padding:5px 0; font-weight:600; cursor:pointer }
+.piano-active .piano-tools label { overflow-wrap:anywhere }
+.piano-active .piano-tools label:has(input[type=file]) { max-width:100% }
+@media(min-width:820px) {
+  .vj-studio.piano-active:not(.piano-focus) {
+    --deck-width:clamp(360px,32vw,460px); --stage-height:clamp(382px,46dvh,540px); padding:14px;
+  }
+  .vj-studio.piano-active:not(.piano-focus)>.vj-screen {
+    float:left; height:var(--stage-height); max-height:none; margin-right:12px;
+    width:calc(100% - var(--deck-width) - 12px); aspect-ratio:auto; border-radius:12px;
+  }
+  .piano-active:not(.piano-focus) .piano-deck { height:var(--stage-height); justify-content:space-between; overflow:auto }
+}
+@media(max-width:819px) {
+  .piano-active:not(.piano-focus) .piano-deck { padding:0; gap:6px; margin-top:8px; background:none; border:none }
+  .piano-active:not(.piano-focus) .piano-deck header { display:none }
+  .piano-active:not(.piano-focus)>.vj-screen { width:100%; height:clamp(140px,29dvh,330px); aspect-ratio:auto }
+  .piano-active:not(.piano-focus) .piano-deck .piano-quick { grid-template-columns:repeat(3,minmax(0,1fr)) }
+  .piano-active:not(.piano-focus) .piano-studio:not(.drawer-open) .piano-quick label:not(:has(select)) { display:none }
+  .piano-active:not(.piano-focus) .piano-studio:not(.drawer-open) .piano-quick label:has(select) { display:block; font-size:0 }
+}
+@media(max-width:640px) {
+  .piano-active .piano-brand span,.piano-active #vj-physical-mode { display:none }
+  .piano-active .piano-brand b { font-size:14px }
+  .piano-active .vj-top { gap:6px }
+  .piano-active .piano-deck>.piano-tools button,.piano-active.piano-focus .piano-deck>.piano-tools button { font-size:11px }
+  .piano-active .piano-deck>.piano-tools:not(.piano-mode) button { min-height:44px }
+  .piano-active .piano-position { gap:6px }
+  .piano-active .piano-position output { font-size:11px }
+  .piano-active .piano-keys:has(:nth-child(49)) button { font-size:0 }
+  .piano-active .piano-keys button { font-size:9px }
+}
+
+/* Stage mode: keep transport, keyboard, clock and practice results reachable. */
+body:has(.vj-studio.piano-focus) { overflow:hidden }
+.vj-studio.piano-active.piano-focus>.vj-top { padding:0 }
+.vj-studio.piano-active.piano-focus .piano-deck,.vj-studio.piano-active.piano-focus .piano-body { display:contents }
+.vj-studio.piano-active.piano-focus .piano-deck header { display:none }
+.vj-studio.piano-active.piano-focus .piano-deck>.piano-mode { order:0 }
+.vj-studio.piano-active.piano-focus .piano-deck>.piano-primary { order:3 }
+.vj-studio.piano-active.piano-focus .piano-deck>.piano-mobile-bar { order:2 }
+.vj-studio.piano-active.piano-focus>.vj-screen { order:1; min-height:0 }
+.vj-studio.piano-active.piano-focus [data-p=metrics] { order:5; padding:2px 0; line-height:1.3 }
+.vj-studio.piano-active.piano-focus .piano-position { order:4 }
+.vj-studio.piano-active.piano-focus .piano-position [data-p=status] { white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
+.vj-studio.piano-active.piano-focus .piano-keys { order:6; height:clamp(84px,22dvh,210px) }
+.vj-studio.piano-active.piano-focus .piano-drawer { padding-top:4px }
+@media(min-width:800px) and (min-height:551px) {
+  .vj-studio.piano-active.piano-focus .piano-deck>.piano-tools button { flex-direction:row; min-height:36px; gap:8px; font-size:13px }
+  .vj-studio.piano-active.piano-focus .piano-drawer { left:auto; right:0; top:0; width:min(460px,58vw); max-height:none }
+}
+@media(orientation:landscape) and (max-height:550px) {
+  .vj-studio.piano-active.piano-focus {
+    --side:clamp(286px,43vw,432px);
+    display:grid; grid-template-columns:minmax(0,1fr) var(--side);
+    grid-template-rows:36px repeat(3,minmax(0,1fr)) 26px clamp(80px,32dvh,180px);
+    column-gap:8px; row-gap:4px;
+  }
+  .vj-studio.piano-active.piano-focus>.vj-top { grid-area:1/2; min-height:0; gap:6px }
+  .vj-studio.piano-active.piano-focus .piano-brand b { font-size:13px }
+  .vj-studio.piano-active.piano-focus .piano-brand span,.vj-studio.piano-active.piano-focus #vj-physical-mode { display:none }
+  .vj-studio.piano-active.piano-focus .piano-deck>.piano-tools { align-self:stretch; min-height:0; padding:0; gap:4px }
+  .vj-studio.piano-active.piano-focus .piano-deck>.piano-tools button { min-height:0; height:100%; font-size:11px; padding:1px 0; gap:3px }
+  .vj-studio.piano-active.piano-focus .piano-deck>.piano-tools button::before { height:15px; width:15px }
+  .vj-studio.piano-active.piano-focus .piano-deck>.piano-mode { grid-area:2/2 }
+  .vj-studio.piano-active.piano-focus .piano-deck>.piano-primary { grid-area:3/2 }
+  .vj-studio.piano-active.piano-focus .piano-deck>.piano-mobile-bar { grid-area:4/2 }
+  .vj-studio.piano-active.piano-focus>.vj-screen { grid-area:1/1/5/2; height:100%; min-width:0; max-height:none }
+  .vj-studio.piano-active.piano-focus:has([data-piano-mode=teaching])>.vj-screen { grid-row-end:3 }
+  .vj-studio.piano-active.piano-focus [data-piano-mode=teaching] [data-p=score] { grid-area:3/1/5/2; height:100%; min-height:0; object-fit:fill }
+  .vj-studio.piano-active.piano-focus [data-p=metrics] { grid-area:5/1; align-self:center; white-space:nowrap; overflow:auto; font-size:11px; scrollbar-width:none }
+  .vj-studio.piano-active.piano-focus .piano-position { grid-area:5/1/6/3; min-height:0; gap:5px }
+  .vj-studio.piano-active.piano-focus [data-piano-mode=teaching] .piano-position { grid-column-start:2 }
+  .vj-studio.piano-active.piano-focus .piano-position output { font-size:11px }
+  .vj-studio.piano-active.piano-focus .piano-position [data-p=status] { max-width:42% }
+  .vj-studio.piano-active.piano-focus .piano-keys { grid-area:6/1/7/3; height:100% }
+  .vj-studio.piano-active.piano-focus .piano-gesture:not([hidden]):not([style*="--pip-x"]) { right:auto; left:max(8px,env(safe-area-inset-left)); top:max(8px,env(safe-area-inset-top)); bottom:auto }
+  .vj-studio.piano-active.piano-focus .piano-studio:not(.calibration-open) .piano-gesture:not([hidden]) { max-height:54dvh; overflow:auto }
+  .vj-studio.piano-active.piano-focus .calibration-open .piano-gesture:not([hidden]) { bottom:max(8px,env(safe-area-inset-bottom)) }
+  .vj-studio.piano-active.piano-focus .piano-anatomy:not([hidden]) { inset:0 calc(var(--side) + max(10px,env(safe-area-inset-right))) 41% 0 }
+}
+@media(orientation:landscape) and (max-height:310px) {
+  .vj-studio.piano-active.piano-focus { grid-template-rows:30px repeat(3,minmax(0,1fr)) 22px 26dvh; row-gap:2px }
+  .vj-studio.piano-active.piano-focus .piano-deck>.piano-tools:not(.piano-mode) button::before { display:none }
+}
+@media(orientation:portrait),(min-height:551px) {
+  .vj-studio.piano-active.piano-focus .piano-studio:not(.calibration-open) .piano-gesture:not([style*="--pip-x"]) {
+    top:calc(max(8px,env(safe-area-inset-top)) + 96px); bottom:auto; max-height:40dvh; overflow:auto;
+  }
+}
+
+/* V1.37 • choose an input on the instrument itself. Keep the three playing
+   paths available during a permission prompt, calibration and playback. */
+.vj-studio.piano-active:not(.piano-focus) { position:relative }
+.piano-active .piano-deck { gap:5px }
+.piano-active .piano-deck>.piano-inputs,
+.vj-studio.piano-active.piano-focus .piano-deck>.piano-inputs {
+  order:-1; grid-template-columns:repeat(3,minmax(0,1fr)); gap:5px;
+}
+.piano-active .piano-deck>.piano-tools.piano-inputs button {
+  flex-direction:row; min-height:42px; font-size:13px; font-weight:600;
+}
+.piano-active .piano-deck>.piano-inputs [data-p=camera-quick] {
+  background:#143442; color:#9dfbe1; border-color:#457f83;
+}
+.piano-active .piano-deck>.piano-inputs [data-p=camera-quick][aria-pressed=true] {
+  background:#95f2d8; color:#082d30; border-color:#c1ffed;
+}
+.piano-active .piano-deck [data-p=input-status] {
+  order:-1; padding:2px 4px; min-height:20px; font-size:12px; color:#adc7dc;
+  line-height:1.35; overflow-wrap:anywhere;
+}
+.piano-active .piano-studio[data-input-mode=camera] [data-p=input-status] { color:#90ecdb }
+.piano-active .piano-studio[data-camera-state=error] [data-p=input-status] { color:#fbd19b }
+.piano-active .piano-studio[data-gesture-calibration=align] [data-p=guide] {
+  background:#246355; color:white; border-color:#70e6c6;
+}
+.piano-active .piano-deck>.piano-tools.piano-mobile-bar button {
+  white-space:normal; overflow-wrap:anywhere; min-width:0;
+}
+.piano-active .piano-deck .piano-quick { grid-template-columns:repeat(4,minmax(0,1fr)) }
+.piano-active .piano-quick label { min-width:0 }
+.piano-active .piano-quick label:has([data-p=loop]) { grid-column:1; grid-row:3 }
+.piano-active .piano-quick label:has([data-p=gesture]),
+.piano-active .piano-quick label:has([data-p=wait-note]) { grid-column:2/-1 }
+.piano-active .piano-quick select { padding:4px 1px; font-size:12px }
+.piano-active .piano-score-edit { border-top:1px solid #33495c; padding-top:6px; margin-top:10px }
+.piano-active .piano-score-edit [type=number] { width:70px; padding:5px 2px; display:block }
+.piano-active .piano-score-edit label { display:grid; gap:4px }
+.piano-active .piano-score-edit select { min-height:32px }
+.piano-active .piano-score-edit p { display:block; line-height:1.6 }
+
+/* Key legends are preferences: neither a physical key nor a pointer is locked out. */
+.piano-studio:not([data-input-mode=keyboard]) .piano-keys [data-key-hint]::after { content:none }
+.piano-studio[data-input-mode=touch] .piano-keys:not(:has(:nth-child(49))) button.white:empty::before {
+  content:attr(aria-label); color:#435569;
+}
+@media(max-width:879px),(pointer:coarse) {
+  .piano-studio[data-input-mode=keyboard] .piano-keys:not(:has(:nth-child(49))) [data-key-hint]::after {
+    content:attr(data-key-hint); position:absolute; bottom:24px; font:600 10px/1.5 ui-monospace,monospace;
+  }
+  .piano-studio[data-input-mode=keyboard] .piano-keys:not(:has(:nth-child(49))) .black[data-key-hint]::after { bottom:9px }
+}
+@media(max-width:819px) {
+  .piano-active:not(.piano-focus)>.vj-screen { height:clamp(110px,26dvh,330px) }
+  .piano-active .piano-deck>.piano-tools.piano-inputs button { font-size:12px; min-height:40px }
+  .piano-active .piano-deck [data-p=input-status] { font-size:11px }
+  .piano-active .piano-quick select { font-size:11px }
+}
+@media(max-width:640px) and (max-height:670px) and (orientation:portrait) {
+  .piano-active:not(.piano-focus)>.vj-screen { height:20dvh }
+  .piano-active:not(.piano-focus) .piano-deck { gap:4px }
+  .piano-active:not(.piano-focus) .piano-body { padding-top:4px; gap:4px }
+  .piano-active:not(.piano-focus) .piano-keys { height:17dvh }
+}
+@media(orientation:landscape) and (max-height:550px) {
+  .vj-studio.piano-active.piano-focus>.vj-top { justify-content:flex-end }
+  .vj-studio.piano-active.piano-focus .piano-brand,
+  .vj-studio.piano-active.piano-focus #vj-fps { display:none }
+  .vj-studio.piano-active.piano-focus .piano-deck>.piano-inputs { grid-area:2/2 }
+  .vj-studio.piano-active.piano-focus .piano-deck>.piano-inputs button { min-height:0; font-size:12px; flex-direction:row }
+  .vj-studio.piano-active.piano-focus .piano-deck [data-p=input-status] {
+    grid-area:1/2; margin-right:82px; font-size:11px; align-self:center;
+    min-height:0; max-height:100%; overflow:auto;
+  }
+  .vj-studio.piano-active.piano-focus .piano-deck>.piano-mode { grid-area:1/1 }
+  .vj-studio.piano-active.piano-focus>.vj-screen { grid-row-start:2 }
+  .vj-studio.piano-active.piano-focus .piano-deck>.piano-mobile-bar { grid-template-columns:1.25fr .8fr 1fr .8fr 1fr }
+  .vj-studio.piano-active.piano-focus .piano-deck>.piano-mobile-bar button { font-size:10px }
+}
+@media(orientation:landscape) and (max-width:630px) {
+  .vj-studio.piano-active.piano-focus .piano-deck>.piano-mode button::before { display:none }
+  .vj-studio.piano-active.piano-focus .piano-deck>.piano-inputs button { font-size:11px }
+}
+
+/* The current canvas remains the drag target. Keep its CSS box and the
+   displayed video coincident so corner hit testing cannot include letterboxing. */
+.vj-studio.piano-active:not(.piano-focus) .piano-studio[data-camera-state=live]:not(.calibration-open) [data-p=gesture-view] {
+  position:absolute; z-index:3; margin:0; left:calc(var(--p-screen-x) + 8px); top:calc(var(--p-screen-y) + 8px);
+  width:min(215px,calc(var(--p-screen-w) * .38),calc((var(--p-screen-h) - 18px) * var(--p-feed-aspect)));
+  height:auto; max-height:none;
+  border:1px solid #578b8d; box-shadow:0 3px 14px #03101d80;
+}
+.vj-studio.piano-active .piano-studio.calibration-open .piano-gesture:not([hidden]) {
+  position:absolute; inset:var(--p-screen-y) auto auto var(--p-screen-x); z-index:15;
+  display:flex; flex-direction:column; width:var(--p-screen-w); height:var(--p-screen-h);
+  overflow:auto; overscroll-behavior:contain; background:#06131f; padding:0;
+}
+.vj-studio.piano-active .calibration-open .piano-gesture .piano-pip-head { display:none }
+.vj-studio.piano-active .calibration-open .piano-gesture [data-p=gesture-view] {
+  order:-1; flex:none; align-self:center; height:auto;
+  width:min(100%,calc((var(--p-screen-h) - 2px) * var(--p-feed-aspect)));
+  max-width:none; max-height:none; margin:0;
+}
+.vj-studio.piano-active .calibration-open .piano-gesture [data-p=gesture-status] { order:0; padding:5px }
+.vj-studio.piano-active .calibration-open .piano-gesture .piano-tools { order:1; padding:6px; flex:none }
+.vj-studio.piano-active .calibration-open .piano-gesture small { order:2; padding:6px }
+@media(max-width:640px) {
+  .vj-studio.piano-active:not(.piano-focus)>.vj-top { display:flex; gap:7px }
+  .vj-studio.piano-active:not(.piano-focus) #vj-close { padding:4px 9px }
+}
+.vj-studio.piano-active .piano-deck>.piano-inputs [data-p=camera-quick][aria-pressed=false] {
+  border-color:#4a9b96; color:#a2fbe7;
+}
+
+/* V1.39 · Portrait piano. Keep the actual keys beside their visual stage,
+   ahead of secondary editors; do not resize the touch surface with transforms.
+   The five-studio shell already has a Piano link. The classic layout and
+   immersive mode keep their existing geometry and drawer positioning. */
+@media (orientation:portrait) and (max-width:819px) {
+  .studio-workbench[data-studio-tool=piano] .stage-panel .studio-modes:has(#mode-piano:not([hidden])) {
+    display:none;
+  }
+  .studio-workbench[data-studio-tool=piano] .vj-studio.piano-active:not(.piano-focus) {
+    margin-top:0;
+  }
+  .studio-workbench[data-studio-tool=piano] .piano-active:not(.piano-focus) > .vj-screen {
+    height:clamp(72px, calc(63dvh - 290px), 25dvh);
+  }
+  .studio-workbench[data-studio-tool=piano] .piano-active:not(.piano-focus) .piano-studio[data-piano-mode=performance] {
+    display:grid;
+    grid-template-columns:minmax(0,1fr);
+  }
+  .studio-workbench[data-studio-tool=piano] .piano-active:not(.piano-focus) [data-piano-mode=performance] .piano-body {
+    display:contents;
+  }
+  .studio-workbench[data-studio-tool=piano] .piano-active:not(.piano-focus) [data-piano-mode=performance] .piano-keys {
+    order:-1;
+    margin-top:8px;
+    height:clamp(78px,17dvh,190px);
+  }
+  .studio-workbench[data-studio-tool=piano] .piano-active:not(.piano-focus) .piano-deck > .piano-mode {
+    order:1;
+  }
+  .studio-workbench[data-studio-tool=piano] .piano-active:not(.piano-focus) .piano-deck > .piano-drawer {
+    order:2;
+  }
+}
+@media (orientation:portrait) and (max-width:640px) and (max-height:620px) {
+  .studio-workbench[data-studio-tool=piano] .piano-active:not(.piano-focus) [data-piano-mode=performance] .piano-keys {
+    height:clamp(76px,14dvh,92px);
+  }
+}
+@media (orientation:portrait) and (max-width:640px) and (max-height:700px) {
+  .shell.studio-workbench[data-studio-tool=piano] .layout.sd-layout { row-gap:4px; padding-top:5px }
+  .studio-workbench[data-studio-tool=piano] .vj-studio.piano-active:not(.piano-focus) > .vj-top {
+    padding-bottom:4px;
+    min-height:36px;
+  }
+}
+
+/* V1.40 · Match the piano deck to the studio without changing classic
+   projects, camera alignment overlays or the compact landscape stage. */
+.studio-workbench .vj-studio.piano-active {
+  --mint:#72dcff;
+  --piano-lit:linear-gradient(118deg,#2360d9,#414aca 45%,#753bd8);
+  --piano-panel:linear-gradient(150deg,#142754,#0c1736 72%);
+  --piano-line:#354d7f;
+  background:linear-gradient(125deg,#0c1837 10%,#080f24 80%);
+  border-color:#354f85;
+}
+.studio-workbench .piano-active .piano-deck>.piano-tools button {
+  border-color:#2b4471;
+  background:#132445;
+  color:#cbdcff;
+}
+.studio-workbench .piano-active .piano-deck>.piano-mode { background:#081328 }
+.studio-workbench .piano-active .piano-deck>.piano-mode button { background:none; border-color:transparent }
+.studio-workbench .piano-active .piano-deck>.piano-tools button[aria-pressed=true],
+.studio-workbench .piano-active .piano-tools button[data-p=play] {
+  background:var(--piano-lit);
+  color:white;
+  border-color:#8daaff;
+  box-shadow:inset 0 0 10px #9f88ff4d,0 1px 9px #555aff30;
+}
+.studio-workbench .piano-active .piano-tools button[data-p=record][aria-pressed=true] {
+  background:#942657;
+  color:white;
+  border-color:#ff78ae;
+}
+.studio-workbench .piano-active .piano-quick select {
+  background:#101f3d;
+  border-color:var(--piano-line);
+}
+.studio-workbench .piano-active .piano-keys {
+  background:#0c1226;
+  box-shadow:0 -2px #557dcd,0 2px 12px #040815;
+}
+.studio-workbench .piano-active .piano-keys .white {
+  background:linear-gradient(180deg,#bdcdea,#f6faff 32%,#ecf3ff 88%,#c7d7f0);
+  border-right:1px solid #7387aa;
+}
+.studio-workbench .piano-active .piano-keys .black {
+  background:linear-gradient(100deg,#080b15,#20294a 60%,#090e1c);
+  box-shadow:inset 0 -4px #060a14,inset 0 -6px #435172,0 3px 6px #09102988;
+}
+.studio-workbench .piano-active .piano-keys button.on {
+  color:#072043;
+  background:linear-gradient(#668afa,#6fd2ff 46%,#c5f1ff)!important;
+  box-shadow:inset 0 -4px #369adb,0 0 14px #7195ff85;
+}
+.studio-workbench .piano-active .piano-keys .black.on {
+  color:white;
+  background:linear-gradient(#3737b0,#9152ec 56%,#c68bfe)!important;
+  box-shadow:inset 0 -4px #6740a6,0 0 14px #a451ff99;
+}
+.piano-overview {
+  min-width:0;
+  display:flex;
+  flex-direction:column;
+  gap:6px;
+  height:130px;
+  padding:8px 10px;
+  background:#0b1731;
+  border-radius:8px;
+  border:1px solid var(--piano-line);
+}
+.piano-overview header { margin:0; font-size:12px; color:#d3e3ff }
+.piano-overview header span { font-size:11px; color:#b6c9ed }
+.piano-overview>div { flex:1; position:relative; min-height:0 }
+.piano-overview>div::after {
+  content:"";
+  position:absolute;
+  inset:0 auto 0 min(var(--cursor,0%),calc(100% - 2px));
+  width:2px;
+  background:#f6eaff;
+  box-shadow:0 0 7px 2px #9655ff;
+  pointer-events:none;
+}
+.piano-studio .piano-overview canvas {
+  position:absolute;
+  inset:0;
+  width:100%;
+  height:100%;
+  margin:0;
+  cursor:crosshair;
+  touch-action:pan-y;
+}
+.piano-focus .piano-overview,
+.piano-studio:is([data-piano-mode=anatomy],[data-piano-mode=visual]) .piano-overview {
+  display:none;
+}
+@media (min-width:820px) {
+  .studio-workbench .vj-studio.piano-active:not(.piano-focus) {
+    --deck-width:clamp(305px,26vw,394px);
+    --stage-height:clamp(294px,calc(59dvh - 150px),550px);
+    --score-height:clamp(110px,17dvh,188px);
+    margin-top:0;
+    padding:10px;
+  }
+  .studio-workbench .piano-active:not(.piano-focus)>.vj-top {
+    padding:0 0 6px;
+    min-height:36px;
+  }
+  .studio-workbench .piano-active:not(.piano-focus)>.vj-screen {
+    box-shadow:0 0 0 1px #3c5285;
+  }
+  .studio-workbench .piano-active:not(.piano-focus) .piano-deck {
+    padding:10px;
+    gap:6px;
+    border-color:var(--piano-line);
+    background:var(--piano-panel);
+  }
+  .studio-workbench .piano-active:not(.piano-focus) .piano-quick label:not(:has(select)) {
+    min-height:24px;
+  }
+  .studio-workbench .piano-active:not(.piano-focus) .piano-deck>.piano-tools button {
+    font-size:12px;
+    min-height:34px;
+  }
+  .studio-workbench .piano-active:not(.piano-focus) .piano-deck>.piano-mobile-bar button {
+    min-height:44px;
+    font-size:11px;
+  }
+  .studio-workbench .piano-active:not(.piano-focus) .piano-body {
+    display:grid;
+    grid-template-columns:minmax(0,1.6fr) minmax(260px,1fr);
+    align-items:stretch;
+    gap:6px 10px;
+    padding-top:8px;
+  }
+  .studio-workbench .piano-active:not(.piano-focus) .piano-keys {
+    order:-1;
+    grid-column:1/-1;
+    height:clamp(96px,14dvh,182px);
+  }
+  .studio-workbench .piano-active:not(.piano-focus) [data-p=score],
+  .studio-workbench .piano-active:not(.piano-focus) .piano-overview {
+    order:1;
+    height:var(--score-height);
+    border:1px solid var(--piano-line);
+  }
+  .studio-workbench .piano-active:not(.piano-focus) [data-p=metrics] {
+    order:2;
+    grid-column:1/-1;
+  }
+  .studio-workbench .piano-active:not(.piano-focus) .piano-transport {
+    display:flex;
+    align-items:center;
+    order:3;
+    grid-column:1/-1;
+    min-width:0;
+    gap:10px;
+    padding:4px 9px 4px 4px;
+    border:1px solid var(--piano-line);
+    border-radius:10px;
+    background:var(--piano-panel);
+  }
+  .studio-workbench .piano-active:not(.piano-focus) .piano-position [data-p=status] {
+    max-width:20%;
+    overflow-wrap:anywhere;
+  }
+  .piano-transport>.piano-position { flex:1; min-width:0 }
+  .piano-transport>.piano-primary {
+    display:flex;
+    flex-wrap:nowrap;
+    flex:none;
+    align-items:center;
+    gap:5px;
+    margin:0;
+  }
+  .piano-transport>.piano-primary button {
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    min-height:34px;
+    padding:4px 10px;
+    gap:6px;
+    border-radius:7px;
+    border:1px solid #354e7b;
+    background:#172d52;
+    color:#e2e9ff;
+    font-size:12px;
+    white-space:nowrap;
+  }
+  .piano-transport>.piano-primary button::before {
+    content:"";
+    width:16px;
+    height:16px;
+    background:currentColor;
+    -webkit-mask:var(--p-icon) no-repeat center / contain;
+    mask:var(--p-icon) no-repeat center / contain;
+  }
+  .piano-transport>.piano-primary [data-p=record]::before { background:#ff719e }
+  .piano-transport>.piano-primary [data-p=record][aria-pressed=true]::before { background:white }
+  .piano-transport>.piano-primary button:hover { border-color:#92b5ff; filter:brightness(1.16) }
+}
+@media (min-width:820px) and (max-height:790px) {
+  .studio-workbench .vj-studio.piano-active:not(.piano-focus) {
+    --stage-height:clamp(264px,calc(57dvh - 137px),312px);
+    --score-height:110px;
+  }
+  .studio-workbench .piano-active:not(.piano-focus) .piano-deck { padding:7px; gap:4px }
+  .studio-workbench .piano-active:not(.piano-focus) .piano-quick label:not(:has(select)) { min-height:20px }
+  .studio-workbench .piano-active:not(.piano-focus) .piano-keys { height:96px }
+}
+@media (orientation:portrait) and (max-width:819px) {
+  .studio-workbench .piano-active:not(.piano-focus) .piano-overview { order:2; margin-top:6px }
+  .studio-workbench .piano-active:not(.piano-focus) .piano-studio[data-piano-mode=teaching] {
+    display:grid;
+    grid-template-columns:minmax(0,1fr);
+    gap:6px;
+  }
+  .studio-workbench .piano-active:not(.piano-focus) [data-piano-mode=teaching] .piano-body { display:contents }
+  .studio-workbench .piano-active:not(.piano-focus) [data-piano-mode=teaching] [data-p=score] {
+    order:-5;
+    height:clamp(126px,18dvh,188px);
+  }
+  .studio-workbench .piano-active:not(.piano-focus) [data-piano-mode=teaching] [data-p=metrics] { order:-4 }
+  .studio-workbench .piano-active:not(.piano-focus) [data-piano-mode=teaching] .piano-keys {
+    order:-3;
+    height:clamp(80px,15dvh,150px);
+  }
+}
+
+/* Prefer transport over a second column of notation on short screens. */
+@media (min-width:820px) and (max-width:1140px), (min-width:820px) and (max-height:713px) {
+  .studio-workbench .piano-active:not(.piano-focus) .piano-transport { order:0 }
+}
+@media (orientation:portrait) and (max-width:819px) {
+  .studio-workbench .vj-studio.piano-active:not(.piano-focus):has([data-piano-mode=teaching])>.vj-screen {
+    height:clamp(90px,calc(60dvh - 310px),280px);
+  }
+}
+
+/* Never depend on a delayed media-query callback to keep the transport in
+   reach when the device rotates. The immersive grid keeps its original order. */
+.piano-focus .piano-transport { display:contents }
+@media (max-width:819px) {
+  .piano-transport { display:contents }
+  .piano-transport>.piano-primary {
+    order:-2;
+    display:grid;
+    grid-template-columns:repeat(5,minmax(0,1fr));
+    gap:5px;
+    margin:6px 0 0;
+  }
+  .piano-transport>.piano-primary button {
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    justify-content:center;
+    min-height:44px;
+    padding:3px 1px;
+    gap:3px;
+    white-space:nowrap;
+    border:1px solid #354e7b;
+    border-radius:8px;
+    background:#132445;
+    color:#dce8ff;
+    font-size:11px;
+  }
+  .piano-transport>.piano-primary button::before {
+    content:"";
+    width:16px;
+    height:16px;
+    background:currentColor;
+    -webkit-mask:var(--p-icon) no-repeat center / contain;
+    mask:var(--p-icon) no-repeat center / contain;
+  }
+  .piano-transport>.piano-primary [data-p=record][aria-pressed=false]::before { background:#ff719e }
+}
+@media (orientation:portrait) and (max-width:819px) {
+  .studio-workbench[data-studio-tool=piano] .piano-active:not(.piano-focus) [data-piano-mode=performance] .piano-keys { order:-3 }
+}
