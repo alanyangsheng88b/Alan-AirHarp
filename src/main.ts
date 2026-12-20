@@ -800,7 +800,7 @@ class AirHarpApp {
     p=curvePoint(string,position);
     this.strikeCount++;
     this.model.strike(string.id,at,velocity,position,!release,direction);
-    this.stage.emitPluck(string,p,velocity,position,at);
+    try{
     if(this.audioReady&&this.audio.audioState==='running'){
       const patch=this.stringPatches.get(string.id)??(hand?this.handPatches[hand]:undefined);
       const cameraHit=!!hand||cameraRelease;
@@ -814,13 +814,17 @@ class AirHarpApp {
         const kind=selected('chord-type').value as ChordKind;
         const notes=selected('play-mode').value==='chord'?chordNotes(string.midi,kind):[string.midi];
         for(const note of notes)this.audio.pluckAt(note+tuning,rootVelocity,duration,snap.at,profile,undefined,patch,undefined,'melody',undefined,snap.map.secondsAtBeat(snap.beat),{map:snap.map,beat:snap.beat});
-      }else if(selected('play-mode').value==='chord'){
+      }else{
+        // Unquantized harp notes must not borrow transport's lookahead.
+        // Retain the old scheduling policy for physics-driven ball events.
+        const starts=profile.performanceSource||this.audio.currentEngine==='physical'?Tone.immediate()+.008:Tone.now();
         const kind=selected('chord-type').value as ChordKind;
-        const at=this.audio.currentEngine==='physical'?Tone.immediate()+.008:Tone.now();
-        for(const note of chordNotes(string.midi,kind))this.audio.pluckAt(note+tuning,rootVelocity,duration,at,profile,undefined,patch);
-      }else this.audio.pluck(string.midi+tuning,rootVelocity,duration,profile,patch);
+        const notes=selected('play-mode').value==='chord'?chordNotes(string.midi,kind):[string.midi];
+        for(const note of notes)this.audio.pluckAt(note+tuning,rootVelocity,duration,starts,profile,undefined,patch);
+      }
     }
     else {if(this.audioReady)$('resume-audio').hidden=false;this.status('光弦已触发；请点击开始演奏或恢复声音。');}
+    }finally{this.stage.emitPluck(string,p,velocity,position,at);}
   }
   private commitDraft(a:Vec2,b:Vec2,source:string,now=performance.now()):void {
     // Shared command boundary for all gesture and pointer creation paths.
@@ -1185,6 +1189,10 @@ class AirHarpApp {
   private readonly loop = (now:number):void=>{
     requestAnimationFrame(this.loop);
     if(document.hidden){this.perfMonitor.reset();return;}this.perfMonitor.frame(now);const cpuStart=performance.now();try{
+    const harpInput=this.mode==='harp';
+    // Process newly available harp input before presentation work, even
+    // when the mobile paint budget skips the current animation frame.
+    if(harpInput)this.processHands(now);
     this.soundDesign.draw(now);
     if(this.mode==='rhythm'){this.soundDesign.setBpm(this.rhythm.bpm);this.soundDesign.tick(this.rhythm.playbackPhase,this.rhythm.isPlaying,now);}else this.soundDesign.tick(0,false,now);
     if(document.hidden)return;
@@ -1193,7 +1201,7 @@ class AirHarpApp {
     this.lastPaint=now;this.perfMonitor.frame(now,true);
     const dt=Math.min((now-this.lastFrame)/1000,.1);this.lastFrame=now;
     if(dt>0)this.fps+=(1/dt-this.fps)*.08;
-    this.processHands(now);
+    if(!harpInput)this.processHands(now);
     if(this.mode==='draw'){this.drawMusic.draw();if(this.recording?.state==='recording')this.paintRecordingFrame();$('fps').textContent=String(Math.round(this.fps));$('hands').textContent=String(this.hands.length);return;}
     if(this.mode==='rhythm'){this.rhythm.setTheme(this.stage.getConfig().theme);this.rhythm.draw();if(this.recording?.state==='recording')this.paintRecordingFrame();$('fps').textContent=String(Math.round(this.fps));$('hands').textContent=String(this.hands.length);return;}
     this.model.update(dt);

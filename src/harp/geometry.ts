@@ -47,12 +47,15 @@ export class ContinuousStringCollider {
   private readonly onTouch?: (id:number)=>void;
   constructor(minSpeed = 0.14, cooldownMs = 95,maxGapMs=140,minMovement=.009,onTouch?:(id:number)=>void) { this.minSpeed = minSpeed; this.cooldownMs = cooldownMs;this.maxGapMs=maxGapMs;this.minMovement=minMovement;this.onTouch=onTouch; }
   sample(pointerId: string, point: Vec2, now: number, strings: LightString[], enabled = true): Strike[] {
-    if (!Number.isFinite(point.x) || !Number.isFinite(point.y)) return [];
+    if (!Number.isFinite(point.x) || !Number.isFinite(point.y) || !Number.isFinite(now)) return [];
     const before = this.previous.get(pointerId);
-    this.previous.set(pointerId, { point, at: now });
-    if (!enabled || !before) {if(!enabled)this.clearContacts(pointerId);return [];}
-    const dt = (now - before.at) / 1000;
-    if (dt < 0.006 || dt > this.maxGapMs/1000) {if(dt>this.maxGapMs/1000)this.clearContacts(pointerId);return [];} // reject discontinuities and tracking loss
+    // Ignore stale or duplicate timestamps without destroying the last real point.
+    if(!enabled){this.lost(pointerId);return [];}
+    if(before&&now<=before.at)return [];
+    this.previous.set(pointerId,{point,at:now});
+    if(!before)return [];
+    const dt=(now-before.at)/1000;
+    if(dt>this.maxGapMs/1000){this.clearContacts(pointerId);return [];} // reject discontinuities and tracking loss
     const d = distance(before.point, point);
     const speed = d / dt;
     const moving=speed>=this.minSpeed*this.triggerRatio&&d>=this.minMovement*this.triggerRatio;
@@ -65,8 +68,12 @@ export class ContinuousStringCollider {
       if(contact){
         const signed=dot(sub(point,contact.anchor),contact.normal)*contact.side;
         if(signed>.035||now-contact.start>1200||distance(point,contact.anchor)>.14){
-          elasticDrop(string,contact.grip);this.contacts.delete(key);continue;
-        }
+          elasticDrop(string,contact.grip);this.contacts.delete(key);
+          // A fast, valid movement can cross the string before exceeding the
+          // grip radius. Drop the grip but continue through the swept test.
+          if(signed>=0||now-contact.start>1200||
+            dot(sub(before.point,contact.anchor),contact.normal)*contact.side<=0)continue;
+        }else{
         elasticMove(string,contact.grip,point,now);
         if(signed<-.014){
           const release=elasticRelease(string,contact.grip);this.contacts.delete(key);
@@ -76,6 +83,7 @@ export class ContinuousStringCollider {
           }
         }
         continue;
+        }
       }
       if(this.onTouch&&!elasticIsHeld(string)){
         const near=closestCurve(string,point),old=closestCurve(string,before.point);

@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="590" viewBox="0 0 1120 590" role="img" aria-labelledby="title">
+<title id="title">Alan AirHarp V1.46 Capture, collision, audio and rendering</title>
+<defs><marker id="head" markerWidth="10" markerHeight="10" refX="7" refY="5" orient="auto"><path d="M0 0L9 5 0 10Z" fill="#88deda"/></marker></defs>
+<rect width="1120" height="590" rx="24" fill="#0f1926"/>
+<g fill="#ebf5f8" font-family="system-ui,sans-serif"><text x="42" y="62" font-size="31">Alan AirHarp V1.46 · 实时演奏路径</text><text x="42" y="98" font-size="17" fill="#9ab8c7">现有模块的运行边界；未引入 Worker 或远程推理</text></g>
+<g fill="#182b3b" stroke="#557789">
+<rect x="42" y="156" width="224" height="106" rx="12"/><rect x="312" y="156" width="224" height="106" rx="12"/><rect x="582" y="156" width="224" height="106" rx="12"/><rect x="852" y="156" width="224" height="106" rx="12"/>
+<rect x="312" y="370" width="224" height="110" rx="12"/><rect x="582" y="370" width="224" height="110" rx="12"/><rect x="852" y="370" width="224" height="110" rx="12"/>
+</g>
+<g stroke="#88deda" stroke-width="3" fill="none" marker-end="url(#head)"><path d="M266 209H302"/><path d="M536 209H572"/><path d="M806 209H842"/><path d="M690 263V359"/><path d="M963 263V359"/><path d="M536 432H572"/></g>
+<g fill="#edf7fa" font-family="system-ui,sans-serif" font-size="19">
+<text x="63" y="193">摄像头 · 最新帧</text><text x="333" y="193">手势 · 原始指尖</text><text x="603" y="193">扫弦 · 连续碰撞</text><text x="873" y="193">音频 · 立即排程</text>
+<text x="333" y="406">工程与用户控制</text><text x="603" y="406">视觉 · 限制绘制负载</text><text x="873" y="406">音频线程 · PCM</text>
+</g>
+<g fill="#aac3d0" font-family="system-ui,sans-serif" font-size="14">
+<text x="63" y="230">主线程 · 不积压旧帧</text><text x="333" y="230">主线程 · 在绘制闸门前</text><text x="603" y="230">按已观察运动方向排序</text><text x="873" y="230">+8 ms；量化仍按节拍</text>
+<text x="333" y="444">保存、配置、伴奏保持独立</text><text x="603" y="444">主线程 · 音频提交之后</text><text x="873" y="444">另测实际扬声器，不混用</text><text x="42" y="541">时序：采集 → 推理 → 碰撞 → 提交 → 渲染采样；实体声学端点另用同步设备测量。</text>
+</g></svg>
