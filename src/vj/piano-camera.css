@@ -1,0 +1,11 @@
+.vj-screen .piano-hand-camera { display:none }
+.studio-workbench[data-studio-tool=piano] .vj-studio.piano-active:not([data-piano-render="2d"])>.vj-screen .piano-hand-camera {
+ position:absolute;z-index:6;top:8px;right:8px;display:flex;align-items:center;gap:.4rem;
+ color:#e9f5ff;background:#122244e8;border:1px solid #7698cd;border-radius:9px;
+ min-height:40px;padding:5px 9px;font-size:12px;font-weight:650;touch-action:manipulation;
+}
+.piano-hand-camera svg { width:16px;height:16px;flex:none;color:#9aeaff }
+.piano-hand-camera[aria-pressed=true] { background:#483081!important;border-color:#c7a6ff!important }
+.piano-hand-camera:focus-visible { outline:2px solid #a2ebff;outline-offset:2px }
+@media(pointer:coarse){.studio-workbench[data-studio-tool=piano] .piano-hand-camera{min-height:44px}}
+@media(orientation:landscape) and (max-height:390px){.piano-hand-camera span{font-size:10px}}

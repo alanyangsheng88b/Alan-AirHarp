@@ -1,0 +1,3 @@
+export type NodeDSP={enabled:boolean;cutoff:number;pan:number;drive:number;echo:number;echoTime:number};
+export const nodeDSPDefaults:NodeDSP={enabled:false,cutoff:20000,pan:0,drive:0,echo:0,echoTime:.2};
+export function sanitizeNodeDSP(raw:unknown):NodeDSP{const v=raw&&typeof raw==='object'?raw as Record<string,unknown>:{};const n=(k:keyof NodeDSP,min:number,max:number)=>typeof v[k]==='number'&&Number.isFinite(v[k])?Math.max(min,Math.min(max,v[k] as number)):nodeDSPDefaults[k] as number;return {enabled:v.enabled===true,cutoff:n('cutoff',20,20000),pan:n('pan',-1,1),drive:n('drive',0,1),echo:n('echo',0,.5),echoTime:n('echoTime',.03,.8)};}

@@ -1,0 +1,11 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {measureScope,scopePhase,findScopeTrigger} from '../src/scope-pro-model.ts';
+const rate=48000,sine=(phase=0)=>Float32Array.from({length:4800},(_,i)=>.5*Math.sin(2*Math.PI*1000*i/rate+phase));
+const near=(a:number|null,b:number,tol:number)=>{assert.notEqual(a,null);assert.ok(Math.abs(a!-b)<tol);};
+test('sine frequency period peak-to-peak RMS duty',()=>{const m=measureScope(sine(),rate);near(m.frequency,1000,.1);near(m.period,.001,1e-6);near(m.pp,1,.001);near(m.rms,.5/Math.sqrt(2),.001);near(m.duty,.5,.005);});
+test('PWM and DC offset',()=>{const w=Float32Array.from({length:4800},(_,i)=>i%100<25?.8:-.2);const m=measureScope(w,rate);near(m.frequency,480,.1);near(m.duty,.25,.001);near(m.pp,1,.001);});
+test('DC, short and nonfinite inputs do not invent frequency',()=>{for(const w of [new Float32Array(2048).fill(.25),sine().slice(0,60),Float32Array.of(0,NaN)])assert.equal(measureScope(w,rate).frequency,null);});
+test('phase measures B leading and lagging A',()=>{const a=sine();for(const p of [Math.PI/2,-Math.PI/3]){const b=sine(p);near(scopePhase(a,b,rate,measureScope(a,rate),measureScope(b,rate)),p*180/Math.PI,.5);}});
+test('phase withheld for different frequencies and DC',()=>{const a=sine(),b=Float32Array.from({length:a.length},(_,i)=>Math.sin(2*Math.PI*1200*i/rate));assert.equal(scopePhase(a,b,rate,measureScope(a,rate),measureScope(b,rate)),null);});
+test('trigger respects complete sample window and missing crossing',()=>{const a=sine();for(const edge of ['rise','fall'] as const){const t=findScopeTrigger(a,480,0,edge);assert.equal(t.triggered,true);assert.ok(t.start+480<=a.length);assert.ok(edge==='rise'?a[t.start-1]<0&&a[t.start]>=0:a[t.start-1]>0&&a[t.start]<=0);}assert.equal(findScopeTrigger(a,480,2,'rise').triggered,false);});

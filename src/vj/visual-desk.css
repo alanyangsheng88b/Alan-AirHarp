@@ -1,0 +1,136 @@
+/* Every rule is scoped to the live visual desk. Piano, global backgrounds
+   and the classic controls use the original layout. */
+.studio-workbench[data-studio-tool=vj] .rl-workspace-nav { display:none }
+.studio-workbench .vj-studio.vd-active {
+  --vd-line:#2c416e; --vd-ink:#e8f0ff; --vd-accent:#76dfff;
+  --vd-card:linear-gradient(150deg,#111e41,#080f27 86%);
+  background:none; border:none; padding:0; margin:4px 0; color:var(--vd-ink);
+  container:visual / inline-size;
+}
+.vd-grid, .vd-grid * { box-sizing:border-box; min-width:0 }
+.vd-grid {
+  display:grid; grid-template-columns:minmax(0,1fr) clamp(294px,31%,430px); align-items:start;
+  gap:12px; font-size:13px; margin-bottom:10px;
+}
+.vd-program,.vd-inspector,.vd-group { display:grid; gap:10px; align-items:start }
+.vd-stage,.vd-box,.vd-catalog,.vd-track,.vd-source {
+  border:1px solid var(--vd-line); border-radius:13px; background:var(--vd-card);
+  box-shadow:inset 0 1px rgb(114 137 247 / .07); overflow:hidden;
+}
+.vd-stage { border-color:#415892 }
+.vd-grid button,.vd-grid select {
+  display:inline-flex; align-items:center; justify-content:center; gap:6px;
+  padding:6px 10px; min-height:34px; color:var(--vd-ink); background:#16264a;
+  border:1px solid #354876; border-radius:8px; font-family:inherit; font-size:12px; line-height:1.25; font-weight:500;
+  cursor:pointer; white-space:nowrap;
+}
+.vd-grid button:is(:hover,:focus-visible) { border-color:#779bff; background-color:#213761 }
+.vd-grid :focus-visible { outline:2px solid var(--vd-accent); outline-offset:2px }
+.vd-grid :disabled { opacity:.6; cursor:not-allowed }
+.vd-grid [hidden] { display:none!important }
+.vd-grid svg { width:17px; height:17px; flex:0 0 auto; color:var(--vd-accent) }
+.vd-bar,.vd-live,.vd-mark,.vd-transport,.vd-source,.vd-row,.vd-res,.vd-views,.vd-motion {
+  display:flex; align-items:center; gap:8px;
+}
+.vd-grid label { display:flex; align-items:center; gap:6px; color:#c2d3f2; font-size:12px }
+.vd-bar { min-height:48px; padding:6px 10px; background:#0b1731; border-bottom:1px solid var(--vd-line) }
+.vd-mark { font-size:14px; font-weight:700; letter-spacing:.04em }
+.vd-live { margin-left:auto }
+.vd-live #vj-fps { font:600 11px/1.4 ui-monospace,monospace; color:#85f4dd; border:1px solid #205f63; padding:3px 7px; border-radius:20px; white-space:nowrap }
+.vd-program .vd-monitor .vj-screen { width:100%; margin:auto; border-radius:0; background:#050b1a; cursor:grab }
+.vd-monitor .vj-screen:active { cursor:grabbing }
+.vd-monitor .vj-hud { top:12px; left:14px; font-size:14px; line-height:1.35 }
+.vd-monitor .vj-hud span { color:#bdcdf5; font-size:11px }
+.vd-transport { padding:8px 10px; border-top:1px solid var(--vd-line); flex-wrap:wrap }
+.vd-wave { position:relative; flex:1; background:#070f27; border:1px solid #27355b; border-radius:8px; overflow:hidden }
+.vd-wave:not([data-signal])::after { content:"等待音频"; position:absolute; inset:0; color:#91a5cf; font:11px/34px system-ui; text-align:center; letter-spacing:.18em }
+.vd-wave canvas { display:block; width:100%; height:34px }
+.vd-grid #vd-audition { font-weight:650; background:linear-gradient(120deg,#2b66df,#773fcb); border-color:#838aff }
+.vd-grid #vd-audition svg { color:white }
+.vd-grid #vd-audition[aria-pressed=true] { background:#452037; border-color:#dd6b99 }
+.vd-grid #vj-record::before { content:''; width:8px; height:8px; border-radius:50%; background:#ff5c8a; flex:none; box-shadow:0 0 9px #ff518676 }
+.vd-source { padding:8px 10px; flex-wrap:wrap }
+.vd-source label { flex:1; min-width:165px }
+.vd-source select,.vd-row label,.vd-row select { flex:1 }
+.vd-source select { max-width:220px }
+.vd-track details { padding:0 12px 9px; border:0; margin:0 }
+.vd-track details summary { color:#d3e4ff; font-weight:600; font-size:13px; padding:4px 0 }
+.vd-track .vj-controls { margin:3px 0 }
+.vd-track small,.vd-track output,.vd-stats,.vd-group p { color:#9cadd2; font-size:11px; line-height:1.55 }
+.vd-catalog,.vd-box { padding:10px }
+.vd-tabs { display:grid; grid-template-columns:1.25fr 1fr 1fr 1fr; gap:4px; padding-bottom:9px; border-bottom:1px solid #243658; margin-bottom:10px }
+.vd-tabs button { gap:4px; padding:7px 2px; background:#152343; font-weight:650; border:1px solid transparent }
+.vd-tabs button[aria-pressed=true] { color:white; background:linear-gradient(118deg,#5141cf,#7333be); box-shadow:0 0 12px #805efa4d; border-color:#9274f9 }
+.vd-tabs button[aria-pressed=true] svg { color:white }
+.vd-looks { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:7px }
+.vd-looks .vj-look-card { display:grid; grid-template-columns:minmax(0,1fr); justify-content:stretch; gap:0; padding:0; overflow:hidden; background:#101c3a; position:relative }
+.vd-looks .vj-look-card i { display:block; width:100%; aspect-ratio:1.64; background-size:300% 200%; box-shadow:inset 0 -10px 20px #21399f47 }
+.vd-looks .vj-look-card span { display:block; padding:6px 0; font-size:11px; text-align:center }
+.vd-looks .vj-look-card[aria-pressed=true] { border-color:#b3a0ff; box-shadow:0 0 12px #675bfd66; background:linear-gradient(100deg,#38329e,#5b36ae) }
+.vd-looks .vj-look-card[aria-pressed=true]::after { content:'✓'; position:absolute; top:4px; right:4px; background:white; color:#5c3ccc; font:bold 12px/16px system-ui; border-radius:50%; width:16px; height:16px }
+.vd-style { margin-top:8px }
+.vd-tone,.vd-group { display:grid; gap:10px }
+.vd-box h3 { margin:0; display:flex; gap:6px; align-items:center; font-size:13px; font-weight:650 }
+.vd-grid .vd-inspector label:has(input[type=range]) { display:grid; grid-template-columns:86px 1fr 42px; gap:6px }
+.vd-grid input[type=range] { accent-color:#9986ff; width:100%; margin:0; min-height:23px }
+.vd-grid input[type=checkbox] { accent-color:#886dfc; width:17px; height:17px; margin:0 }
+.vd-inspector output { text-align:right; font:600 11px/1.4 ui-monospace,monospace; color:#bbdcff }
+.vd-motion,.vd-res { gap:10px; justify-content:space-between; flex-wrap:wrap }
+.vd-motion label,.vd-group label:has(input[type=checkbox]) { min-height:28px }
+.vd-stats { margin-top:7px; overflow-wrap:anywhere }
+.vd-group p { margin:2px 0 }
+.vd-views button { flex:1 }
+.vd-active>.vj-top { margin-top:12px; gap:8px; justify-content:space-between; color:#acbde1 }
+.vd-active>.vj-top strong { font-size:12px }
+.vd-active .vj-controls label { color:inherit }
+.vd-active>details { padding:9px 12px; border:1px solid var(--vd-line); border-radius:10px; margin-bottom:7px }
+.vd-active>details>summary { margin-top:0; font-size:13px; color:#c2d3f2 }
+@container visual (max-width:950px){
+  .vd-grid { grid-template-columns:minmax(0,1fr) 287px; gap:9px }
+  .vd-mark { display:none }
+  .vd-tabs svg { width:14px; height:14px }
+  .vd-stage .vd-scene label { font-size:0 }
+  .vd-grid button { min-height:36px }
+}
+@container visual (max-width:805px){
+  .vd-grid { grid-template-columns:1fr; gap:9px }
+  .vd-program { display:contents }
+  .vd-stage { order:0 }
+  .vd-source { order:1 }
+  .vd-inspector { order:2; grid-template-columns:1.1fr 1fr; gap:8px }
+  .vd-catalog { grid-row:span 3 }
+  .vd-track { order:3 }
+  .vd-mark { display:flex }
+}
+@container visual (max-width:610px){
+  .vd-mark { display:none }
+  .vd-bar { padding:5px 7px; min-height:42px }
+  .vd-inspector { grid-template-columns:1fr }
+  .vd-catalog { grid-row:auto }
+  .vd-grid button,.vd-grid select { min-height:40px; padding:7px; gap:4px }
+  .vd-transport,.vd-source { padding:7px; gap:5px }
+  .vd-transport .vd-wave { max-width:140px }
+  .vd-wave:not([data-signal])::after { letter-spacing:0 }
+  .vd-grid .vj-look-card { padding:0 }
+  .vd-grid .vd-live button span,.vd-grid #vj-shot span { display:none }
+  .vd-source label { flex-basis:100% }
+  .vd-source select { max-width:none }
+  .vd-source button { flex:1 }
+  .vd-tabs button { padding-inline:2px }
+  .vd-grid #vj-scene { max-width:49cqw }
+  .vd-monitor .vj-hud { left:8px; top:6px; font-size:12px }
+  .vd-monitor .vj-hud span { font-size:10px }
+}
+@media(orientation:landscape) and (max-height:560px){
+  @container visual (min-width:660px){
+    .vd-grid { grid-template-columns:minmax(0,1fr) 275px; gap:8px }
+    .vd-program,.vd-inspector { display:grid; grid-template-columns:1fr; gap:8px }
+    .vd-program { position:sticky; top:0 }
+    .vd-mark { display:none }
+    .vd-grid .vd-live button span,.vd-grid #vj-shot span { display:none }
+    .vd-bar,.vd-transport { padding:4px 6px }
+    .vd-grid button,.vd-grid select { min-height:36px }
+    .vd-inspector { max-height:94dvh; overflow-y:auto }
+  }
+}
+.vd-frame-size{margin:8px 0 0;color:#a8bbdd;font-size:.8125rem;font-variant-numeric:tabular-nums;line-height:1.35}

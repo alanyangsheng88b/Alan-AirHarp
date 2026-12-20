@@ -1,0 +1,4 @@
+import {test} from 'node:test';import assert from 'node:assert/strict';import {experiment} from '../src/signal-experiments.ts';
+test('PWM theory gives period width and mean',()=>{const x=experiment('pwm',100,.25,1000,1e-6,.05,.1,.6,.2);assert.equal(x.on,.0025);assert.equal(x.mean,.25);assert.equal(x.period,.01);});
+test('RC steady state output bounded with correct cutoff and phase',()=>{const x=experiment('rc',100,.5,1000,1e-6,.05,.1,.6,.2);assert.equal(x.tau,.001);assert.ok(Math.abs(x.cutoff-159.154943)<1e-6);assert.ok(x.phase<0);assert.ok(x.output.every(v=>v>=0&&v<=1));assert.ok(Math.abs(x.output[0]-x.output.at(-1)!)<1e-8);});
+test('ADSR mathematical trace ends at zero',()=>{const x=experiment('adsr',100,.5,1000,1e-6,.05,.1,.6,.2);assert.equal(x.output[0],0);assert.ok(x.output.at(-1)!<1e-9);assert.ok(Math.max(...x.output)>.95);});

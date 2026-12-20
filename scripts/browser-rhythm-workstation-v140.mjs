@@ -1,0 +1,40 @@
+import assert from 'node:assert/strict';
+import {chromium} from 'playwright';
+import {softwareCompositor} from './qa-software-compositor.mjs';
+
+const url=new URL(process.env.AIRHARP_BASE_URL??'http://127.0.0.1:4173/');
+url.searchParams.set('studio','rhythm');
+url.searchParams.set('smoke','1');
+const browser=await chromium.launch(softwareCompositor());
+try{
+ const page=await browser.newPage({viewport:{width:1440,height:960}});
+ const errors=[];
+ page.on('pageerror',e=>{errors.push(e.message);console.error(e.message);});
+ await page.goto(url.href,{waitUntil:'domcontentloaded'});
+ await page.waitForFunction(()=>window.__airHarpTest?.rhythmState);
+ const project=()=>page.evaluate(()=>window.__airHarpTest.rhythmState());
+ const el=selector=>page.locator(selector);
+ const tool=name=>el('[data-rw="'+name+'"]');
+ const space=name=>el('.rl-workspace-nav [data-workspace="'+name+'"]');
+ const before=await project();
+ await tool('demo').click();
+ await page.waitForFunction(()=>document.querySelector('[data-rw=summary]').textContent.includes('8 小节'));
+ const demo=await project();
+ assert.equal(demo.clips.length,4);
+ assert.equal(demo.keys.length,8);
+ await el('#rl-undo').click();
+ assert.deepEqual(await project(),before);
+ await el('#rl-redo').click();
+ assert.deepEqual(await project(),demo);
+ await el('#rl-play').click();
+ await page.waitForFunction(()=>!document.querySelector('#rl-play').textContent.includes('播放'));
+ await page.waitForFunction(()=>document.querySelector('[data-rw=clock]').textContent!=='01 : 01');
+ if(process.env.RHYTHM_SCREEN)await page.screenshot({path:process.env.RHYTHM_SCREEN+'.png'});
+ await el('#rl-stop').click();
+ await space('performance').click();
+ await el('.rl-stage-canvas').waitFor();
+ await space('studio').click();
+ assert.deepEqual(await project(),demo);
+ assert.deepEqual(errors,[]);
+ console.log('rhythm: demo load/undo/redo, transport, shared performance state PASS');
+}finally{await browser.close();}
