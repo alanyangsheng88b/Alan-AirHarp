@@ -34,10 +34,21 @@ try{
  assert.ok(width.body<=width.viewport+1,JSON.stringify(width));
  await panel.locator('[data-chart=fft]').screenshot({path:dir+'/analysis-v139-fft.png'});
  const pro=panel.locator('details.av-advanced').filter({has:page.locator('[data-sp=view]')});
- await pro.locator('summary').tap();
+ const summary=pro.locator('summary');
+ // Record inside the actual click dispatch, before a queued native toggle can run.
+ await summary.evaluate(el=>{el.addEventListener('click',()=>{
+  const scope=el.parentElement;
+  el.dataset.qaScopeAtActivation=scope?.open?scope.querySelector('output')?.textContent??'':'not-open';
+ },{once:true});});
+ await summary.tap();
+ assert.match(await summary.getAttribute('data-qa-scope-at-activation'),/CH1 .*?RMS 0\.000/);
  const scope=pro.locator('output');
  const silent=await scope.textContent();
  assert.match(silent,/CH1 .*?RMS 0\.000/);
+ await summary.press('Enter');
+ assert.equal(await scope.textContent(),'等待采样','closing must clear the previous presentation');
+ await summary.press('Enter');
+ assert.equal(await scope.textContent(),silent,'keyboard reopening must render the existing frozen frame immediately');
  const history=panel.locator('[data-av=history]');
  const frames=Number(await history.getAttribute('max'))+1;
  await history.press('End');

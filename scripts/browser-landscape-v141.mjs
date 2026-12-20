@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {chromium,webkit} from 'playwright';
 import {softwareCompositor} from './qa-software-compositor.mjs';
+import {useProductionFixture} from './qa-production-fixture.mjs';
 const base=new URL(process.env.AIRHARP_BASE_URL??'http://127.0.0.1:4173/');
 const inspect=process.env.AIRHARP_MEASURE_ONLY==='1';
 for(const flavor of (process.env.AIRHARP_ENGINES??'chromium,webkit').split(',')){
@@ -8,6 +9,7 @@ for(const flavor of (process.env.AIRHARP_ENGINES??'chromium,webkit').split(','))
  try{
   for(const [width,height] of [[844,390],[568,320],[390,844]]){
    const context=await browser.newContext({viewport:{width,height},hasTouch:true,isMobile:true,deviceScaleFactor:1});
+   await useProductionFixture(context,base);
    for(const [route,stage] of [['rhythm','.rhythm-lab[data-workspace=studio] .rl-stage-canvas'],['visual','.vd-monitor .vj-screen']]){
     const page=await context.newPage(),errors=[],capture=[];
     page.on('pageerror',e=>errors.push(String(e)));

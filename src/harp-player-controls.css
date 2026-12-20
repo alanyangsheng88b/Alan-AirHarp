@@ -1,0 +1,6 @@
+.harp-player-menu{position:fixed;z-index:10000;min-width:160px;max-height:92vh;overflow:auto;padding:5px;background:#142333;border:1px solid #456178;box-shadow:0 8px 28px #0009;border-radius:10px;display:grid;gap:2px}
+.harp-player-menu button{min-height:38px;text-align:left;color:#e6f5ff;border:0;background:transparent;padding:6px 12px;border-radius:7px}.harp-player-menu button:hover,.harp-player-menu button:focus-visible{background:#25435c;outline:1px solid #81e8ff}.harp-player-menu button:disabled{opacity:.4}
+.harp-performance-settings{padding:11px 12px;border:1px solid #34526a;border-radius:9px;margin:8px 0}.harp-performance-settings>summary{cursor:pointer;font-weight:650}.harp-performance-settings meter{width:min(100%,190px)}
+.studio-workbench .first-play-rail:has(#harp-rhythm-quick:not([hidden])){grid-template-columns:minmax(0,1fr) auto auto auto}
+#harp-rhythm-quick{order:3;color:#a4f2ec;min-height:44px}
+@media(max-width:540px){.studio-workbench .first-play-rail:has(#harp-rhythm-quick:not([hidden])){grid-template-columns:minmax(0,1fr) auto auto}.studio-workbench #harp-rhythm-quick{grid-column:1/-1;justify-self:end}}

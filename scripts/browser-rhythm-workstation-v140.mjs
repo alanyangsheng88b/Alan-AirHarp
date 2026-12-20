@@ -1,13 +1,16 @@
 import assert from 'node:assert/strict';
 import {chromium} from 'playwright';
 import {softwareCompositor} from './qa-software-compositor.mjs';
+import {useProductionFixture} from './qa-production-fixture.mjs';
 
 const url=new URL(process.env.AIRHARP_BASE_URL??'http://127.0.0.1:4173/');
 url.searchParams.set('studio','rhythm');
 url.searchParams.set('smoke','1');
 const browser=await chromium.launch(softwareCompositor());
 try{
- const page=await browser.newPage({viewport:{width:1440,height:960}});
+ const context=await browser.newContext({viewport:{width:1440,height:960}});
+ await useProductionFixture(context,url);
+ const page=await context.newPage();
  const errors=[];
  page.on('pageerror',e=>{errors.push(e.message);console.error(e.message);});
  await page.goto(url.href,{waitUntil:'domcontentloaded'});

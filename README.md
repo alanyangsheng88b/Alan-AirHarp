@@ -106,3 +106,7 @@ The existing Cloudflare Pages production route must stay pinned to the V1.0 prod
 ## V1.44 · 视觉实验室精修
 
 [真实三维模型、画质及回归对照](docs/v1.44-visual-fidelity.md)。在视觉工作室的场景菜单选择「晶体爆裂」「机械核心」或「频谱城市」，再点「试听节拍」。
+
+## V1.45 · 音乐节拍互动
+
+[跟着听第一拍、直接点格子，以及节拍画面的验收](docs/v1.45-rhythm-playground.md)。选择「音乐节拍」，不需要先读编曲说明。

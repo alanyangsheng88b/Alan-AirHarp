@@ -1,3 +1,4 @@
+import {clampWidth} from './player-controls.ts';
 import { HarpModel, distance, type LightString, type Vec2 } from './geometry.ts';
 
 export type Endpoint = 'a' | 'b' | 'both';
@@ -66,13 +67,14 @@ export class StringEditor {
     s.a = a; s.b = b;
     return true;
   }
-  set(id: number, patch: Partial<Pick<LightString, 'midi' | 'volume' | 'color' | 'sustain' | 'locked'>>): void {
+  set(id: number, patch: Partial<Pick<LightString, 'midi' | 'volume' | 'color' | 'sustain' | 'locked' | 'width'>>): void {
     const s = this.find(id);
     if (!s) return;
     if (patch.midi !== undefined) {s.midi = clamp(Math.round(patch.midi), 24, 108);s.manualMidi=true;}
     if (patch.volume !== undefined) s.volume = clamp(patch.volume, 0, 1);
     if (patch.color !== undefined) s.color = clamp(patch.color, 0, 1);
     if (patch.sustain !== undefined) s.sustain = clamp(patch.sustain, 0.1, 3);
+    if (patch.width !== undefined) s.width = clampWidth(patch.width);
     if (patch.locked !== undefined) s.locked = patch.locked;
   }
   duplicate(id: number, now = performance.now()): LightString | null {
@@ -84,7 +86,7 @@ export class StringEditor {
       { x: Math.min(1, s.b.x + offset.x), y: Math.min(1, s.b.y + offset.y) },
       s.midi, now
     );
-    if (result) {result.manualMidi=s.manualMidi;this.set(result.id, { volume: s.volume, sustain: s.sustain, color: s.color });}
+    if (result) {result.manualMidi=s.manualMidi;result.width=s.width;this.set(result.id, { volume: s.volume, sustain: s.sustain, color: s.color });}
     return result;
   }
 }
