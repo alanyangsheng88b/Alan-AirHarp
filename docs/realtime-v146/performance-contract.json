@@ -1,0 +1,12 @@
+{
+  "version": "1.46.0",
+  "baseline": "dd97d77973f89ad127c9f48337a639ec86d1205c",
+  "required": {
+    "collision": {"observedCrossingsOnly":true,"trackLossMayNotBridge":true,"smallJitterAndRetreatSilent":true,"maximumStrings":24,"order":"path travel"},
+    "directHarpAudio": {"clock":"AudioContext immediate","leadMs":8,"globalLookaheadUnchanged":true,"transportAndQuantizationUnchanged":true},
+    "isolation":{"releaseBaseUntouched":true,"requiresAlanPerformanceApproval":true}
+  },
+  "goalsNotMeasurements":{"cameraFps":[30,60],"sweepCollisionP95Ms":1,"dispatchP95Ms":5,"acousticP95Ms":50,"audioJitterGoalMs":5,"deviceAccuracyPercent":99,"stabilityMinutes":60},
+  "report":{"statistics":["n","mean","p50","p95","p99","max"],"separateClocks":["camera capture","inference","collision","audio command","browser PCM","speaker"]},
+  "testLayers":["L1 unit","L2 replay","L3 Chromium/WebKit","L4 real camera and acoustic measurement"]
+}

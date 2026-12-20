@@ -20,9 +20,19 @@ class PhysicalStringProcessor extends AudioWorkletProcessor{
   this.body1=0;this.body2=0;this.bodyPrev1=0;this.bodyPrev2=0;this.bendEnd=0;
   this.port.onmessage=({data:d})=>{
    if(!d)return;
-   if(d.type==='damp'){if(this.active){this.loss*=Math.exp(-this.delay/(sampleRate*.018));this.maxAge=Math.min(this.maxAge,this.age+Math.round(sampleRate*.12));}return;}
+   if(d.type==='damp'){
+    if(this.pending){const note=this.pending;this.pending=null;
+      if(Number.isSafeInteger(note.diagnosticNoteId))this.port.postMessage({id:note.diagnosticNoteId,stage:'cancelled',reason:'damped-before-onset'});
+    }
+    if(this.active){this.loss*=Math.exp(-this.delay/(sampleRate*.018));this.maxAge=Math.min(this.maxAge,this.age+Math.round(sampleRate*.12));}return;}
    if(!Number.isFinite(d.frequency)||d.frequency<=0)return;
-   if(d.type==='pluck'){this.pending=d;}
+   if(d.type==='pluck'){
+    if(this.pending){
+     if(Number.isSafeInteger(d.diagnosticNoteId))this.port.postMessage({id:d.diagnosticNoteId,stage:'processor-saturated'});
+     return;
+    }
+    this.pending=d;
+   }
    if(d.type==='setFrequency'&&this.active){this.target=this.getDelay(d.frequency);this.bendEnd=0;}
   };
  }
@@ -58,10 +68,12 @@ class PhysicalStringProcessor extends AudioWorkletProcessor{
  }
  process(_inputs,outputs){
   const out=outputs[0]?.[0];if(!out)return true;
+  if(!this.active&&!this.pending){out.fill(0);return true;}
   const slew=1-Math.exp(-1/(sampleRate*.035));
   for(let i=0;i<out.length;i++){
    if(this.pending&&currentFrame+i>=Math.round(finite(this.pending.at,0)*sampleRate)){
-    this.excite(this.pending);this.pending=null;
+    const note=this.pending;this.excite(note);this.pending=null;
+    if(Number.isSafeInteger(note.diagnosticNoteId))this.port.postMessage({id:note.diagnosticNoteId,stage:'excited',frame:currentFrame+i,sampleRate});
    }
    if(!this.active){out[i]=0;continue;}
    if(this.bendEnd&&currentFrame+i>=this.bendEnd){this.target=this.nominal;this.bendEnd=0;}

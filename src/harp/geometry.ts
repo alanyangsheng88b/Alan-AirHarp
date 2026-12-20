@@ -3,7 +3,7 @@ import {closestCurve,curvePoints,elasticImpulse,stepElastic,elasticGrab,elasticM
 export type Vec2 = { x: number; y: number };
 export type StringPhysics = 'classic'|'elastic'|'hybrid';
 export type LightString = { id: number; a: Vec2; b: Vec2; midi: number; color: number; energy: number; born: number; lastPluck: number; phase: number; volume: number; sustain: number; locked: boolean; lastPosition: number; tension?:number; manualMidi?:boolean; damping?:number; elasticity?:number; sensitivity?:number; physics?:StringPhysics; width?:number };
-export type Strike = { id: number; point: Vec2; speed: number; velocity: number; t: number; position: number; direction?:number; release?:ElasticRelease };
+export type Strike = { id: number; point: Vec2; speed: number; velocity: number; t: number; observedAt?:number; position: number; direction?:number; release?:ElasticRelease };
 const clamp = (x: number, a: number, b: number) => Math.max(a, Math.min(b, x));
 const dot = (a: Vec2, b: Vec2) => a.x * b.x + a.y * b.y;
 const sub = (a: Vec2, b: Vec2): Vec2 => ({ x: a.x - b.x, y: a.y - b.y });
@@ -19,7 +19,7 @@ export function closestPointOnString(p: Vec2, a: Vec2, b: Vec2): { point: Vec2; 
 /** Continuous swept-fingertip collision: movement segment MUST cross a string.
  * A proximity-only gesture is intentionally NOT a hit. */
 export function sweptIntersection(previous: Vec2, current: Vec2, a: Vec2, b: Vec2, endpointMargin=.025):
-  { point: Vec2; position: number; depth: number } | null {
+  { point: Vec2; position: number; depth: number; progress:number } | null {
   const r = sub(current, previous), s = sub(b, a);
   const den = cross(r, s);
   if (Math.abs(den) < 1e-8) return null;
@@ -29,13 +29,16 @@ export function sweptIntersection(previous: Vec2, current: Vec2, a: Vec2, b: Vec
   // Endpoint grazing is not treated as a pluck; avoids accidental edge noise.
   if (motionT < 0 || motionT > 1 || stringT < endpointMargin || stringT > 1-endpointMargin) return null;
   const normalSpeed = Math.abs(cross(r, s)) / Math.max(Math.hypot(s.x, s.y), 1e-8);
-  return { point: interpolate(previous, current, motionT), position: stringT, depth: normalSpeed };
+  return { point: interpolate(previous, current, motionT), position: stringT, depth: normalSpeed, progress:motionT };
 }
 type Prev = { point: Vec2; at: number };
 export class ContinuousStringCollider {
   private previous = new Map<string, Prev>();
   private cooled = new Map<string, number>();
   private lastPluck = new Map<number, number>();
+  private lastSweptDirection=new Map<number,{pointer:string;direction:number}>();
+  private rapidReturn=false;
+  setRapidReturn(enabled:boolean){this.rapidReturn=enabled;}
   private readonly minSpeed: number;
   private triggerRatio=1;
   private contactRatio=1;
@@ -47,12 +50,15 @@ export class ContinuousStringCollider {
   private readonly onTouch?: (id:number)=>void;
   constructor(minSpeed = 0.14, cooldownMs = 95,maxGapMs=140,minMovement=.009,onTouch?:(id:number)=>void) { this.minSpeed = minSpeed; this.cooldownMs = cooldownMs;this.maxGapMs=maxGapMs;this.minMovement=minMovement;this.onTouch=onTouch; }
   sample(pointerId: string, point: Vec2, now: number, strings: LightString[], enabled = true): Strike[] {
-    if (!Number.isFinite(point.x) || !Number.isFinite(point.y)) return [];
+    if (!Number.isFinite(point.x) || !Number.isFinite(point.y) || !Number.isFinite(now)) return [];
     const before = this.previous.get(pointerId);
-    this.previous.set(pointerId, { point, at: now });
-    if (!enabled || !before) {if(!enabled)this.clearContacts(pointerId);return [];}
-    const dt = (now - before.at) / 1000;
-    if (dt < 0.006 || dt > this.maxGapMs/1000) {if(dt>this.maxGapMs/1000)this.clearContacts(pointerId);return [];} // reject discontinuities and tracking loss
+    // Ignore stale or duplicate timestamps without destroying the last real point.
+    if(!enabled){this.lost(pointerId);return [];}
+    if(before&&now<=before.at)return [];
+    this.previous.set(pointerId,{point,at:now});
+    if(!before)return [];
+    const dt=(now-before.at)/1000;
+    if(dt>this.maxGapMs/1000){this.lost(pointerId);this.previous.set(pointerId,{point,at:now});return [];}  // reject discontinuities and tracking loss
     const d = distance(before.point, point);
     const speed = d / dt;
     const moving=speed>=this.minSpeed*this.triggerRatio&&d>=this.minMovement*this.triggerRatio;
@@ -65,17 +71,22 @@ export class ContinuousStringCollider {
       if(contact){
         const signed=dot(sub(point,contact.anchor),contact.normal)*contact.side;
         if(signed>.035||now-contact.start>1200||distance(point,contact.anchor)>.14){
-          elasticDrop(string,contact.grip);this.contacts.delete(key);continue;
-        }
+          elasticDrop(string,contact.grip);this.contacts.delete(key);
+          // A fast, valid movement can cross the string before exceeding the
+          // grip radius. Drop the grip but continue through the swept test.
+          if(signed>=0||now-contact.start>1200||
+            dot(sub(before.point,contact.anchor),contact.normal)*contact.side<=0)continue;
+        }else{
         elasticMove(string,contact.grip,point,now);
         if(signed<-.014){
           const release=elasticRelease(string,contact.grip);this.contacts.delete(key);
           if(ready&&release){
-            this.cooled.set(key,now);this.lastPluck.set(string.id,now);
+            this.cooled.set(key,now);this.lastPluck.set(string.id,now);this.lastSweptDirection.delete(string.id);
             hits.push({id:string.id,point:release.point,position:release.position,speed,velocity:clamp(Math.max(release.velocity,.16+speed*.35),.12,1),t:now,release});
           }
         }
         continue;
+        }
       }
       if(this.onTouch&&!elasticIsHeld(string)){
         const near=closestCurve(string,point),old=closestCurve(string,before.point);
@@ -105,10 +116,17 @@ export class ContinuousStringCollider {
         if(!c||distance(before.point,hit.point)<distance(before.point,c.point))c={...hit,position};
       }
       if (!c || c.depth / dt < this.minSpeed * 0.25) continue;
-      if(!ready)continue;
+      const direction=Math.sign(cross(sub(string.b,string.a),sub(point,before.point)))||1;
+      const prior=this.lastSweptDirection.get(string.id);
+      // Fast mode only: a genuine return needs the same pointer, opposite
+      // direction and an observed excursion on both sides. Keep the normal
+      // cooldown for all jitter, elastic releases and inter-hand duplicates.
+      const rearmed=this.rapidReturn&&prior?.pointer===pointerId&&prior.direction===-direction&&
+        now-(this.lastPluck.get(string.id)??now)>=35&&c.depth*c.progress>=.026&&c.depth*(1-c.progress)>=.026;
+      if(!ready&&!rearmed)continue;
       this.cooled.set(key, now);
-      this.lastPluck.set(string.id, now);
-      hits.push({ id: string.id, point: c.point, position: c.position, speed, velocity: clamp(0.2 + c.depth / dt * 0.6, 0.2, 1), t: now, direction:Math.sign(cross(sub(string.b,string.a),sub(point,before.point)))||1 });
+      this.lastPluck.set(string.id, now);this.lastSweptDirection.set(string.id,{pointer:pointerId,direction});
+      hits.push({ id: string.id, point: c.point, position: c.position, speed, velocity: clamp(0.2 + c.depth / dt * 0.6, 0.2, 1), t: now, observedAt:before.at+(now-before.at)*c.progress, direction });
     }
     return hits.sort((a,b)=>distance(before.point,a.point)-distance(before.point,b.point));
   }
@@ -116,8 +134,24 @@ export class ContinuousStringCollider {
     for(const [key,c] of this.contacts)if(pointerId===undefined||c.pointer===pointerId){elasticDrop(c.string,c.grip);this.contacts.delete(key);}
     for(const key of this.touched)if(pointerId===undefined||key.startsWith(pointerId+':'))this.touched.delete(key);
   }
-  lost(pointerId: string): void { this.previous.delete(pointerId);this.clearContacts(pointerId); }
-  reset(): void { this.clearContacts();this.previous.clear(); this.cooled.clear(); this.lastPluck.clear(); }
+  observedIntersections(pointerId:string,point:Vec2,now:number,strings:LightString[]):number[]{
+    const before=this.previous.get(pointerId);
+    if(!before||now<=before.at||now-before.at>this.maxGapMs)return [];
+    const result:{id:number;t:number}[]=[];
+    for(const string of strings){
+      const points=curvePoints(string);let first=Infinity;
+      for(let i=0;i<points.length-1;i++){
+        const hit=sweptIntersection(before.point,point,points[i],points[i+1],0);
+        if(!hit)continue;
+        const position=(i+hit.position)/(points.length-1);
+        if(position>=.025&&position<=.975)first=Math.min(first,hit.progress);
+      }
+      if(Number.isFinite(first))result.push({id:string.id,t:first});
+    }
+    return result.sort((a,b)=>a.t-b.t).map(x=>x.id);
+  }
+  lost(pointerId: string): void { this.previous.delete(pointerId);this.clearContacts(pointerId);for(const [id,prior] of this.lastSweptDirection)if(prior.pointer===pointerId)this.lastSweptDirection.delete(id); }
+  reset(): void { this.clearContacts();this.previous.clear(); this.cooled.clear(); this.lastPluck.clear();this.lastSweptDirection.clear(); }
 }
 export class HarpModel {
   readonly strings: LightString[] = [];

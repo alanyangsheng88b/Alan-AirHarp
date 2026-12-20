@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="550" viewBox="0 0 1080 550" role="img" aria-labelledby="t">
+<title id="t">V1.46 深度诊断 · 区分相机、软件和扬声器</title>
+<defs><marker id="arr" markerWidth="8" markerHeight="8" refX="6" refY="4" orient="auto"><path d="M0 0L7 4 0 8Z" fill="#8bd9df"/></marker></defs>
+<rect width="1080" height="550" rx="22" fill="#101925"/>
+<g font-family="system-ui,sans-serif" fill="#e2f2f6"><text x="37" y="61" font-size="30">从扫弦到出声 · 准确区分时钟</text><text x="38" y="96" font-size="16" fill="#9eb7c5">软件阶段有同组 ID；没有硬件测量时不补造两端</text></g>
+<g fill="#1a3040" stroke="#628094"><rect x="37" y="143" width="217" height="105" rx="10"/><rect x="300" y="143" width="217" height="105" rx="10"/><rect x="563" y="143" width="217" height="105" rx="10"/><rect x="826" y="143" width="217" height="105" rx="10"/><rect x="300" y="345" width="217" height="108" rx="10"/><rect x="563" y="345" width="217" height="108" rx="10"/><rect x="826" y="345" width="217" height="108" rx="10"/></g>
+<g stroke="#8bd9df" fill="none" stroke-width="3" marker-end="url(#arr)"><path d="M254 196H292"/><path d="M517 196H555"/><path d="M780 196H818"/><path d="M930 250V335"/><path d="M818 397H788"/><path d="M555 397H526"/></g>
+<g font-family="system-ui,sans-serif" fill="#e2f2f6" font-size="19"><text x="52" y="183">相机协商与视频</text><text x="315" y="183">原始关键点推理</text><text x="578" y="183">连续相交与手势</text><text x="841" y="183">24 声部预约</text><text x="841" y="385">Worklet 激励</text><text x="578" y="385">母带 PCM</text><text x="315" y="385">实体扬声器</text></g>
+<g font-family="system-ui,sans-serif" fill="#a9c4d0" font-size="14"><text x="52" y="222">独立视频帧统计，非传感器实采</text><text x="315" y="222">递交最新画面，不积压</text><text x="578" y="222">记录参考与实际接受的弦</text><text x="841" y="222">首音 +8ms，尾部预算 10ms</text><text x="841" y="426">回传钟上帧号，不含扬声器</text><text x="578" y="426">只读电平，不替代逐音测量</text><text x="315" y="426">用外部同步采集，缺测留空</text><text x="37" y="510">主线程优先提交音频组再画光效；均衡保留旧画质，另外两档只改变预算。</text></g></svg>

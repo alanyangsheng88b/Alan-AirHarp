@@ -1,0 +1,161 @@
+{
+  "method": "synthetic physical production path, no real camera or acoustic output",
+  "scenarios": [
+    {
+      "browser": "chromium",
+      "version": "158.0.8127.0",
+      "mode": "quality",
+      "expected": 6,
+      "actualWorkletOnsets": 6,
+      "distinctOnsetFrames": 2,
+      "masterPcmPeak": 0.5232470035552979,
+      "dispatchMs": {
+        "n": 6,
+        "mean": 22.8,
+        "p50": 23,
+        "p95": 24.3,
+        "p99": 24.3,
+        "max": 24.3
+      },
+      "absoluteFrameErrorMs": {
+        "n": 6,
+        "mean": 7.574,
+        "p50": 7.824,
+        "p95": 11.194,
+        "p99": 11.194,
+        "max": 11.194
+      },
+      "lateRequests": 0
+    },
+    {
+      "browser": "chromium",
+      "version": "158.0.8127.0",
+      "mode": "balanced",
+      "expected": 12,
+      "actualWorkletOnsets": 12,
+      "distinctOnsetFrames": 12,
+      "masterPcmPeak": 0.9800000190734863,
+      "dispatchMs": {
+        "n": 12,
+        "mean": 1.8,
+        "p50": 1.9,
+        "p95": 2.4,
+        "p99": 2.4,
+        "max": 2.4
+      },
+      "absoluteFrameErrorMs": {
+        "n": 12,
+        "mean": 0.006,
+        "p50": 0.005,
+        "p95": 0.011,
+        "p99": 0.011,
+        "max": 0.011
+      },
+      "lateRequests": 0
+    },
+    {
+      "browser": "chromium",
+      "version": "158.0.8127.0",
+      "mode": "fast",
+      "expected": 24,
+      "actualWorkletOnsets": 24,
+      "distinctOnsetFrames": 24,
+      "masterPcmPeak": 0.9800000190734863,
+      "dispatchMs": {
+        "n": 24,
+        "mean": 1.358,
+        "p50": 1.4,
+        "p95": 2,
+        "p99": 2.1,
+        "max": 2.1
+      },
+      "absoluteFrameErrorMs": {
+        "n": 24,
+        "mean": 0.006,
+        "p50": 0.005,
+        "p95": 0.01,
+        "p99": 0.011,
+        "max": 0.011
+      },
+      "lateRequests": 0
+    },
+    {
+      "browser": "webkit",
+      "version": "27.2",
+      "mode": "quality",
+      "expected": 6,
+      "actualWorkletOnsets": 6,
+      "distinctOnsetFrames": 1,
+      "masterPcmPeak": 0.8828921318054199,
+      "dispatchMs": {
+        "n": 6,
+        "mean": 4.833,
+        "p50": 5,
+        "p95": 5,
+        "p99": 5,
+        "max": 5
+      },
+      "absoluteFrameErrorMs": {
+        "n": 6,
+        "mean": 12.412,
+        "p50": 11.85,
+        "p95": 15.22,
+        "p99": 15.22,
+        "max": 15.22
+      },
+      "lateRequests": 0
+    },
+    {
+      "browser": "webkit",
+      "version": "27.2",
+      "mode": "balanced",
+      "expected": 12,
+      "actualWorkletOnsets": 12,
+      "distinctOnsetFrames": 1,
+      "masterPcmPeak": 0.9800000190734863,
+      "dispatchMs": {
+        "n": 12,
+        "mean": 2.917,
+        "p50": 3,
+        "p95": 5,
+        "p99": 5,
+        "max": 5
+      },
+      "absoluteFrameErrorMs": {
+        "n": 12,
+        "mean": 79.88,
+        "p50": 79.425,
+        "p95": 84.88,
+        "p99": 84.88,
+        "max": 84.88
+      },
+      "lateRequests": 0
+    },
+    {
+      "browser": "webkit",
+      "version": "27.2",
+      "mode": "fast",
+      "expected": 24,
+      "actualWorkletOnsets": 24,
+      "distinctOnsetFrames": 1,
+      "masterPcmPeak": 0.9800000190734863,
+      "dispatchMs": {
+        "n": 24,
+        "mean": 7.75,
+        "p50": 7,
+        "p95": 11,
+        "p99": 11,
+        "max": 11
+      },
+      "absoluteFrameErrorMs": {
+        "n": 24,
+        "mean": 7.317,
+        "p50": 7.1,
+        "p95": 11.883,
+        "p99": 12.317,
+        "max": 12.317
+      },
+      "lateRequests": 0
+    }
+  ]
+}

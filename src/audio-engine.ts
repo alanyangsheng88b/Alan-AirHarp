@@ -1,3 +1,4 @@
+import {PHYSICAL_VOICES,stealablePhysicalVoice,type AudioEventReport} from './realtime-sweep';
 import {normalizePerformanceGain,outputSafetyCurve,performanceEngineVelocity} from './performance-dynamics';
 import {pianoSamples,pianoSource,voiceToRetire,type PianoVoice} from './piano-samples';
 import {fillAnatomyKick,sanitizeAnatomyKick,type AnatomyKick} from './sound-anatomy-model';
@@ -47,7 +48,7 @@ function midiToFreq(midi: number): number {
 }
 
 export type Instrument = 'classical'|'steel'|'harp'|'guzheng'|'electric'|'light';
-export type PluckProfile={performanceSource?:'gesture'|'pointer';brightness:number;decay:number;pitchBend:number;position?:number;damping?:number;sustain?:number;instrument?:Instrument;stringId?:number;holdPitch?:boolean;visualPosition?:import('./vj/audio-reactive').VJPosition};
+export type PluckProfile={diagnosticNoteId?:number;performanceSource?:'gesture'|'pointer';brightness:number;decay:number;pitchBend:number;position?:number;damping?:number;sustain?:number;instrument?:Instrument;stringId?:number;holdPitch?:boolean;visualPosition?:import('./vj/audio-reactive').VJPosition};
 interface Voice {
   readonly output: Tone.ToneAudioNode;
   trigger(freq: number, velocity: number, at?: number, profile?:PluckProfile): void;
@@ -101,7 +102,7 @@ class WorkletVoice implements Voice {
   private physical: boolean;
   private scheduledPluck=false;
 
-  constructor(processorName: 'ks-processor' | 'wavetable-processor' | 'physical-string-processor', mode: 'message' | 'param', shape: EngineType, sustain: number,context=Tone.getContext(),initialPluck?:{frequency:number;at:number;velocity:number}) {
+  constructor(processorName: 'ks-processor' | 'wavetable-processor' | 'physical-string-processor', mode: 'message' | 'param', shape: EngineType, sustain: number,context=Tone.getContext(),initialPluck?:{frequency:number;at:number;velocity:number},observe?:(e:AudioEventReport)=>void) {
     this.mode = mode;
     this.physical = shape === 'physical';
     this.envelope=new Tone.AmplitudeEnvelope({context,...ENVELOPE_SHAPES[shape],sustain});this.scheduledPluck=Boolean(initialPluck);
@@ -118,6 +119,9 @@ class WorkletVoice implements Voice {
       outputChannelCount: [1],
       ...(initialPluck?{processorOptions:{pluck:initialPluck}}:{}),
     });
+    if(this.physical&&observe)this.node.port.onmessage=({data})=>{
+      if(data&&Number.isSafeInteger(data.id)&&['excited','processor-saturated','cancelled'].includes(data.stage))observe(data);
+    };
     Tone.connect(this.node, this.envelope);
   }
 
@@ -127,7 +131,7 @@ class WorkletVoice implements Voice {
 
   trigger(freq: number, velocity: number, at = Tone.now(),profile?:PluckProfile): void {
     if (this.mode === 'message') {
-      if(!this.scheduledPluck)this.node.port.postMessage({ type: 'pluck', frequency: freq, brightness:profile?.brightness, decay:profile?.decay, position:profile?.position, ...(this.physical?{at,velocity,nominalFrequency:freq/Math.pow(2,(profile?.pitchBend??0)/12),damping:profile?.damping,sustain:profile?.sustain,instrument:profile?.instrument,holdPitch:profile?.holdPitch}: {}) });
+      if(!this.scheduledPluck)this.node.port.postMessage({ type: 'pluck', frequency: freq, brightness:profile?.brightness, decay:profile?.decay, position:profile?.position, ...(this.physical?{at,velocity,diagnosticNoteId:profile?.diagnosticNoteId,nominalFrequency:freq/Math.pow(2,(profile?.pitchBend??0)/12),damping:profile?.damping,sustain:profile?.sustain,instrument:profile?.instrument,holdPitch:profile?.holdPitch}: {}) });
     } else {
       const param = this.node.parameters.get('frequency')!;
       param.setValueAtTime(freq, at);
@@ -491,6 +495,12 @@ export class AudioEngine {
   private engineType: EngineType = 'superwave';
   private voices: Voice[] = [];
   private voiceUntil = new WeakMap<Voice,number>();
+  private voiceStart = new WeakMap<Voice,number>();
+  private audioObserver?:(e:AudioEventReport)=>void;
+  setRealtimeAudioObserver(observer?:(e:AudioEventReport)=>void){this.audioObserver=observer;}
+  private reportPluck(profile:PluckProfile|undefined,stage:'submitted'|'rejected',scheduled:number,reason?:string){
+    if(profile?.diagnosticNoteId!==undefined)this.audioObserver?.({id:profile.diagnosticNoteId,stage,scheduled,reason});
+  }
   private stringVoices = new Map<number,{voice:Voice;token:number;until:number}>();
   private voiceStrings=new Map<Voice,{id:number;token:number}>();
   private heldVoice: Voice | null = null;
@@ -601,15 +611,18 @@ export class AudioEngine {
         if (type === 'karplus' || type === 'wavetable' || type === 'physical') await this.ensureWorkletLoaded(type);
         if (type !== this.requestedEngine) return;
         // Warm a small pool and grow on actual polyphony, rather than starting up to 96 idle oscillators at each switch.
-        for(let i=0;i<(type==='physical'?8:4);i++)next.push(this.createVoice(type));
-        for (const v of next) v.output.connect(this.voiceBus);
+        for(let i=0;i<(type==='physical'?PHYSICAL_VOICES:4);i++)next.push(this.createVoice(type));
+        for(const v of next){
+          const input=type==='physical'?this.harpPerformanceBus:this.voiceBus;
+          Tone.connect(v.output,input);this.voiceRoutes.set(v,input);
+        }
         this.heldVoice?.release();
         this.heldVoice = null;
         for (const old of this.voices) {this.generation.delete(old);old.dispose();}
         this.voices = next;
         this.voiceStrings.clear();this.stringVoices.clear();
         this.engineType = type;
-        this.voiceUntil = new WeakMap<Voice,number>();
+        this.voiceUntil = new WeakMap<Voice,number>();this.voiceStart=new WeakMap();
       } catch (error) {
         for (const v of next) v.dispose();
         throw error;
@@ -663,7 +676,7 @@ export class AudioEngine {
       case 'superwave':
         return new SuperwaveVoice(this.sustain);
       case 'physical':
-        return new WorkletVoice('physical-string-processor','message','physical',this.sustain);
+        return new WorkletVoice('physical-string-processor','message','physical',this.sustain,Tone.getContext(),undefined,e=>this.audioObserver?.(e));
       case 'karplus':
         return new WorkletVoice('ks-processor', 'message', 'karplus', this.sustain);
       case 'wavetable':
@@ -675,19 +688,26 @@ export class AudioEngine {
     }
   }
 
-  private acquireVoice(at:number,until:number):Voice {
-    // Do not re-route a voice whose previous note is still sounding, except at the hard polyphony cap.
-    let voice=this.voices.find(v=>v!==this.heldVoice&&(this.voiceUntil.get(v)??0)<=Tone.immediate());
-    const cap=this.engineType==='physical'?24:VOICE_COUNT;
-    if(!voice&&this.voices.length<cap){voice=this.createVoice(this.engineType);voice.output.connect(this.voiceBus);this.voices.push(voice);}
-    if(!voice)voice=this.voices.filter(v=>v!==this.heldVoice).reduce((old,v)=>(this.voiceUntil.get(v)??0)<(this.voiceUntil.get(old)??0)?v:old);
+  private acquireVoice(at:number,until:number):Voice|undefined {
+    const now=Tone.immediate(), physical=this.engineType==='physical';
+    let voice=this.voices.find(v=>v!==this.heldVoice&&(this.voiceUntil.get(v)??0)<=now);
+    if(!voice&&this.voices.length<(physical?PHYSICAL_VOICES:VOICE_COUNT)){
+      voice=this.createVoice(this.engineType);voice.output.connect(this.voiceBus);this.voices.push(voice);
+    }
+    if(!voice){
+      const eligible=this.voices.filter(v=>v!==this.heldVoice);
+      voice=physical?stealablePhysicalVoice(eligible,now,v=>this.voiceStart.get(v)??0,v=>this.voiceUntil.get(v)??0):
+        eligible.reduce<Voice|undefined>((old,v)=>!old||(this.voiceUntil.get(v)??0)<(this.voiceUntil.get(old)??0)?v:old,undefined);
+    }
+    if(!voice)return;
+    this.voiceStart.set(voice,at);
     this.voiceUntil.set(voice,Math.max(at,until));return voice;
   }
   noteOn(midi: number, velocity: number,patch?:Patch,position?:import('./vj/audio-reactive').VJPosition): void {
     if (!this.started || this.switching || this.voices.length === 0) return;
     this.visualEvents.emit({kind:'melody',at:Tone.immediate(),velocity,midi,position});
     if(this.heldVoice){this.heldVoice.release();this.voiceUntil.set(this.heldVoice,Tone.now()+ENVELOPE_SHAPES[this.engineType].release);this.heldVoice=null;}
-    const voice=this.acquireVoice(Tone.now(),Infinity);
+    const voice=this.acquireVoice(Tone.now(),Infinity);if(!voice)return;
     this.generation.set(voice, (this.generation.get(voice) ?? 0) + 1);
     this.voiceStrings.delete(voice);
     this.routeVoice(voice);voice.trigger(midiToFreq(midi), velocity);
@@ -702,20 +722,22 @@ export class AudioEngine {
   }
   /** Tone.Transport passes a timestamp on the audio clock for tight arpeggio timing. */
   pluckAt(midi: number, velocity = 0.75, durationMs = 180, at = Tone.now(),profile?:PluckProfile,track?:number,patch?:Patch,dsp?:NodeDSP,visualKind:'melody'|'bass'|null='melody',visualPosition?:import('./vj/audio-reactive').VJPosition,transportSeconds=0,beatWindow?:BeatWindow): TransportVoiceHandle|void {
-    if (!this.started || this.switching || this.voices.length === 0) return;
+    if (!this.started || this.switching || this.voices.length === 0){this.reportPluck(profile,'rejected',at,'engine-unavailable');return;}
     const performance=track===undefined&&profile?.performanceSource!==undefined;
     // Floor shaping is upstream of individual string volume. Do not revive a mute in the legacy clamp.
-    if(performance&&(!Number.isFinite(velocity)||velocity<=0))return;
+    if(performance&&(!Number.isFinite(velocity)||velocity<=0)){this.reportPluck(profile,'rejected',at,'muted');return;}
     const amp=performance?performanceEngineVelocity(velocity,this.harpPerformanceBalance,this.engineType,profile?.instrument):Math.max(0.05,Math.min(1,velocity));
     const performanceInput=performance?this.harpPerformanceBus:undefined;
-    if(visualKind)this.visualEvents.emit({kind:visualKind,at,velocity,midi,duration:durationMs/1000,track,position:visualPosition??profile?.visualPosition,scope:beatWindow?'transport':undefined});
-    const resolved=patch??(track===undefined?undefined:this.soundTracks[track]??undefined),modular=resolved?.modular;if(modular?.enabled&&track!==undefined){const route=this.eventRoute(track,dsp,at,durationMs/1000),dest=route?.input??this.trackInput(track);let handle:TransportVoiceHandle|undefined;if(dest)renderModularVoice(Tone.getContext(),dest,modular,midi,velocity,Math.max(Tone.immediate()+.003,at),durationMs/1000,this.modularMonitor(track),this.fxBpm,transportSeconds,beatWindow,beatWindow?(h=>{handle=h;}):undefined);return handle;}
+    const present=()=>{if(visualKind)this.visualEvents.emit({kind:visualKind,at,velocity,midi,duration:durationMs/1000,track,position:visualPosition??profile?.visualPosition,scope:beatWindow?'transport':undefined});};
+    const resolved=patch??(track===undefined?undefined:this.soundTracks[track]??undefined),modular=resolved?.modular;if(modular?.enabled&&track!==undefined){present();const route=this.eventRoute(track,dsp,at,durationMs/1000),dest=route?.input??this.trackInput(track);let handle:TransportVoiceHandle|undefined;if(dest)renderModularVoice(Tone.getContext(),dest,modular,midi,velocity,Math.max(Tone.immediate()+.003,at),durationMs/1000,this.modularMonitor(track),this.fxBpm,transportSeconds,beatWindow,beatWindow?(h=>{handle=h;}):undefined);return handle;}
     const holdMs=this.engineType==='physical'?Math.max(durationMs,1200*(profile?.sustain??1)):this.engineType==='pad'?Math.max(durationMs,1000):durationMs;
     const voice=this.acquireVoice(at,at+holdMs/1000+ENVELOPE_SHAPES[this.engineType].release+.05);
+    if(!voice){this.reportPluck(profile,'rejected',at,'polyphony-cap');return;}
+    present();
     const token = (this.generation.get(voice) ?? 0) + 1;
     this.generation.set(voice, token);
     if(profile?.stringId!==undefined)this.voiceStrings.set(voice,{id:profile.stringId,token});else this.voiceStrings.delete(voice);
-    const event=this.eventRoute(track,dsp,at,durationMs/1000);this.routeVoice(voice,track,event?.input??performanceInput);voice.trigger(midiToFreq(midi+(profile?.pitchBend??0)),amp,at,profile);
+    const event=this.eventRoute(track,dsp,at,durationMs/1000);this.routeVoice(voice,track,event?.input??performanceInput);voice.trigger(midiToFreq(midi+(profile?.pitchBend??0)),amp,at,profile);this.reportPluck(profile,'submitted',at);
     this.soundDesign?.trigger(midiToFreq(midi+(profile?.pitchBend??0)),velocity,at,durationMs/1000,patch??(track===undefined?undefined:this.soundTracks[track]??undefined),false,event?.input??this.trackInput(track)??performanceInput);
     if(this.engineType!=='physical'&&profile&&!profile.holdPitch&&Math.abs(profile.pitchBend)>.001){
       const bendDelay=Math.max(0,(at-Tone.immediate())*1000)+35;
