@@ -1,3 +1,5 @@
+import {sweepOffsetsMs,harpInferenceInterval} from './realtime-sweep';
+import {HarpRealtimeDiagnostics} from './harp/realtime-diagnostics';
 import {performanceVelocity,type PerformanceCurve} from './performance-dynamics';
 import {clampWidth,stringWidths,showPlayerMenu,type ContextItem} from './harp/player-controls';
 import './harp-player-controls.css';
@@ -51,7 +53,9 @@ const option=(k:string,label:string,selected=false)=>'<option value="'+k+'"'+(se
 const selected = (id:string) => $(id) as HTMLSelectElement;
 
 class AirHarpApp {
-  private audio = new AudioEngine();private stringPatches=new Map<number,Patch>();private handPatches:Partial<Record<'left'|'right',Patch>>={};
+  private audio = new AudioEngine();
+  private realtime=new URLSearchParams(location.search).get('realtime')==='diag'?new HarpRealtimeDiagnostics():null;
+  private performanceMode:'quality'|'balanced'|'fast'='balanced';private stringPatches=new Map<number,Patch>();private handPatches:Partial<Record<'left'|'right',Patch>>={};
   private rhythm!:RhythmLab;
   private drawMusic!:DrawMusic;
   private vj?:VJStudio;
@@ -155,11 +159,47 @@ class AirHarpApp {
     this.rhythm.attachBackgroundControls(document.querySelector<HTMLElement>('.global-vj-controls')!);
     $('mode-vj').addEventListener('click',()=>vj.open());$('mode-piano').addEventListener('click',()=>vj.openPiano());
     new StageControls($('control-body'),$('stage-wrap'),this.stage);
+    const perfSection=document.createElement('section');perfSection.className='control-section';
+    perfSection.innerHTML='<div class="section-tag">演奏性能</div><label>性能模式 <select id="harp-realtime-mode"><option value="quality">高画质</option><option value="balanced" selected>均衡</option><option value="fast">极速演奏</option></select></label>';
+    $('control-body').append(perfSection);
+    perfSection.querySelector('select')?.addEventListener('change',e=>{
+      const value=(e.target as HTMLSelectElement).value;
+      this.performanceMode=value==='quality'||value==='fast'?value:'balanced';
+      this.stage.setRealtimeQuality(this.performanceMode==='quality'?'high':this.performanceMode==='fast'?'power':null);
+      this.handCollider.setRapidReturn(this.performanceMode==='fast');
+    });
+    if(this.realtime){
+      const snapshot=()=>this.realtime?.snapshot(this.stage.getStats().fps,this.audioReady?this.audio.getOutputLevels():null);
+      (window as unknown as Record<string,unknown>).__airHarpRealtime={snapshot};
+      this.audio.setRealtimeAudioObserver(e=>this.realtime?.output(e));
+      const button=document.createElement('button');button.type='button';button.textContent='下载本机实时诊断 JSON';
+      button.onclick=()=>{const url=URL.createObjectURL(new Blob([JSON.stringify(snapshot(),null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='airharp-realtime-diagnostics.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);};
+      perfSection.append(button);
+    }
     this.bindCameraFX();
     const fx=document.createElement('section');fx.className='control-section';fx.innerHTML='<div class="section-tag">琴弦特效</div><label class="input-label">特效<select id="string-fx"><option value="classic">Classic Neon · 经典霓虹</option><option value="electric">Electric · 电流</option><option value="plasma">Plasma · 等离子</option><option value="stardust">Stardust · 星尘</option><option value="liquid">Liquid Light · 液态</option><option value="minimal">Minimal · 极简</option></select></label>';$('control-body').append(fx);selected('string-fx').addEventListener('change',()=>this.stage.setStringFX(selected('string-fx').value as StringFX));
     // Blank stage on every startup. Presets require an explicit command.
     if (new URLSearchParams(location.search).has('smoke')) {
       (window as unknown as Record<string, unknown>).__airHarpTest = {
+        probePhysicalSweep:async (count:number,reverse=false)=>{
+          if(!this.audioReady||!this.realtime)throw Error('Audio and realtime diagnostic mode required');
+          if(![6,12,24].includes(count))throw Error('Unsupported probe size');
+          await this.audio.setEngine('physical');
+          const saved=this.model.strings.slice();
+          this.model.strings.length=0;this.handCollider.reset();
+          for(let i=0;i<count;i++){const y=.16+i*.028;this.model.add({x:.12,y},{x:.88,y},48+i);}
+          const ids=this.model.strings.map(s=>s.id);const t=performance.now();
+          try{
+            this.processHarpHands([this.replayHand(.50,reverse?.90:.07,false)],t);
+            this.processHarpHands([this.replayHand(.50,reverse?.07:.90,false)],t+33.3);
+            let peak=0;
+            await new Promise<void>(resolve=>{let polls=0;const timer=setInterval(()=>{
+             peak=Math.max(peak,this.audio.getOutputLevels().peak);
+             if(++polls>=18){clearInterval(timer);resolve();}
+            },16);});
+            return {orderedExpected:reverse?ids.reverse():ids,peak,mode:this.performanceMode,...this.realtime.snapshot(this.stage.getStats().fps,this.audio.getOutputLevels())};
+          }finally{this.model.restore(saved);this.handCollider.reset();}
+        },
         measure: async (type: EngineType) => {
           const debug = (s: string) => (window as unknown as Record<string, unknown>).__airHarpAudioDebug = s;
           if (!this.audioReady) throw new Error('Audio has not been unlocked');
@@ -760,7 +800,10 @@ class AirHarpApp {
     this.publishCamera('starting');
     try{
       const mobile=matchMedia('(max-width: 960px), (pointer: coarse)').matches;
-      const stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:this.frontCamera?'user':'environment',width:{ideal:mobile?640:960},height:{ideal:mobile?480:540},frameRate:{ideal:30}}});
+      const cameraTrial=this.realtime&&!forPiano?new URLSearchParams(location.search).get('camera-fps'):null;
+      const requested= cameraTrial==='60'?60:30;
+      const rate=cameraTrial==='30'||cameraTrial==='60'?{ideal:requested,max:requested}:{ideal:requested};
+      const stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:this.frontCamera?'user':'environment',width:{ideal:mobile?640:960},height:{ideal:mobile?480:540},frameRate:rate}});
       if(!this.cameraSession.accept(revision,stream))return;
       this.cameraPermission='已授权';
       phase='video';this.cameraPanel?.state('starting',phase);
@@ -771,7 +814,7 @@ class AirHarpApp {
       phase='model';this.cameraPanel?.state('starting',phase);
       await this.tracker.init();
       if(!this.cameraSession.current(revision))return;
-      this.cameraEnabled=true;const currentSource=$('stage-wrap').dataset.backgroundSource;this.setCameraBackground(currentSource==='camera'||(currentSource===sourceAtStart&&currentSource!=='vj'&&!this.smokeMode));
+      this.cameraEnabled=true;this.realtime?.watch(this.video,this.stream?.getVideoTracks()[0]??null,requested);const currentSource=$('stage-wrap').dataset.backgroundSource;this.setCameraBackground(currentSource==='camera'||(currentSource===sourceAtStart&&currentSource!=='vj'&&!this.smokeMode));
       this.publishCamera('live');
       this.status('摄像头已连接，手势识别在浏览器本地运行。');
     }catch(err){
@@ -784,7 +827,7 @@ class AirHarpApp {
     }
   }
   private stopCamera(notify=true,preserveBackground=false):void{
-    this.cameraSession.invalidate();this.pianoOwnedCamera=false;
+    this.cameraSession.invalidate();this.realtime?.stop();this.pianoOwnedCamera=false;
     if(this.cameraPermission==='请求中')this.cameraPermission='未请求';
     this.cameraPanel?.clearPreview();
     this.rhythm.hands([],performance.now());this.drawMusic?.hands([],performance.now());this.vj?.silencePianoGesture();this.vj?.handleHands([],performance.now());
@@ -795,7 +838,7 @@ class AirHarpApp {
     $('camera-toggle').textContent='摄像头画面：隐藏';
     if(notify)this.status('摄像头已关闭，鼠标／触屏演奏仍可使用。');
   }
-  private strike(string:LightString,velocity:number,p:Vec2,release?:ElasticRelease,direction=1,hitPosition?:number,hand?:'left'|'right',cameraRelease=false):void{
+  private strike(string:LightString,velocity:number,p:Vec2,release?:ElasticRelease,direction=1,hitPosition?:number,hand?:'left'|'right',cameraRelease=false,sweepStart?:number,sweepId?:number,decisionMs=performance.now(),visualBatch?:(()=>void)[]):void{
     const at=performance.now(),position=release?.position??hitPosition??closestCurve(string,p).t;
     p=curvePoint(string,position);
     this.strikeCount++;
@@ -805,7 +848,7 @@ class AirHarpApp {
       const patch=this.stringPatches.get(string.id)??(hand?this.handPatches[hand]:undefined);
       const cameraHit=!!hand||cameraRelease;
       const rootVelocity=cameraHit&&!this.ballMode?performanceVelocity({input:velocity,curve:selected('harp-response').value as PerformanceCurve,floor:$<HTMLInputElement>('harp-floor').valueAsNumber/100,stringVolume:string.volume}):Math.min(1,velocity*string.volume),duration=release?.durationMs??180*string.sustain;
-      if(rootVelocity<=0)return;
+      if(rootVelocity<=0){this.realtime?.rejectVisual(sweepId,string.id,string.midi,'muted');return;}
       const tuning=tensionPitch(this.model.tension);
       const bend=release?.pitchBend??strainPitchBend(string);
       const profile={performanceSource:this.ballMode?undefined:cameraHit?'gesture' as const:'pointer' as const,brightness:release?.brightness??Math.min(.95,.22+.28*this.model.tension+.35*velocity),decay:Math.min(.9985,.990+.006*Math.min(1,string.sustain/2)+.002*this.model.tension),pitchBend:bend,position,damping:this.model.damping,sustain:string.sustain,instrument:this.instrument,stringId:string.id,visualPosition:{x:p.x,y:p.y,source:this.ballMode?'ball' as const:'harp' as const}};
@@ -813,18 +856,21 @@ class AirHarpApp {
       if(snap){
         const kind=selected('chord-type').value as ChordKind;
         const notes=selected('play-mode').value==='chord'?chordNotes(string.midi,kind):[string.midi];
-        for(const note of notes)this.audio.pluckAt(note+tuning,rootVelocity,duration,snap.at,profile,undefined,patch,undefined,'melody',undefined,snap.map.secondsAtBeat(snap.beat),{map:snap.map,beat:snap.beat});
+        for(const note of notes){const diagnosticNoteId=this.realtime?.note(sweepId,string.id,note,decisionMs,Tone.immediate());this.audio.pluckAt(note+tuning,rootVelocity,duration,snap.at,diagnosticNoteId===undefined?profile:{...profile,diagnosticNoteId},undefined,patch,undefined,'melody',undefined,snap.map.secondsAtBeat(snap.beat),{map:snap.map,beat:snap.beat});}
       }else{
         // Unquantized harp notes must not borrow transport's lookahead.
         // Retain the old scheduling policy for physics-driven ball events.
-        const starts=profile.performanceSource||this.audio.currentEngine==='physical'?Tone.immediate()+.008:Tone.now();
+        const starts=sweepStart??(profile.performanceSource||this.audio.currentEngine==='physical'?Tone.immediate()+.008:Tone.now());
         const kind=selected('chord-type').value as ChordKind;
         const notes=selected('play-mode').value==='chord'?chordNotes(string.midi,kind):[string.midi];
-        for(const note of notes)this.audio.pluckAt(note+tuning,rootVelocity,duration,starts,profile,undefined,patch);
+        for(const note of notes){const diagnosticNoteId=this.realtime?.note(sweepId,string.id,note,decisionMs,Tone.immediate());this.audio.pluckAt(note+tuning,rootVelocity,duration,starts,diagnosticNoteId===undefined?profile:{...profile,diagnosticNoteId},undefined,patch);}
       }
     }
-    else {if(this.audioReady)$('resume-audio').hidden=false;this.status('光弦已触发；请点击开始演奏或恢复声音。');}
-    }finally{this.stage.emitPluck(string,p,velocity,position,at);}
+    else {this.realtime?.rejectVisual(sweepId,string.id,string.midi,'audio-not-running');if(this.audioReady)$('resume-audio').hidden=false;this.status('光弦已触发；请点击开始演奏或恢复声音。');}
+    }finally{
+      if(visualBatch)visualBatch.push(()=>this.stage.emitPluck(string,p,velocity,position,at));
+      else this.stage.emitPluck(string,p,velocity,position,at);
+    }
   }
   private commitDraft(a:Vec2,b:Vec2,source:string,now=performance.now()):void {
     // Shared command boundary for all gesture and pointer creation paths.
@@ -986,7 +1032,8 @@ class AirHarpApp {
     el.addEventListener('pointerup',e=>end(e,false));
     el.addEventListener('pointercancel',e=>end(e,true));
   }
-  private processHarpHands(hands:TrackedHand[],now:number,rect=$('stage-wrap').getBoundingClientRect()):void{
+  private processHarpHands(hands:TrackedHand[],now:number,rect=$('stage-wrap').getBoundingClientRect(),cameraFrame?:number):void{
+    const trace=this.realtime,sweepId=cameraFrame??trace?.frame('replay',now,null,hands.map(h=>h.hand));
     const threshold=Number($<HTMLInputElement>('pinch-sensitivity').value)/100;
     const stable=Number($<HTMLInputElement>('pinch-stable').value);
     const swap=$<HTMLInputElement>('swap-hands').checked;
@@ -1023,14 +1070,34 @@ class AirHarpApp {
     for(const release of editing?.releases??[]){const s=this.model.strings.find(s=>s.id===release.id);if(s)this.strike(s,release.velocity,release.point,release,1,undefined,undefined,true);}
     if(state.cancelled)this.status('追踪丢失：未完成琴弦已取消');
     for(const draft of state.commits)this.commitDraft(draft.a,draft.b,'手势',now);
+    const sweep:{id:'left'|'right';string:LightString;hit:import('./harp/geometry').Strike;decisionMs:number}[]=[];
     for(const id of ['left','right'] as const){
       const hand=inputs.find(h=>h.id===id);
-      if(!hand){this.handCollider.lost(id);this.smoothing.lost('hand-'+id);this.smoothing.lost('grip-'+id);this.pinchDown.delete(id);continue;}
-      if(this.ballHand?.id===id||this.ballHandBlocked.has(id)||state.blocked.includes(id)||editing?.blocked.includes(id)||hand.pinched){this.handCollider.lost(id);continue;}
-      for(const hit of this.handCollider.sample(id,hand.raw,now,this.model.strings.filter(s=>!editing?.movingIds.includes(s.id)))){
+      if(!hand){trace?.lostFinger(id);this.handCollider.lost(id);this.smoothing.lost('hand-'+id);this.smoothing.lost('grip-'+id);this.pinchDown.delete(id);continue;}
+      const strings=editing?.movingIds.length?this.model.strings.filter(s=>!editing.movingIds.includes(s.id)):this.model.strings;
+      const blocked=Boolean(this.ballHand?.id===id||this.ballHandBlocked.has(id)||state.blocked.includes(id)||editing?.blocked.includes(id)||hand.pinched);
+      const reference=trace?this.handCollider.observedIntersections(id,hand.raw,now,strings):[];
+      if(blocked){this.handCollider.lost(id);if(sweepId!==undefined)trace?.finger(sweepId,id,hand.raw,hand.point,now,reference,[],true,0);continue;}
+      const started=trace?performance.now():0;
+      const hits=this.handCollider.sample(id,hand.raw,now,strings);
+      const decisionMs=performance.now();
+      if(sweepId!==undefined)trace?.finger(sweepId,id,hand.raw,hand.point,now,reference,hits.map(h=>h.id),false,decisionMs-started);
+      for(const hit of hits){
         const string=this.model.strings.find(s=>s.id===hit.id);
-        if(string)this.strike(string,hit.velocity,hit.point,hit.release,hit.direction,hit.position,id);
+        if(string)sweep.push({id,string,hit,decisionMs});
       }
+    }
+    sweep.sort((a,b)=>(a.hit.observedAt??now)-(b.hit.observedAt??now));
+    if(sweep.length){
+      const first=Tone.immediate()+.008,visualBatch:(()=>void)[]=[];
+      for(const hand of ['left','right'] as const){
+        const batch=sweep.filter(x=>x.id===hand);
+        const offsets=sweepOffsetsMs(batch.map(x=>x.hit.observedAt??now));
+        for(const [i,{id,string,hit,decisionMs}] of batch.entries()){
+          this.strike(string,hit.velocity,hit.point,hit.release,hit.direction,hit.position,id,false,this.ballMode?undefined:first+offsets[i]/1000,sweepId,decisionMs,visualBatch);
+        }
+      }
+      for(const draw of visualBatch)draw();
     }
   }
   // Test-only landmark replay: passes through the same mapping, pinch and collision path.
@@ -1046,14 +1113,15 @@ class AirHarpApp {
     return {hand:id,score:1,landmarks};
   }
   private processHands(now:number):void{
-    const targetInterval = this.mobile ? Math.max(38,Math.min(85,this.inferenceMs*1.7)) : Math.max(28,this.inferenceMs*1.35);
+    const targetInterval = harpInferenceInterval(this.mobile,this.inferenceMs,this.mode==='harp'&&this.performanceMode==='fast');
     if(document.hidden||this.smokeMode||!this.cameraEnabled||this.video.readyState<2||now-this.lastDetect<targetInterval)return;
     if(!this.tracker.takeFrame(this.video))return;
     this.lastDetect=now;
-    const start=performance.now();
+    const start=performance.now();let cameraFrame:number|undefined;
     try{
       this.hands=this.tracker.detect(this.video,now).hands;
       this.inferenceMs=performance.now()-start;
+      if(this.realtime)cameraFrame=this.realtime.frame('camera',now,this.inferenceMs,this.hands.map(h=>h.hand));
       this.cameraPanel?.sample(this.hands,this.video,this.mirror,this.cameraVisible,now);
       this.workbench?.setTrackedHands(this.hands.length);
     }catch(err){this.hands=[];this.cameraPanel?.sample([],this.video,this.mirror,false,now);this.workbench?.setTrackedHands(0);this.vj?.silencePianoGesture();this.vj?.handleHands([],now);this.drawMusic.hands([],now);this.soundDesign.lost();this.setTool('play');this.smoothing.reset();this.status('手部跟踪暂时不可用：'+String(err),true);return;}
@@ -1082,7 +1150,7 @@ class AirHarpApp {
     }
     const rect=$('stage-wrap').getBoundingClientRect();
     if(this.tool==='play'||this.tool==='create'){
-      this.processHarpHands(performanceHands,now,rect);
+      this.processHarpHands(performanceHands,now,rect,cameraFrame);
       return;
     }
     const alive=new Set<string>();
@@ -1196,7 +1264,7 @@ class AirHarpApp {
     this.soundDesign.draw(now);
     if(this.mode==='rhythm'){this.soundDesign.setBpm(this.rhythm.bpm);this.soundDesign.tick(this.rhythm.playbackPhase,this.rhythm.isPlaying,now);}else this.soundDesign.tick(0,false,now);
     if(document.hidden)return;
-    const targetFrameMs = this.smokeMode ? 68 : this.mobile ? 30 : 0;
+    const targetFrameMs = this.smokeMode ? 68 : this.mode==='harp'&&this.performanceMode==='fast' ? (this.mobile?44:31) : this.mode==='harp'&&this.performanceMode==='quality' ? 0 : this.mobile ? 30 : 0;
     if(now-this.lastPaint<targetFrameMs)return;
     this.lastPaint=now;this.perfMonitor.frame(now,true);
     const dt=Math.min((now-this.lastFrame)/1000,.1);this.lastFrame=now;

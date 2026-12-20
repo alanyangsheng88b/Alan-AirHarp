@@ -158,8 +158,10 @@ export class LightStage {
    this.composer.addPass(this.themePass);
   }catch(e){console.warn('Bloom unavailable: using base renderer',e);this.composerFailed=true;this.composer=null;this.bloomPass=null;}
  }
+ private realtimeQuality:'high'|'power'|null=null;
+ setRealtimeQuality(value:'high'|'power'|null){this.realtimeQuality=value;this.quality=this.mobile?'balanced':'high';this.applyQuality(true);}
  private applyQuality(force=false):void{
-  const q=this.config.quality==='auto'?(force?this.quality:(this.mobile?'balanced':'high')):this.config.quality;
+  const q=this.realtimeQuality??(this.config.quality==='auto'?(force?this.quality:(this.mobile?'balanced':'high')):this.config.quality);
   if(!force&&q===this.quality)return;
   this.quality=q;this.sparkPool.setQuality(q);
   const dpr=new URLSearchParams(location.search).has('smoke')?1:
@@ -239,7 +241,7 @@ export class LightStage {
   if(++this.frames%30===0){
    const total=this.sampleDt.reduce((a,b)=>a+b,0);
    this.averageFps=total?this.sampleDt.length/total:0;
-   if(this.config.quality==='auto'&&this.sampleDt.length>=60&&now-this.lastQualityChange>4000){
+   if(!this.realtimeQuality&&this.config.quality==='auto'&&this.sampleDt.length>=60&&now-this.lastQualityChange>4000){
     if(this.averageFps<(this.mobile?27:42)&&this.quality!=='power'){
      this.quality='power';this.applyQuality(true);this.lastQualityChange=now;
     }else if(this.averageFps>(this.mobile?34:56)&&this.quality==='power'){

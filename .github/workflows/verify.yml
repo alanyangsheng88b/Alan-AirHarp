@@ -110,7 +110,9 @@ jobs:
             if timeout 240s node scripts/browser-offline-engines.mjs; then echo 'PASS scripts/browser-offline-engines.mjs'; else echo 'FAIL scripts/browser-offline-engines.mjs'; failed=1; fi
             if timeout 220s node scripts/browser-modular.mjs; then echo 'PASS scripts/browser-modular.mjs'; else echo 'FAIL scripts/browser-modular.mjs'; failed=1; fi
             if timeout 180s node scripts/browser-rhythm.mjs; then echo 'PASS scripts/browser-rhythm.mjs'; else echo 'FAIL scripts/browser-rhythm.mjs'; failed=1; fi
-            if timeout 110s node scripts/browser-studio.mjs; then echo 'PASS scripts/browser-studio.mjs'; else echo 'FAIL scripts/browser-studio.mjs'; failed=1; fi
+            if timeout --verbose 110s node scripts/browser-studio.mjs; then echo 'PASS scripts/browser-studio.mjs'; else rc=$?; echo "FAIL scripts/browser-studio.mjs (exit $rc)"; failed=1; fi
+            if AIRHARP_TEST_DIST="$PWD/dist" AIRHARP_EXPECT_PHYSICAL_GUARDS=1 timeout --verbose 60s node scripts/browser-realtime-physical-ports.mjs; then echo 'PASS physical AudioWorklet port and cancellation'; else rc=$?; echo "FAIL physical AudioWorklet port and cancellation (exit $rc)"; failed=1; fi
+            if AIRHARP_TEST_DIST="$PWD/dist" timeout --verbose 90s node scripts/browser-realtime-physical-burst.mjs; then echo 'PASS physical 6/12/24 AudioWorklet batch'; else rc=$?; echo "FAIL physical 6/12/24 AudioWorklet batch (exit $rc)"; failed=1; fi
             if timeout 90s node scripts/browser-daw-pro.mjs; then echo 'PASS scripts/browser-daw-pro.mjs'; else echo 'FAIL scripts/browser-daw-pro.mjs'; failed=1; fi
             if timeout 100s node scripts/browser-rhythm-workstation-v140.mjs; then echo 'PASS scripts/browser-rhythm-workstation-v140.mjs'; else echo 'FAIL scripts/browser-rhythm-workstation-v140.mjs'; failed=1; fi
             if timeout 150s node scripts/browser-rhythm-playground-v145.mjs; then echo 'PASS scripts/browser-rhythm-playground-v145.mjs'; else echo 'FAIL scripts/browser-rhythm-playground-v145.mjs'; failed=1; fi
