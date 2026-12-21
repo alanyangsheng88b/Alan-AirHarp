@@ -16,6 +16,7 @@ export function distribution(values:number[]){
 }
 export class HarpRealtimeDiagnostics{
  private serial=0;private videos=0;private skipped=0;private inferred=0;private lost=0;
+ private noteRequestsTotal=0;private unmatchedAudioReports=0;
  private started=performance.now();private lastVideo:CameraMeta|null=null;
  private lastVideoWall:number|null=null;private activeVideo:HTMLVideoElement|null=null;private cb:number|null=null;
  private observer:PerformanceObserver|null=null;private stalls:number[]=[];
@@ -27,6 +28,7 @@ export class HarpRealtimeDiagnostics{
   this.stop();this.activeVideo=video;this.settings=null;this.started=performance.now();
   this.lastVideo=null;this.lastVideoWall=null;this.videos=0;this.skipped=0;this.inferred=0;this.lost=0;
   this.frames=[];this.fingers=[];this.notes=[];this.stalls=[];this.tracks.clear();this.lastTracked.clear();
+  this.noteRequestsTotal=0;this.unmatchedAudioReports=0;
   const s=track?.getSettings?.() as (MediaTrackSettings&{exposureTime?:number})|undefined;
   const caps=track?.getCapabilities?.();
   if(s)this.settings={width:n(s.width),height:n(s.height),requestedFps,negotiatedFps:n(s.frameRate),maxAdvertisedFps:n(caps?.frameRate?.max),driverExposure:n(s.exposureTime)};
@@ -66,12 +68,12 @@ export class HarpRealtimeDiagnostics{
  }
  lostFinger(hand:string){this.tracks.delete(hand);}
  note(sweepId:number|string|undefined,stringId:number,midi:number,decisionMs:number,audioNowSec:number|null){
-  const noteId=++this.serial;
+  const noteId=++this.serial;this.noteRequestsTotal++;
   push(this.notes,{sweepId:typeof sweepId==='number'?sweepId:0,noteId,stringId,midi,decisionMs,dispatchMs:null,audioNowSec});
   return noteId;
  }
  output(e:AudioEventReport){
-  const r=this.notes.find(x=>x.noteId===e.id);if(!r)return;
+  const r=this.notes.find(x=>x.noteId===e.id);if(!r){this.unmatchedAudioReports++;return;}
   if((e.stage==='submitted'||e.stage==='rejected')&&r.dispatchMs===null)r.dispatchMs=performance.now();
   r.stage=e.stage;r.scheduled=e.scheduled??r.scheduled;r.frame=e.frame??r.frame;r.sampleRate=e.sampleRate??r.sampleRate;r.reason=e.reason??r.reason;
  }
@@ -84,6 +86,7 @@ export class HarpRealtimeDiagnostics{
     noteRequests:this.notes.length,lateBeforeSubmission:this.notes.filter(r=>r.scheduled!==undefined&&r.audioNowSec!==null&&r.scheduled<r.audioNowSec).length,
     rejected:this.notes.filter(r=>r.stage==='rejected'||r.stage==='processor-saturated').length,physicalOnsets:this.notes.filter(r=>r.stage==='excited').length},
    fps:{cameraExposureSampling:null,videoComposited:camera&&typeof camera.requestVideoFrameCallback==='function'?this.videos/seconds:null,inference:camera?this.inferred/seconds:null,render:n(renderFps)},negotiated:this.settings,
+   noteCoverage:{sessionRequests:this.noteRequestsTotal,retainedRecords:this.notes.length,evictedRecords:this.noteRequestsTotal-this.notes.length,capacity:CAP,unmatchedAudioReports:this.unmatchedAudioReports,outcomeCountScope:'retained-note-records',rateWarning:'retained outcome counts are not full-session acoustic or detection accuracy'},
    lastCompositorTimeMs:this.lastVideoWall,lastCompositorMetadata:this.lastVideo?{captureTimeMs:n(this.lastVideo.captureTime),mediaSec:n(this.lastVideo.mediaTime),presentedFrames:n(this.lastVideo.presentedFrames),unpairedWithInference:true}:null,masterPcm,
    distributions:{
     inferenceMs:distribution(this.frames.flatMap(f=>f.inferenceMs===null?[]:[f.inferenceMs])),
