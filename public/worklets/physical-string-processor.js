@@ -37,13 +37,13 @@ class PhysicalStringProcessor extends AudioWorkletProcessor{
   };
  }
  getDelay(f){return clamp(sampleRate/clamp(f,25,Math.min(6000,sampleRate/6))-.5,2,SIZE-3);}
- excite(d){
+ excite(d,onsetFrame){
   const p=presets[d.instrument]||presets.classical;
   const strength=clamp(finite(d.velocity,.7),0,1), damping=clamp(finite(d.damping,.45),0,1);
   const position=clamp(finite(d.position,.5),.025,.975);
   this.delay=this.getDelay(d.frequency);this.target=this.delay;
   this.nominal=this.getDelay(finite(d.nominalFrequency,d.frequency));
-  this.bendEnd=d.holdPitch?0:currentFrame+Math.round(sampleRate*.045);
+  this.bendEnd=d.holdPitch?0:onsetFrame+Math.round(sampleRate*.045);
   this.bright=clamp(p[0]*(.5+.5*strength)*(.75+.5*clamp(finite(d.brightness,.5),0,1)),.08,.99);
   const seconds=clamp(p[1]*(1.25-.95*damping)*clamp(finite(d.sustain,1),.2,3),.15,12);
   this.loss=Math.pow(.001,this.delay/(sampleRate*seconds));
@@ -72,7 +72,7 @@ class PhysicalStringProcessor extends AudioWorkletProcessor{
   const slew=1-Math.exp(-1/(sampleRate*.035));
   for(let i=0;i<out.length;i++){
    if(this.pending&&currentFrame+i>=Math.round(finite(this.pending.at,0)*sampleRate)){
-    const note=this.pending;this.excite(note);this.pending=null;
+    const note=this.pending;this.excite(note,currentFrame+i);this.pending=null;
     if(Number.isSafeInteger(note.diagnosticNoteId))this.port.postMessage({id:note.diagnosticNoteId,stage:'excited',frame:currentFrame+i,sampleRate});
    }
    if(!this.active){out[i]=0;continue;}
