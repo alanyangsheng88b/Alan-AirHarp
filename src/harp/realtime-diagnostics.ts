@@ -84,7 +84,13 @@ export class HarpRealtimeDiagnostics{
   return {schema:1,privacy:'local ephemeral; no camera images or upload',clockUnits:{dom:'ms',audio:'sec'},
    counts:{inferred:this.inferred,videoCompositorCallbacks:this.videos,compositorFrameIdGaps:this.skipped,handsLostTransitions:this.lost,
     noteRequests:this.notes.length,lateBeforeSubmission:this.notes.filter(r=>r.scheduled!==undefined&&r.audioNowSec!==null&&r.scheduled<r.audioNowSec).length,
-    rejected:this.notes.filter(r=>r.stage==='rejected'||r.stage==='processor-saturated').length,physicalOnsets:this.notes.filter(r=>r.stage==='excited').length},
+    rejected:this.notes.filter(r=>r.stage==='rejected'||r.stage==='processor-saturated').length,physicalOnsets:this.notes.filter(r=>r.stage==='excited').length,
+    // Partition retained records by last observed outcome. Cancellation is not
+    // a missed note; no processor acknowledgement is not an acoustic failure.
+    // Submitted without outcome includes engines that do not report onset.
+    cancelled:this.notes.filter(r=>r.stage==='cancelled').length,
+    submittedWithoutOutcome:this.notes.filter(r=>r.stage==='submitted').length,
+    unreported:this.notes.filter(r=>r.stage===undefined).length},
    fps:{cameraExposureSampling:null,videoComposited:camera&&typeof camera.requestVideoFrameCallback==='function'?this.videos/seconds:null,inference:camera?this.inferred/seconds:null,render:n(renderFps)},negotiated:this.settings,
    noteCoverage:{sessionRequests:this.noteRequestsTotal,retainedRecords:this.notes.length,evictedRecords:this.noteRequestsTotal-this.notes.length,capacity:CAP,unmatchedAudioReports:this.unmatchedAudioReports,outcomeCountScope:'retained-note-records',rateWarning:'retained outcome counts are not full-session acoustic or detection accuracy'},
    lastCompositorTimeMs:this.lastVideoWall,lastCompositorMetadata:this.lastVideo?{captureTimeMs:n(this.lastVideo.captureTime),mediaSec:n(this.lastVideo.mediaTime),presentedFrames:n(this.lastVideo.presentedFrames),unpairedWithInference:true}:null,masterPcm,
