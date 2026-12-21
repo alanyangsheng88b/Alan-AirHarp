@@ -16,12 +16,12 @@ const presets={
 class PhysicalStringProcessor extends AudioWorkletProcessor{
  constructor(options){
   super(options);this.buf=new Float32Array(SIZE);
-  this.w=0;this.delay=0;this.target=0;this.lp=0;this.active=false;this.pending=options?.processorOptions?.pluck??null;
+  this.w=0;this.delay=0;this.target=0;this.lp=0;this.active=false;this.pending=options?.processorOptions?.pluck??null;this.pendingGlide=null;
   this.body1=0;this.body2=0;this.bodyPrev1=0;this.bodyPrev2=0;this.bendEnd=0;
   this.port.onmessage=({data:d})=>{
    if(!d)return;
    if(d.type==='damp'){
-    if(this.pending){const note=this.pending;this.pending=null;
+    if(this.pending){const note=this.pending;this.pending=null;this.pendingGlide=null;
       if(Number.isSafeInteger(note.diagnosticNoteId))this.port.postMessage({id:note.diagnosticNoteId,stage:'cancelled',reason:'damped-before-onset'});
     }
     if(this.active){this.loss*=Math.exp(-this.delay/(sampleRate*.018));this.maxAge=Math.min(this.maxAge,this.age+Math.round(sampleRate*.12));}return;}
@@ -31,9 +31,14 @@ class PhysicalStringProcessor extends AudioWorkletProcessor{
      if(Number.isSafeInteger(d.diagnosticNoteId))this.port.postMessage({id:d.diagnosticNoteId,stage:'processor-saturated'});
      return;
     }
-    this.pending=d;
+    this.pending=d;this.pendingGlide=null;
    }
-   if(d.type==='setFrequency'&&this.active){this.target=this.getDelay(d.frequency);this.bendEnd=0;}
+   if(d.type==='setFrequency'){
+    // The main thread has reserved this voice for the pending pluck. Do not
+    // drop its bend or retune a previous note still ringing on this voice.
+    if(this.pending)this.pendingGlide=d.frequency;
+    else if(this.active){this.target=this.getDelay(d.frequency);this.bendEnd=0;}
+   }
   };
  }
  getDelay(f){return clamp(sampleRate/clamp(f,25,Math.min(6000,sampleRate/6))-.5,2,SIZE-3);}
@@ -73,6 +78,7 @@ class PhysicalStringProcessor extends AudioWorkletProcessor{
   for(let i=0;i<out.length;i++){
    if(this.pending&&currentFrame+i>=Math.round(finite(this.pending.at,0)*sampleRate)){
     const note=this.pending;this.excite(note,currentFrame+i);this.pending=null;
+    if(this.pendingGlide!==null){this.target=this.getDelay(this.pendingGlide);this.bendEnd=0;this.pendingGlide=null;}
     if(Number.isSafeInteger(note.diagnosticNoteId))this.port.postMessage({id:note.diagnosticNoteId,stage:'excited',frame:currentFrame+i,sampleRate});
    }
    if(!this.active){out[i]=0;continue;}
