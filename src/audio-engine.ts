@@ -48,7 +48,7 @@ function midiToFreq(midi: number): number {
 }
 
 export type Instrument = 'classical'|'steel'|'harp'|'guzheng'|'electric'|'light';
-export type PluckProfile={diagnosticNoteId?:number;performanceSource?:'gesture'|'pointer';brightness:number;decay:number;pitchBend:number;position?:number;damping?:number;sustain?:number;instrument?:Instrument;stringId?:number;holdPitch?:boolean;visualPosition?:import('./vj/audio-reactive').VJPosition};
+export type PluckProfile={reservationGeneration?:number;diagnosticNoteId?:number;performanceSource?:'gesture'|'pointer';brightness:number;decay:number;pitchBend:number;position?:number;damping?:number;sustain?:number;instrument?:Instrument;stringId?:number;holdPitch?:boolean;visualPosition?:import('./vj/audio-reactive').VJPosition};
 interface Voice {
   readonly output: Tone.ToneAudioNode;
   trigger(freq: number, velocity: number, at?: number, profile?:PluckProfile): void;
@@ -102,7 +102,7 @@ class WorkletVoice implements Voice {
   private physical: boolean;
   private scheduledPluck=false;
 
-  constructor(processorName: 'ks-processor' | 'wavetable-processor' | 'physical-string-processor', mode: 'message' | 'param', shape: EngineType, sustain: number,context=Tone.getContext(),initialPluck?:{frequency:number;at:number;velocity:number},observe?:(e:AudioEventReport)=>void) {
+  constructor(processorName: 'ks-processor' | 'wavetable-processor' | 'physical-string-processor', mode: 'message' | 'param', shape: EngineType, sustain: number,context=Tone.getContext(),initialPluck?:{frequency:number;at:number;velocity:number},observe?:(e:AudioEventReport)=>void,cancelReservation?:(generation:number,active:boolean)=>void) {
     this.mode = mode;
     this.physical = shape === 'physical';
     this.envelope=new Tone.AmplitudeEnvelope({context,...ENVELOPE_SHAPES[shape],sustain});this.scheduledPluck=Boolean(initialPluck);
@@ -119,8 +119,9 @@ class WorkletVoice implements Voice {
       outputChannelCount: [1],
       ...(initialPluck?{processorOptions:{pluck:initialPluck}}:{}),
     });
-    if(this.physical&&observe)this.node.port.onmessage=({data})=>{
-      if(data&&Number.isSafeInteger(data.id)&&['excited','processor-saturated','cancelled'].includes(data.stage))observe(data);
+    if(this.physical)this.node.port.onmessage=({data})=>{
+      if(data?.type==='reservation-cancelled'&&Number.isSafeInteger(data.generation)&&typeof data.active==='boolean')cancelReservation?.(data.generation,data.active);
+      if(data&&Number.isSafeInteger(data.id)&&['excited','processor-saturated','cancelled'].includes(data.stage))observe?.(data);
     };
     Tone.connect(this.node, this.envelope);
   }
@@ -131,7 +132,7 @@ class WorkletVoice implements Voice {
 
   trigger(freq: number, velocity: number, at = Tone.now(),profile?:PluckProfile): void {
     if (this.mode === 'message') {
-      if(!this.scheduledPluck)this.node.port.postMessage({ type: 'pluck', frequency: freq, brightness:profile?.brightness, decay:profile?.decay, position:profile?.position, ...(this.physical?{at,velocity,diagnosticNoteId:profile?.diagnosticNoteId,nominalFrequency:freq/Math.pow(2,(profile?.pitchBend??0)/12),damping:profile?.damping,sustain:profile?.sustain,instrument:profile?.instrument,holdPitch:profile?.holdPitch}: {}) });
+      if(!this.scheduledPluck)this.node.port.postMessage({ type: 'pluck', frequency: freq, brightness:profile?.brightness, decay:profile?.decay, position:profile?.position, ...(this.physical?{at,velocity,reservationGeneration:profile?.reservationGeneration,diagnosticNoteId:profile?.diagnosticNoteId,nominalFrequency:freq/Math.pow(2,(profile?.pitchBend??0)/12),damping:profile?.damping,sustain:profile?.sustain,instrument:profile?.instrument,holdPitch:profile?.holdPitch}: {}) });
     } else {
       const param = this.node.parameters.get('frequency')!;
       param.setValueAtTime(freq, at);
@@ -150,6 +151,8 @@ class WorkletVoice implements Voice {
   }
 
   damp():void {if(this.physical)this.node.port.postMessage({type:'damp'});else this.release();}
+
+  cancelQueuedEnvelope(at:number):void {this.envelope.cancel(at);}
 
   release(at?:number): void {
     this.envelope.triggerRelease(at);
@@ -675,8 +678,10 @@ export class AudioEngine {
     switch (type) {
       case 'superwave':
         return new SuperwaveVoice(this.sustain);
-      case 'physical':
-        return new WorkletVoice('physical-string-processor','message','physical',this.sustain,Tone.getContext(),undefined,e=>this.audioObserver?.(e));
+      case 'physical': {
+        const voice:WorkletVoice=new WorkletVoice('physical-string-processor','message','physical',this.sustain,Tone.getContext(),undefined,e=>this.audioObserver?.(e),(token,active)=>this.recoverCancelledPhysicalVoice(voice,token,active));
+        return voice;
+      }
       case 'karplus':
         return new WorkletVoice('ks-processor', 'message', 'karplus', this.sustain);
       case 'wavetable':
@@ -686,6 +691,18 @@ export class AudioEngine {
       case 'analog':
         return new AnalogVoice(this.sustain);
     }
+  }
+
+  // The worklet, not wall-clock inference, confirms cancellation before onset.
+  // A stale ACK or one while an earlier note is still ringing never frees the slot.
+  private recoverCancelledPhysicalVoice(voice:WorkletVoice,token:number,active:boolean):void{
+    if(active||this.engineType!=='physical'||voice===this.heldVoice||!this.voices.includes(voice)||this.generation.get(voice)!==token)return;
+    const now=Tone.immediate();
+    voice.cancelQueuedEnvelope(now);
+    this.generation.set(voice,token+1); // invalidate the old scheduled release
+    this.voiceUntil.set(voice,now);this.voiceStart.delete(voice);
+    this.voiceStrings.delete(voice);
+    for(const [id,entry] of this.stringVoices)if(entry.voice===voice&&entry.token===token)this.stringVoices.delete(id);
   }
 
   private acquireVoice(at:number,until:number):Voice|undefined {
@@ -737,7 +754,7 @@ export class AudioEngine {
     const token = (this.generation.get(voice) ?? 0) + 1;
     this.generation.set(voice, token);
     if(profile?.stringId!==undefined)this.voiceStrings.set(voice,{id:profile.stringId,token});else this.voiceStrings.delete(voice);
-    const event=this.eventRoute(track,dsp,at,durationMs/1000);this.routeVoice(voice,track,event?.input??performanceInput);voice.trigger(midiToFreq(midi+(profile?.pitchBend??0)),amp,at,profile);this.reportPluck(profile,'submitted',at);
+    const event=this.eventRoute(track,dsp,at,durationMs/1000);this.routeVoice(voice,track,event?.input??performanceInput);voice.trigger(midiToFreq(midi+(profile?.pitchBend??0)),amp,at,this.engineType==='physical'&&profile?{...profile,reservationGeneration:token}:profile);this.reportPluck(profile,'submitted',at);
     this.soundDesign?.trigger(midiToFreq(midi+(profile?.pitchBend??0)),velocity,at,durationMs/1000,patch??(track===undefined?undefined:this.soundTracks[track]??undefined),false,event?.input??this.trackInput(track)??performanceInput);
     if(this.engineType!=='physical'&&profile&&!profile.holdPitch&&Math.abs(profile.pitchBend)>.001){
       const bendDelay=Math.max(0,(at-Tone.immediate())*1000)+35;
