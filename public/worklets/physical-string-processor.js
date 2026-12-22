@@ -22,6 +22,7 @@ class PhysicalStringProcessor extends AudioWorkletProcessor{
    if(!d)return;
    if(d.type==='damp'){
     if(this.pending){const note=this.pending;this.pending=null;
+      if(Number.isSafeInteger(note.reservationGeneration))this.port.postMessage({type:'reservation-cancelled',generation:note.reservationGeneration,active:this.active});
       if(Number.isSafeInteger(note.diagnosticNoteId))this.port.postMessage({id:note.diagnosticNoteId,stage:'cancelled',reason:'damped-before-onset'});
     }
     if(this.active){this.loss*=Math.exp(-this.delay/(sampleRate*.018));this.maxAge=Math.min(this.maxAge,this.age+Math.round(sampleRate*.12));}return;}
